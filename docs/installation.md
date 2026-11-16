@@ -2,7 +2,8 @@
 
 hyprmasq 0.5.1 is built and tested against **Hyprland v0.57.2** at the
 release commit `flake.lock` pins, on x86_64 Linux. For an older Hyprland, see
-[Older Hyprland releases](#older-hyprland-releases).
+[Older Hyprland releases](#older-hyprland-releases). A branch builds for
+Hyprland `main`, see [Hyprland main](#hyprland-main).
 A Hyprland plugin must be compiled against the exact Hyprland build
 that loads it: hyprmasq compares the build hash when it loads and refuses to
 load into any other build. Rebuild the plugin whenever Hyprland changes.
@@ -106,7 +107,8 @@ own package revisions. The plugin checks the same Hyprland commit and
 library versions on these builds. CI checks the installed packages on each
 channel and [tests them in Hyprland](development.md#testing-the-installed-packages)
 daily. The dev channel uses edge's packages. For `hyprland-git` and other
-builds of Hyprland, build the plugin from a clone as described below.
+builds of Hyprland, build the plugin from a clone as described below, and on
+`hyprland-git` from the branch of [Hyprland main](#hyprland-main).
 
 ### What this installs
 
@@ -167,8 +169,10 @@ git clone https://github.com/nyrda/hyprmasq && cd hyprmasq && makepkg -si
 installs the package, both through pacman. It replaces the AUR packages, and
 pacman offers to remove `hyprmasq-plugin-bin`, and `hyprmasq-bin` if it is
 installed. The package has no install
-script and no pacman hook. The installed Hyprland must be version 0.57.2.
-Other releases have other internals, and the build stops on their version.
+script and no pacman hook. The installed Hyprland must be version 0.57.2, or
+for the branch of [Hyprland main](#hyprland-main) a build of Hyprland `main`,
+such as `hyprland-git`, which reports 0.57.0. Other releases have other
+internals, and the build stops on their version.
 
 makepkg builds the commit that is checked out, `HEAD`. It leaves out
 uncommitted changes and warns when there are any, so commit a change to build
@@ -309,7 +313,7 @@ cd hyprmasq
 ```
 
 Without Nix, install a C++23 compiler, a C compiler, Make, pkg-config, and the
-development files of Hyprland 0.57.2 and their dependencies, libei 1.x
+development files of Hyprland 0.57.2 or `main` and their dependencies, libei 1.x
 (`libei-1.0` and `libeis-1.0`), libpng, xkbcommon and xcb. Then:
 
 ```sh
@@ -358,9 +362,10 @@ hyprpm installs only the plugin. From a clone, run `make` and copy
 that Hyprland starts with, install `jq`, and build `hyprmasq-mcp` as in the
 manual build. Run `hyprpm update` after every Hyprland update.
 
-hyprpm builds `main` on Hyprland 0.57.2. `commit_pins` in `hyprpm.toml` give
-a release that `main` moved past the last commit of `main` for it, so hyprpm
-on Hyprland 0.56.2, 0.57.0 or 0.57.1 builds that commit.
+hyprpm builds `main` on Hyprland 0.57.2, and the branch `port-hyprland-main`
+on Hyprland `main`. `commit_pins` in `hyprpm.toml` give a release that `main`
+moved past the last commit of `main` for it, so hyprpm on Hyprland 0.56.2,
+0.57.0 or 0.57.1 builds that commit.
 
 ## Older Hyprland releases
 
@@ -387,6 +392,30 @@ On Hyprland 0.56.2:
 - Nix: use the flake at `github:nyrda/hyprmasq/v0.5.1`, whose
   `hyprmasq-hyprland056` and `hyprland-hyprland056` packages are the plugin
   and the Hyprland 0.56.2 it was tested with.
+
+## Hyprland main
+
+hyprmasq's `main` follows the Hyprland releases. The branch
+`port-hyprland-main` also builds against Hyprland's `main` branch, at the commit
+that its `flake.lock` locks as `hyprland-main`, and is tested on it. It becomes
+the port to the next Hyprland release, and is rebased and force-pushed until
+then. A build of Hyprland `main` near that commit, such as the AUR's
+`hyprland-git`, takes the plugin of that branch as the releases take `main`'s:
+
+- Arch: clone with `--branch port-hyprland-main` and build as
+  [above](#building-from-a-clone). The AUR packages have no plugin for
+  `hyprland-git`.
+- Manual build: clone with `--branch port-hyprland-main`.
+- hyprpm: `hyprpm add https://github.com/nyrda/hyprmasq port-hyprland-main`.
+- NixOS module: set the input to `github:nyrda/hyprmasq/port-hyprland-main`,
+  `programs.hyprmasq.package = inputs.hyprmasq.packages.x86_64-linux.hyprmasq-hyprland-main;`
+  and `programs.hyprland.package = inputs.hyprmasq.packages.x86_64-linux.hyprland-hyprland-main;`.
+- Nix packages: `hyprmasq-hyprland-main` of that branch, or build its
+  `nix/package.nix` against your own Hyprland built from `main`.
+
+A commit of Hyprland `main` far past that one may have changed what the plugin
+uses, and the build or the plugin then fails until `hyprland-main` moves past
+it.
 
 ## Loading the plugin
 

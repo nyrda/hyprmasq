@@ -10,6 +10,9 @@
   container ? false,
   # Hyprland's package set at the commit locked in flake.lock.
   pkgs ? import ./pkgs.nix { inherit system; },
+  # pkgs is Hyprland's package set at the commit of its main branch that flake.lock locks as hyprland-main, whose
+  # version is the one HYPRLAND_MAIN_VERSION names.
+  hyprlandMain ? false,
   # The nixpkgs whose Go builds hyprmasq-mcp: the flake's nixpkgs input, read from flake.lock.
   goPkgs ?
     let
@@ -23,7 +26,9 @@
 }:
 let
   # Hyprland's flake versions its package "<release>+date=<date>_<commit>".
-  targetVersions = pkgs.lib.splitString "\n" (pkgs.lib.fileContents ../HYPRLAND_VERSION);
+  targetVersions = pkgs.lib.splitString "\n" (
+    pkgs.lib.fileContents (if hyprlandMain then ../HYPRLAND_MAIN_VERSION else ../HYPRLAND_VERSION)
+  );
   pinnedVersion = builtins.head (pkgs.lib.splitString "+" pkgs.hyprland.version);
 
   # Bumping a pin is a port: the pinned Hyprland has to be a release that the plugin targets.
@@ -31,10 +36,13 @@ let
     if builtins.elem pinnedVersion targetVersions then
       pkgs.hyprland
     else
-      throw "hyprmasq targets Hyprland ${toString targetVersions} (HYPRLAND_VERSION), the test pins ${pkgs.hyprland.version}";
+      throw "hyprmasq targets Hyprland ${toString targetVersions} (${
+        if hyprlandMain then "HYPRLAND_MAIN_VERSION" else "HYPRLAND_VERSION"
+      }), the test pins ${pkgs.hyprland.version}";
 
-  # The release in the test's name, such as 0.57.
-  release = pkgs.lib.versions.majorMinor pinnedVersion;
+  # The release in the test's name, such as 0.57, or main, which the areas read as hyprland_release where Hyprland itself
+  # behaves differently.
+  release = if hyprlandMain then "main" else pkgs.lib.versions.majorMinor pinnedVersion;
 
   # Same compiler as Hyprland, so the plugin shares its C++ runtime.
   plugin = pkgs.callPackage ./package.nix {
@@ -138,6 +146,7 @@ let
       "# Areas: ${toString (map (area: area.name) selected)}, checked by ${areasChecked}"
       "expected_version = ${builtins.toJSON plugin.version}"
       "nested = ${if container then "True" else "False"}"
+      "hyprland_release = ${builtins.toJSON release}"
       (builtins.readFile ./vm-test/common.py)
       "try:"
       "    wait_for_hyprland()"
