@@ -10,12 +10,14 @@ Run `./dev.sh` from the repository root.
 | `./dev.sh container-test` | Run the same test in containers at once, in about a sixth of the time. It needs a GPU and [these Nix settings](vm-test.md#containers). |
 | `./dev.sh vm-test-interactive` | Open the test's interactive driver. |
 
-The VM commands need Nix and KVM, and pass extra arguments to `nix build`.
+`--hyprland main` after the command builds or tests against
+[Hyprland main](#hyprland-main), as in `./dev.sh gate --hyprland main`. The VM
+commands need Nix and KVM, and pass extra arguments to `nix build`.
 `vm-test` builds `.#checks.x86_64-linux.vm-test -L`, and `vm-test-interactive`
 builds its `driverInteractive` attribute and opens the driver.
 
-CI runs `nix flake check --no-build` and builds `hyprmasq` and `hyprmasq-mcp`
-with the Go tests
+CI runs `nix flake check --no-build` and builds `hyprmasq`, the plugin for
+Hyprland main `hyprmasq-hyprland-main`, and `hyprmasq-mcp` with the Go tests
 that do not wait on real time. It builds the flake's checks
 `mcp-tests`, which runs all Go tests, `format`, which checks C/C++ formatting
 with clang-format and Go formatting with gofmt, `vm-test-docs`, which checks the
@@ -45,8 +47,9 @@ areas that a change can affect, in the
 commit before the PR is opened, and again before merging, with `--since`, whenever the head commit is no longer the one
 it passed on. A
 PR that changes how the test itself runs in the VM or the container passes both
-tests whole. The PR
-template asks for each run.
+tests whole. A PR that moves `hyprland-main` or changes code that only Hyprland
+main builds passes it on [Hyprland main](#hyprland-main) too. The PR template
+asks for each run.
 
 The flake's dev shell, `nix develop`, has the build inputs of the plugin and
 `hyprmasq-input`, Go for `hyprmasq-mcp`, and clang-format from `clang-tools`.
@@ -86,7 +89,8 @@ through the flake, and there is no other supported setup.
    needs Nix and KVM and takes a while. Add a
    subtest for new behaviour and list it in the
    [subtest tables](vm-test.md#subtests).
-   It runs the areas that the change can affect, and none for docs alone.
+   It runs the areas that the change can affect, and none for docs alone. Run
+   `./dev.sh gate --hyprland main` as well when [the PR needs it](#hyprland-main).
 4. Fill in `.github/pull_request_template.md`, including the last line that the
    gate printed.
 
@@ -257,6 +261,56 @@ A Hyprland release that `main` moves past keeps the last hyprmasq for it:
 what to install. Releases 0.3.0 to 0.5.1 also built for 0.56.2, behind
 `#if HYPRMASQ_HYPRLAND`: #139 shows how to build for two releases at once.
 
+## Hyprland main
+
+hyprmasq's `main` follows the Hyprland releases. The branch
+`port-hyprland-main`, a draft PR, also builds the plugin against Hyprland's
+`main` branch, so that a change on the way to the next Hyprland release finds
+hyprmasq ready, and so that the plugin runs on a Hyprland built from `main`,
+such as the AUR's `hyprland-git`. On that branch the flake
+locks a commit of it as its `hyprland-main` input, which hyprland.cachix.org
+has prebuilt, and builds the plugin against it as `hyprmasq-hyprland-main`,
+the Hyprland as `hyprland-hyprland-main`, and the test as
+`vm-test-hyprland-main` and `container-test-hyprland-main`. The dev shell
+`nix develop .#hyprland-main` and `./dev.sh ... --hyprland main` build against it.
+
+Hyprland main reports the version of the last release until the next one, and
+`HYPRLAND_MAIN_VERSION` names it. The Makefile takes that version as well as
+those of `HYPRLAND_VERSION`, so a build from a clone works on `hyprland-git`,
+and also on the release of that version, which it cannot tell from `main`.
+
+Support for Hyprland main never costs the pinned release its own. Hyprland main builds
+as the pinned release, `HYPRMASQ_HYPRLAND` 57, until a commit of `main` changes
+something that the plugin uses. Then `src/HyprlandVersion.hpp` tells it apart
+by the first header that changed and sets `HYPRMASQ_HYPRLAND` to the next minor
+version, 58, and the code for it goes behind `#if HYPRMASQ_HYPRLAND >= 58` or
+into a helper of `src/Hyprland.hpp`. The pinned release keeps its code and its
+test.
+
+Where Hyprland main draws differently but through the same API, the plugin
+follows the drawing for every release without a version check.
+`drawnOffset()` in `src/Windows.cpp` is the place of a window's surface as the
+renderer puts it: centered in the window when the surface is smaller, on
+Hyprland main, and at 0 on the pinned release, whose `correctSmallVec()` returns
+nothing there. Emulated input and the waits place the window's surface by it,
+and the test's drag probe, whose 400×200 surface is smaller than its window,
+is addressed through `dnd_point()` of `nix/vm-test/common.py`.
+
+The branch moves `hyprland-main` to newer commits of Hyprland main and is
+rebased onto hyprmasq's `main` as both move. Each move checks the commits since
+the last one as [a new release](#moving-to-a-new-hyprland-release) would be
+checked: the hooked functions and their page offsets, and the private members,
+against the new source and build. It passes the gate on Hyprland main, and on
+the pinned release too when it adds code for Hyprland main. A change on Hyprland
+main that breaks hyprmasq is handled on the branch at Hyprland main's head,
+never by leaving `hyprland-main` on a commit before it, and the fix keeps the
+pinned release working.
+
+When Hyprland tags the next release, the branch becomes the port to it and the
+PR becomes ready. What it merges builds against the new release alone, as
+[one Hyprland release](#one-hyprland-release) says, and leaves out the Hyprland
+main target, which the next branch brings back.
+
 ## Moving to a new Hyprland release
 
 hyprmasq reaches into Hyprland internals. The compiler checks their types
@@ -343,6 +397,9 @@ against a new release, but not what they do:
   Hyprland commit to the last commit of `main` that targets it, and add it to
   the tables of [one Hyprland release](#one-hyprland-release) and
   [Older Hyprland releases](installation.md#older-hyprland-releases).
+  The port is the branch of [Hyprland main](#hyprland-main): the code it
+  already has for the new release becomes the pinned release's, and the
+  Hyprland main target leaves the port.
 
 ## Releasing
 

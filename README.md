@@ -21,7 +21,8 @@ gaps between calls. `"record":"stop"` saves the file and returns its path.
 ## Install
 
 Run `hyprctl version` to check your build. hyprmasq supports Hyprland
-**0.57.2** on x86_64 Linux. For an older Hyprland, see
+**0.57.2** on x86_64 Linux, and a branch Hyprland `main`, see
+[Hyprland main](docs/installation.md#hyprland-main). For an older Hyprland, see
 [Older Hyprland releases](docs/installation.md#older-hyprland-releases).
 
 ### Arch and Omarchy

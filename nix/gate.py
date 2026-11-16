@@ -12,6 +12,10 @@ tells what would run.
 It runs the container test on a machine with a render node and the Nix settings of docs/vm-test.md, and otherwise the
 VM test. Its last line says what passed on which commit, for the test gate section of the PR.
 
+--hyprland main runs the test on Hyprland main instead of the pinned release, with all areas: the areas of a part of
+the test build against the pinned Hyprland alone, and a move of hyprland-main changes flake.lock, which can affect them
+all anyway.
+
 The areas follow from the paths that changed, see affected(), and from the areas' own code: which of them start
 hyprmasq-mcp or use an app. A path that no rule knows can affect them all.
 """
@@ -122,8 +126,10 @@ def runs_containers():
     return {"uid-range", "gpu"} <= set(features) and bool(glob.glob("/dev/dri/renderD*"))
 
 
-def command(container, areas, everything):
+def command(container, areas, everything, hyprland="0.57"):
     test = "container-test" if container else "vm-test"
+    if hyprland == "main":
+        return ["nix", "build", f".#checks.x86_64-linux.{test}-hyprland-main", "-L"]
     if everything:
         return ["nix", "build", f".#checks.x86_64-linux.{test}", "-L"]
     file = "nix/container-test.nix" if container else "nix/hyprmasq-vm-test.nix"
@@ -137,6 +143,7 @@ def main(argv):
     parser.add_argument("--since", metavar="COMMIT")
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--hyprland", choices=["0.57", "main"], default="0.57")
     args = parser.parse_args(argv)
     if bool(args.areas) + bool(args.since) + args.all > 1:
         parser.error("give areas, --since or --all, not more than one of them")
@@ -163,6 +170,8 @@ def main(argv):
     if not chosen:
         say(f"nothing to run on {commit}, {reason}")
         return 0
+    if args.hyprland == "main":
+        chosen, reason = set(areas.names), "on Hyprland main"
     names = [name for name in areas.names if name in chosen]
     everything = len(names) == len(areas.names)
     container = runs_containers()
@@ -171,7 +180,7 @@ def main(argv):
         say(f"would run {what}")
         return 0
     say(f"running {what}")
-    status = subprocess.run(command(container, names, everything) + nix_options, cwd=ROOT).returncode
+    status = subprocess.run(command(container, names, everything, args.hyprland) + nix_options, cwd=ROOT).returncode
     say(f"{'passed' if status == 0 else 'FAILED'} on {commit}: {what}")
     return status
 
