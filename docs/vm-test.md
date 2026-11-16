@@ -79,6 +79,12 @@ nix-build nix/hyprmasq-vm-test.nix --argstr areas "mcp unload"
 The test copies the screenshots and logs into the build result, for example
 `result/hyprmasq-green.png` after `nix build .#checks.x86_64-linux.vm-test -L`.
 
+The same test runs on [Hyprland main](development.md#hyprland-main) as
+`vm-test-hyprland-main` and `container-test-hyprland-main`, which
+`./dev.sh gate --hyprland main` picks between alike and runs with all areas, with Hyprland's package
+set at the commit that `flake.lock` locks as `hyprland-main`. There areas read
+`hyprland_release` as `"main"`.
+
 `./dev.sh vm-test-interactive` opens the test's interactive driver.
 
 ## The test gate

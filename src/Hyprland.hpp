@@ -2,6 +2,8 @@
 
 // Hyprland's headers and accessors that recent releases moved or renamed. A port to a new release changes them here
 // rather than at every caller, see "Moving to a new Hyprland release" in docs/development.md.
+#include "HyprlandVersion.hpp"
+
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/ipc/s1/S1.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
