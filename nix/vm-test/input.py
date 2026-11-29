@@ -14,24 +14,31 @@ def complete(total):
     }
 
 
-# wev prints the compositor's timestamps in milliseconds.
+# wev prints the compositor's timestamps in milliseconds, a 32-bit count of the monotonic clock that it prints signed:
+# negative from 24.8 days after the host booted, as containers share the host's clock, and wrapping every 49.7 days.
 wev_patterns = {
-    "key": re.compile(r"\] key: serial: \d+; time: (\d+); key: (\d+); state: (\d)"),
-    "button": re.compile(r"\] button: serial: \d+; time: (\d+); button: (\d+) \(\w+\), state: (\d)"),
-    "motion": re.compile(r"\] motion: time: (\d+); x, y: (-?[\d.]+), (-?[\d.]+)"),
-    "axis": re.compile(r"\] axis: time: (\d+); axis: (\d) \(\w+\), value: (-?[\d.]+)"),
+    "key": re.compile(r"\] key: serial: \d+; time: (-?\d+); key: (\d+); state: (\d)"),
+    "button": re.compile(r"\] button: serial: \d+; time: (-?\d+); button: (\d+) \(\w+\), state: (\d)"),
+    "motion": re.compile(r"\] motion: time: (-?\d+); x, y: (-?[\d.]+), (-?[\d.]+)"),
+    "axis": re.compile(r"\] axis: time: (-?\d+); axis: (\d) \(\w+\), value: (-?[\d.]+)"),
     "value120": re.compile(r"\] axis_value120: axis: (\d) \(\w+\), value120: (-?\d+)"),
     "discrete": re.compile(r"\] axis_discrete: axis: (\d) \(\w+\), discrete: (-?\d+)"),
 }
 
 
 def wev_events(offset, kinds):
-    """The events of the given kinds that wev logged since offset, as (kind, *numbers), with evdev key codes."""
+    """The events of the given kinds that wev logged since offset, as (kind, *numbers), with evdev key codes, and with
+    times in milliseconds since the first event that has one, across a wrap of the clock."""
     events: list = []
+    first = None
     for line in log_since("hm-i-wev", offset).splitlines():
         for kind in kinds:
             if match := wev_patterns[kind].search(line):
                 numbers = [float(g) for g in match.groups()]
+                if kind in ("key", "button", "motion", "axis"):
+                    time = int(numbers[0]) & 0xFFFFFFFF
+                    first = time if first is None else first
+                    numbers[0] = float((time - first) & 0xFFFFFFFF)
                 if kind == "key":
                     # wev prints XKB keycodes, the evdev code plus 8.
                     numbers[1] -= 8
