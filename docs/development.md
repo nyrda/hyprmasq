@@ -346,7 +346,7 @@ against a new release, but not what they do:
   differences go behind `#if HYPRMASQ_HYPRLAND` and the helpers of
   `src/Hyprland.hpp`, and the flake's `nixpkgs` input moves to a revision
   whose Hyprland is that release. The release before it drops out with its
-  code, once neither Arch nor Omarchy's stable channel ships it. Run the
+  code, once neither Arch nor any of Omarchy's channels ships it. Run the
   whole test on both, and add a `commit_pins` entry in `hyprpm.toml` for a
   patch release that `main` moved past, mapping its Hyprland commit to the
   last commit of `main` that targets it.
@@ -395,7 +395,7 @@ one.
   `check-userland.sh` loads their libraries on each userland. The release has
   them as `hyprmasq-<version>-x86_64.tar.gz`.
 - `hyprmasq-plugin-bin` provides it: one prebuilt plugin for each Hyprland
-  release that `HYPRLAND_VERSION` names and Arch or Omarchy's stable channel
+  release that `HYPRLAND_VERSION` names and Arch or one of Omarchy's channels
   serve, `hyprland-builds` with the Hyprland builds that each plugin runs, and
   `hyprmasq_plugin.lua`, which loads `/usr/lib/hyprmasq/<hl.version()>/hyprmasq.so`.
 
@@ -405,7 +405,8 @@ in every other install, only the first.
 
 `packaging/aur/builds.py` decides what goes in the list. A release's plugin for
 a Hyprland release is compiled against a reference build: the one that the
-oldest userland serves, Omarchy's stable channel before Arch.
+oldest userland serves. Omarchy's stable channel comes first, then its rc and
+edge channels, then Arch. Omarchy's dev channel installs the packages of edge.
 `build-plugin.sh` builds it on the Arch archive's snapshot of the day that
 build entered Arch, starting from the `archlinux/archlinux` image from before
 it, so that it needs no newer glibc or libstdc++ than any userland that runs
@@ -430,16 +431,27 @@ Another served build goes in the list when:
    to another file, counts as a change.
 
 `.github/workflows/aur.yml` runs every hour. When Arch's `extra`,
-`extra-testing` or `extra-staging`, or Omarchy's stable mirror, serve a
-Hyprland build that the AUR's `hyprland-builds` lacks, it verifies it against
-the released plugins, and publishes the list with a new `pkgrel` through
-`packaging/aur/publish.sh`, which accepts only lines of hashes and versions. It
-also checks every hour that the plugins and tools still load their libraries. A build
+`extra-testing` or `extra-staging`, or the mirror of Omarchy's stable, rc or
+edge channel, serve a Hyprland build that the AUR's `hyprland-builds` lacks,
+it verifies it against the released plugins, and publishes the list with a new
+`pkgrel` through `packaging/aur/publish.sh`, which accepts only lines of
+hashes and versions. It also checks every hour that the plugins and tools still load their libraries. A build
 that fails a check is held: it opens one issue for it, with the reasons, and
 the plugin refuses that build. When only the Hyprland sources changed, read the
 change, and run the workflow by hand with `accept` set to the build's version,
 which skips that one check. Otherwise the build needs a new plugin, which comes
-with the next release.
+with the next release. A Hyprland release that Arch or one of Omarchy's
+channels serve and `HYPRLAND_VERSION` does not name gets one issue too: its
+users have no plugin until a release targets it.
+
+Once a day, the workflow also installs the AUR's packages as a user does, with
+`packaging/aur/check-install.sh`, on every userland that serves a Hyprland
+that hyprmasq targets: `hyprmasq-plugin-bin` with `hyprmasq-bin`, and with
+`hyprmasq` built from source. The plugin for the installed Hyprland must be
+where `hyprmasq_plugin.lua` looks, its `hyprland-builds` must name that
+build, the plugin and the programs must load their libraries, and
+`hyprmasq-mcp` and `hyprmasq-input` must run. A userland that fails gets one
+issue. Run the workflow by hand with `install` set to check them at once.
 
 The verification and the issues run without secrets. Only the step that
 publishes has the AUR key, in the repository secret `AUR_SSH_PRIVATE_KEY`.

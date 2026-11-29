@@ -10,10 +10,12 @@ name: AUR
 #   release with a build provenance attestation for each, and publishes the three packages. When no archive snapshot
 #   has the build to compile against yet, the AUR's reference of that Hyprland release stands in for it, and the run
 #   fails if the plugin does not run the build.
-# - Every hour it looks for Hyprland builds that Arch or Omarchy's stable channel serve and the AUR's hyprland-builds
+# - Every hour it looks for Hyprland builds that Arch or one of Omarchy's channels serve and the AUR's hyprland-builds
 #   does not list, verifies them against the released plugins, and publishes the list with a new pkgrel. It also checks
 #   that the plugins and tools still load their libraries. A build that fails gets one issue, not a failed run every
-#   hour.
+#   hour, and so does a Hyprland release that they serve and hyprmasq does not target.
+# - Once a day it installs the AUR's packages as a user does, on every userland that serves a Hyprland that hyprmasq
+#   targets, and checks that they load. A userland that fails gets one issue.
 # - workflow_dispatch with accept adds a held build whose Hyprland sources changed, once someone read the change.
 # - A PR that changes the packaging, the plugin, the tools or this file builds the plugins, the tools and the three
 #   packages without publishing.
@@ -25,11 +27,17 @@ on:
     tags: ['v*']
   schedule:
     - cron: '23 * * * *'
+    # The daily install check, which also refreshes as every scheduled run does.
+    - cron: '53 4 * * *'
   workflow_dispatch:
     inputs:
       accept:
         description: A held Hyprland build, as 0.57.3-1, whose changed sources you read and accept
         required: false
+      install:
+        description: Install the AUR's packages on every userland, as the daily run does
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +65,9 @@ jobs:
       verify-key: ${{ steps.plan.outputs.verify-key }}
       userlands: ${{ steps.plan.outputs.userlands }}
       stand-in-for: ${{ steps.plan.outputs.stand-in-for }}
+      rc-edge-only: ${{ steps.plan.outputs.rc-edge-only }}
+      untargeted: ${{ steps.plan.outputs.untargeted }}
+      installs: ${{ steps.plan.outputs.installs }}
     steps:
       - run: |
           for attempt in 1 2 3; do
@@ -148,6 +159,11 @@ jobs:
             echo "tools-day-key=$tools_day_key"
             echo "verify-key=$verify_key"
             echo "stand-in-for=$(jq -c '.stand_in_for // []' /tmp/plan.json)"
+            echo "rc-edge-only=$(jq -c '.rc_edge_only // []' /tmp/plan.json)"
+            echo "untargeted=$(jq -c '.untargeted // []' /tmp/plan.json)"
+            # Each userland installs from an image from before its snapshot, as the userlands job checks it.
+            echo "installs=$(jq -c '(.plugins | min_by(.day).image) as $oldest |
+              [[.plugins[].userlands[]] | unique[] | {userland: ., image: (if . == "arch" then "base-devel" else $oldest end)}]' /tmp/plan.json)"
             echo "userlands=$(jq -c '(.plugins | min_by(.day).image) as $oldest | [
               (.plugins[] as $p | $p.userlands[] | {name: "the plugin for Hyprland \($p.label)", artifact: "plugin-\($p.label)",
                 asset: "hyprland-\($p.label).so", image: (if . == "arch" then "base-devel" else $p.image end), userland: .}),
@@ -477,6 +493,7 @@ jobs:
           PLUGINS: ${{ needs.plan.outputs.plugins }}
           ACCEPT: ${{ inputs.accept }}
           MODE: ${{ needs.plan.outputs.mode }}
+          RC_EDGE_ONLY: ${{ needs.plan.outputs.rc-edge-only }}
         run: |
           git config --global --add safe.directory '*'
           args=(--source . --out /tmp/list/hyprland-builds --held /tmp/list/held.json)
@@ -496,6 +513,13 @@ jobs:
           fi
           [[ -f /tmp/aur/hyprland-builds ]] && args+=(--list /tmp/aur/hyprland-builds)
           [[ -n $ACCEPT ]] && args+=(--accept "$ACCEPT")
+          # A released builds.py that reads only Omarchy's stable channel verifies the builds of its rc and edge
+          # channels as candidates.
+          if ! grep -q rc-mirror packaging/aur/builds.py; then
+            for version in $(jq -r '.[]' <<<"${RC_EDGE_ONLY:-[]}"); do
+              args+=(--candidate "$version")
+            done
+          fi
           mkdir -p /tmp/list
           for attempt in 1 2 3; do
             python3 packaging/aur/builds.py verify "${args[@]}" && break
@@ -553,6 +577,38 @@ jobs:
             exit 1
           fi
           echo "The plugins run $(jq -r 'join(", ")' <<<"$STAND_IN_FOR"), which their references stand in for"
+
+  # A Hyprland release that Arch or Omarchy serve and HYPRLAND_VERSION does not name has no plugin, so its users get the
+  # loader's notification in its place. It gets one issue.
+  releases:
+    needs: plan
+    if: >-
+      needs.plan.result == 'success' && needs.plan.outputs.untargeted != '' && needs.plan.outputs.untargeted != '[]' &&
+      github.event_name != 'pull_request' && github.repository == 'nyrda/hyprmasq'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          UNTARGETED: ${{ needs.plan.outputs.untargeted }}
+        run: |
+          jq -c '.[]' <<<"$UNTARGETED" | while read -r entry; do
+            release=$(jq -r .release <<<"$entry")
+            title="Hyprland $release is served, and hyprmasq does not target it"
+            if [[ -n $(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[].number') ]]; then
+              continue
+            fi
+            {
+              echo "Arch or Omarchy serve Hyprland $release ($(jq -r '.versions | join(", ")' <<<"$entry"), from $(jq -r '.sources | join(", ")' <<<"$entry")), and HYPRLAND_VERSION does not name it."
+              echo
+              echo "hyprmasq-plugin-bin has no plugin for it, so users of these builds get the loader's notification in place of the plugin. A new release needs a port, see \"Moving to a new Hyprland release\" in docs/development.md. An older one stays a target while Arch or a channel of Omarchy serves it, see \"Two Hyprland releases\"."
+              echo
+              echo "Found by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+            } > /tmp/body
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file /tmp/body
+          done
 
   # The plugins and tools of a release go on its GitHub release, which the tag's push creates when it does not exist. An
   # asset is never replaced: the AUR pins it by its hash. Each new asset gets a build provenance attestation before it
@@ -745,3 +801,39 @@ jobs:
           [[ ${{ needs.plan.outputs.mode }} == release ]] && dirs+=(/tmp/aur/hyprmasq /tmp/aur/hyprmasq-bin)
           sudo -u builder --preserve-env=AUR_SSH_PRIVATE_KEY,GITHUB_SERVER_URL,GITHUB_REPOSITORY,GITHUB_SHA \
             bash packaging/aur/publish.sh "${dirs[@]}"
+
+  # The AUR's packages as a user installs them, once a day after anything that the run published: hyprmasq-plugin-bin
+  # with hyprmasq-bin, and with hyprmasq built from source, on every userland that serves a Hyprland that hyprmasq
+  # targets. A userland that fails gets one issue.
+  install:
+    needs: [plan, packages]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.mode != 'none' &&
+      needs.plan.outputs.installs != '' && needs.plan.outputs.installs != '[]' &&
+      (github.event.schedule == '53 4 * * *' || inputs.install) &&
+      (needs.packages.result == 'success' || needs.packages.result == 'skipped')
+    runs-on: ubuntu-24.04
+    container: archlinux/archlinux:${{ matrix.check.image }}
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.installs) }}
+        tools: [hyprmasq-bin, hyprmasq]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: install
+        continue-on-error: ${{ github.event_name == 'schedule' }}
+        run: packaging/aur/check-install.sh ${{ matrix.check.userland }} ${{ matrix.tools }}
+      - name: Open an issue
+        if: steps.install.outcome == 'failure' && github.repository == env.PUBLISHER
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pacman -S --noconfirm --needed github-cli
+          title="AUR: hyprmasq-plugin-bin with ${{ matrix.tools }} does not install or load on ${{ matrix.check.userland }}"
+          if [[ -z $(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[].number') ]]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "The daily install check of $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID found it, with packaging/aur/check-install.sh. See \"AUR packages\" in docs/development.md."
+          fi

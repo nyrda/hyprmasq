@@ -10,8 +10,9 @@ file. It runs as root in an Arch container (archlinux:base-devel), and changes /
                                         the build each prebuilt plugin is compiled against: per release, the list's
                                         reference, or with --build the one that a release or a PR builds against
   builds.py plan [--list FILE] [--build]
-                                        the prebuilt plugins with their references, snapshots and userlands, and the
-                                        served builds that the list lacks
+                                        the prebuilt plugins with their references, snapshots and userlands, the
+                                        served builds that the list lacks, and the served releases that hyprmasq does
+                                        not target
   builds.py snapshot VERSION            the first Arch archive snapshot that has VERSION, and the archlinux image
                                         from before it to build on
   builds.py fetch-packages [--list FILE] [--prune-cache]
@@ -55,7 +56,13 @@ from pathlib import Path
 # mirror and avoids archive.archlinux.org timeouts; archive.archlinux.org is the fallback when a same-day build or
 # snapshot has not synced to umea yet.
 ARCHIVES = ("https://umea.archive.pkgbuild.com", "https://archive.archlinux.org")
-OMARCHY_STABLE = "https://stable-mirror.omarchy.org"
+# Omarchy's channels, oldest first: each installs Arch's packages from a dated snapshot of its own. The dev channel
+# installs edge's.
+OMARCHY_CHANNELS = {
+    "omarchy-stable": "https://stable-mirror.omarchy.org",
+    "omarchy-rc": "https://rc-mirror.omarchy.org",
+    "omarchy-edge": "https://mirror.omarchy.org",
+}
 # The libraries whose major.minor __hyprland_api_get_hash() names, with the prefix it gives them.
 ABI_LIBRARIES = [("aquamarine", "aq"), ("hyprutils", "hu"), ("hyprgraphics", "hg"), ("hyprcursor", "hc"), ("hyprlang", "hlg")]
 WORK = Path(os.environ.get("BUILDS_WORK", "/var/tmp/hyprmasq-builds"))
@@ -140,24 +147,48 @@ def minor(version):
     return ".".join(version.split("-")[0].split(".")[:2])
 
 
-def served():
-    """[{version, sources}] of hyprland, for the releases hyprmasq targets."""
+@functools.cache
+def served_all():
+    """[{version, sources}] of hyprland, of every release that Arch's repositories or Omarchy's channels serve."""
     found = {}
     data = json.loads(fetch("https://archlinux.org/packages/search/json/?name=hyprland&arch=x86_64"))
     for result in data["results"]:
         found.setdefault(f"{result['pkgver']}-{result['pkgrel']}", []).append(result["repo"])
-    # Omarchy's stable channel installs Arch's packages from a dated snapshot. Its database only tells the version: the
-    # package itself comes from the Arch archive, where verify() checks its signature.
-    with tempfile.TemporaryDirectory() as tmp:
-        db = Path(tmp) / "extra.db"
-        db.write_bytes(fetch(f"{OMARCHY_STABLE}/extra/os/x86_64/extra.db"))
-        names = run("tar", "-tzf", db, capture_output=True).stdout.split()
-    for name in names:
-        if m := re.fullmatch(r"hyprland-(\d+\.\d+\.\d+-\d+)/", name):
-            found.setdefault(m.group(1), []).append("omarchy-stable")
-    targets = releases()
-    builds = [{"version": v, "sources": sorted(s)} for v, s in found.items() if minor(v) in targets]
+    # A channel's database only tells the version: the package itself comes from the Arch archive, where verify()
+    # checks its signature.
+    for channel, mirror in OMARCHY_CHANNELS.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "extra.db"
+            db.write_bytes(fetch(f"{mirror}/extra/os/x86_64/extra.db"))
+            names = run("tar", "-tzf", db, capture_output=True).stdout.split()
+        for name in names:
+            if m := re.fullmatch(r"hyprland-(\d+\.\d+\.\d+-\d+)/", name):
+                found.setdefault(m.group(1), []).append(channel)
+    builds = [{"version": v, "sources": sorted(s)} for v, s in found.items()]
     return sorted(builds, key=lambda b: version_key(b["version"]), reverse=True)
+
+
+def served():
+    """[{version, sources}] of hyprland, for the releases hyprmasq targets."""
+    targets = releases()
+    return [b for b in served_all() if minor(b["version"]) in targets]
+
+
+def untargeted():
+    """[{release, versions, sources}]: the Hyprland releases that Arch or Omarchy serve and hyprmasq does not target."""
+    targets = releases()
+    found = {}
+    for b in served_all():
+        if minor(b["version"]) not in targets:
+            entry = found.setdefault(minor(b["version"]), {"release": minor(b["version"]), "versions": [], "sources": set()})
+            entry["versions"].append(b["version"])
+            entry["sources"].update(b["sources"])
+    return [{**e, "sources": sorted(e["sources"])} for e in sorted(found.values(), key=lambda e: version_key(e["release"]))]
+
+
+def userlands(sources):
+    """The userlands that serve builds from these sources: arch for Arch's repositories, then Omarchy's channels."""
+    return (["arch"] if set(sources) - set(OMARCHY_CHANNELS) else []) + [c for c in OMARCHY_CHANNELS if c in sources]
 
 
 def version_key(version):
@@ -166,13 +197,14 @@ def version_key(version):
 
 
 def references(builds):
-    """{label: version}: per release, the build that the oldest userland runs, Omarchy's stable channel before Arch."""
+    """{label: version}: per release, the build that the oldest userland runs: Omarchy's stable channel, then its rc and
+    edge channels, then Arch."""
     chosen = {}
     for release in releases():
         of = [b for b in builds if minor(b["version"]) == release]
         if not of:
             continue
-        oldest = [b for b in of if "omarchy-stable" in b["sources"]] or of
+        oldest = next(([b for b in of if c in b["sources"]] for c in OMARCHY_CHANNELS if any(c in b["sources"] for b in of)), of)
         version = min((b["version"] for b in oldest), key=version_key)
         chosen[version.split("-")[0]] = version
     return chosen
@@ -641,15 +673,15 @@ def plan_references(listed, builds, build=False):
 
 def plan(list_path, build=False):
     """What CI builds and checks: per prebuilt plugin its label, reference build, snapshot, image and the userlands that
-    run it, the builds that a reference stands in for, and the served builds that the list does not have yet."""
+    run it, the builds that a reference stands in for, the served builds that the list does not have yet, those that
+    only Omarchy's rc and edge channels serve, and the served releases that hyprmasq does not target."""
     builds = served()
     listed = read_list(list_path)
     refs, standing_in = plan_references(listed, builds, build)
     plugins = []
     for label, version in sorted(refs.items()):
         sources = {s for b in builds if minor(b["version"]) == minor(version) for s in b["sources"]}
-        userlands = (["arch"] if sources - {"omarchy-stable"} else []) + (["omarchy-stable"] if "omarchy-stable" in sources else [])
-        plugins.append({"label": label, "version": version, **snapshot(version), "userlands": userlands})
+        plugins.append({"label": label, "version": version, **snapshot(version), "userlands": userlands(sources)})
     known = {e["version"] for e in listed}
     verify_versions = {b["version"] for b in builds} | {e["version"] for e in listed if e["how"] in ("reference", "accepted")}
     return {
@@ -658,6 +690,10 @@ def plan(list_path, build=False):
         "served": sorted((b["version"] for b in builds), key=version_key),
         "verify_versions": sorted(verify_versions, key=version_key),
         "new": [b["version"] for b in builds if b["version"] not in known],
+        # A refresh verifies with the released tag's builds.py, which may know only Omarchy's stable channel: the
+        # workflow then passes these as candidates.
+        "rc_edge_only": [b["version"] for b in builds if set(b["sources"]) <= {"omarchy-rc", "omarchy-edge"}],
+        "untargeted": untargeted(),
     }
 
 
