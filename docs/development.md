@@ -218,6 +218,7 @@ python3 bench/tasks/files/check_test.py
 python3 bench/tasks/form/check_test.py
 python3 bench/tasks/inkscape/check_test.py
 python3 bench/tasks/pano/check_test.py
+python3 bench/tasks/stock/check_test.py
 python3 bench/tasks/trace/check_test.py
 nix-build bench/tasks/calc/check-test.nix
 ```
