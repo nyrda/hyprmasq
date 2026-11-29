@@ -46,7 +46,7 @@ Either installs two packages of the same release:
 | --- | --- | --- |
 | `hyprmasq` | `hyprmasq-mcp`, `hyprmasq-input`, `hyprmasq-launch` and `hyprmasq-reaper`. | On your machine, from the release's source, with Go. None of them depends on Hyprland's internals. |
 | `hyprmasq-bin` | The same programs, in place of `hyprmasq`. | By the project's CI, with the PKGBUILD of `hyprmasq`, on the oldest userland that the plugins run. |
-| `hyprmasq-plugin-bin` | The plugin, once for each Hyprland release that hyprmasq targets, and the loader. Both packages above install it. | By the project's CI, for the Hyprland builds that Arch and Omarchy's stable channel ship. |
+| `hyprmasq-plugin-bin` | The plugin, once for each Hyprland release that hyprmasq targets, and the loader. Both packages above install it. | By the project's CI, for the Hyprland builds that Arch and Omarchy's channels ship. |
 
 Nothing compiles the plugin on your machine, so a Hyprland update needs no
 rebuild. `hyprmasq` builds the programs once for each hyprmasq release,
@@ -88,7 +88,7 @@ A plugin must match the Hyprland build that loads it: hyprmasq compares the
 commit that Hyprland was built from, and the major and minor versions of
 aquamarine, hyprutils, hyprgraphics, hyprcursor and hyprlang. Each plugin of
 `hyprmasq-plugin-bin` has a list of the Hyprland builds that it runs,
-`hyprland-builds`, beside it. When Arch or Omarchy's stable channel ships a
+`hyprland-builds`, beside it. When Arch or one of Omarchy's channels ships a
 new Hyprland build, the project's CI checks within the hour that the plugin
 compiles to the same binary against its headers, that the build exports what
 the plugin uses, and that the Hyprland sources of the hooked functions did not
@@ -103,10 +103,10 @@ and the MCP tools fail with `plugin_missing` and the same reason. Update
 again later and restart Hyprland. A Hyprland build that needs a new
 plugin waits for a hyprmasq release.
 
-The packages cover the `hyprland` packages of Arch and of Omarchy's stable
-channel, which also covers Omarchy's edge channel. `hyprland-git` and other
-builds of Hyprland need the plugin built against them: build from a clone, as
-below.
+The packages cover the `hyprland` packages of Arch and of Omarchy's stable,
+rc and edge channels, and of its dev channel, which installs the packages of
+edge. `hyprland-git` and other builds of Hyprland need the plugin built
+against them: build from a clone, as below.
 
 ### What this installs
 
@@ -393,9 +393,9 @@ On Hyprland 0.56.2, install as on 0.57.2:
 - Nix packages: `hyprmasq-hyprland056`, or build `nix/package.nix` against
   your own Hyprland 0.56.2.
 
-`main` drops the older release once neither Arch nor Omarchy's stable channel
-ships it. The patch releases that `main` moved past, v0.57.0 and v0.57.1, get
-no further changes. Update Hyprland to v0.57.2, or build the
+`main` drops the older release once neither Arch nor any of Omarchy's
+channels ships it. The patch releases that `main` moved past, v0.57.0 and
+v0.57.1, get no further changes. Update Hyprland to v0.57.2, or build the
 commit that `commit_pins` in `hyprpm.toml` names for your release, as hyprpm
 does on its own.
 

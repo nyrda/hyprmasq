@@ -1,6 +1,6 @@
 # Maintainer: nyrda <nyrda@keymasq.tools>
 
-# The hyprmasq plugin of a release, prebuilt for the Hyprland builds that Arch and Omarchy's stable channel ship, so that
+# The hyprmasq plugin of a release, prebuilt for the Hyprland builds that Arch and Omarchy's channels ship, so that
 # nothing is compiled on your machine and a Hyprland update needs no rebuild. A plugin must match the Hyprland build
 # that loads it, so the release has one plugin for each Hyprland release that hyprmasq targets, each built on the
 # oldest userland that runs it. hyprland-builds names the Hyprland builds that each one runs: CI added a build there

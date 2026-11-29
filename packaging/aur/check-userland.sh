@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Checks that prebuilt plugins and tools load their libraries on a userland: check-userland.sh USERLAND FILE..., as root
 # in an archlinux/archlinux container. A FILE is a plugin, or the .tar.gz of the tools that build-tools.sh writes.
-# USERLAND is arch, the container's own current Arch, or omarchy-stable, the snapshot that Omarchy's stable channel
-# installs from, which the container moves to and so must be from before it. The dynamic loader then resolves the
-# libraries of each program and plugin and their symbol versions, as Hyprland or the shell would, without running
-# Hyprland: a library that a newer userland dropped, or a newer glibc or libstdc++ than the userland has, fails it.
+# USERLAND is arch, the container's own current Arch, or omarchy-stable, omarchy-rc or omarchy-edge, the snapshot that
+# that channel of Omarchy installs from, which the container moves to and so must be from before it. The dynamic loader
+# then resolves the libraries of each program and plugin and their symbol versions, as Hyprland or the shell would,
+# without running Hyprland: a library that a newer userland dropped, or a newer glibc or libstdc++ than the userland
+# has, fails it.
 # hyprmasq-mcp also runs once, with --version.
 set -euo pipefail
 userland=$1
@@ -13,6 +14,8 @@ shift
 case $userland in
   arch) ;;
   omarchy-stable) echo 'Server = https://stable-mirror.omarchy.org/$repo/os/$arch' > /etc/pacman.d/mirrorlist ;;
+  omarchy-rc) echo 'Server = https://rc-mirror.omarchy.org/$repo/os/$arch' > /etc/pacman.d/mirrorlist ;;
+  omarchy-edge) echo 'Server = https://mirror.omarchy.org/$repo/os/$arch' > /etc/pacman.d/mirrorlist ;;
   *) echo "check-userland.sh: unknown userland $userland" >&2; exit 2 ;;
 esac
 retry() {
