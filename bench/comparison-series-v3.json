@@ -276,6 +276,17 @@
    },
    "time_factor": 1.0,
    "note": "Ryzen 5 5600X (6C/12T, 32 GiB) running 2 x 2-core KVM VMs for computer-use-linux in parallel with machine C's containers."
+  },
+  "machine-c-codex": {
+   "name": "machine C (Ryzen 7 5800X3D, host GPU, rootless nspawn containers, Codex-only)",
+   "target": "local",
+   "options": "slots=4,lock=/tmp/vm.lock,bin=.cache/hyprmasq-bench/harness-v3/bin,label=5800X3D",
+   "workers": 4,
+   "max_concurrent": {
+    "codex": 2
+   },
+   "time_factor": 1.0,
+   "note": "Same 4-container setup on machine C as machine-c, for a series of Codex agents alone: at most 2 Codex runs at once, as in machine-c. dispatch.py refuses a limit for a harness the series does not run."
   }
  },
  "not_used": {
@@ -784,7 +795,7 @@
    "tools": [
     "hypruse-0.16"
    ],
-   "machine": "machine-c",
+   "machine": "machine-c-codex",
    "container": true,
    "reps": 6,
    "results": "comparison-2026-11-v3/hypruse-0.16-sol",
