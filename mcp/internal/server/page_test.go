@@ -463,3 +463,15 @@ func TestPageScrollGoesOnThroughAnimationAndStopsForAChange(t *testing.T) {
 		})
 	}
 }
+
+// A page scroll aligns two views after each of its steps. The views are the benchmark's: 1920×1080 pixels, of a page
+// that moved by about a notch, 96 pixels.
+func BenchmarkAlignViews(b *testing.B) {
+	before, after := grayOf(page(300), 1920, 1080), grayOf(page(396), 1920, 1080)
+	b.ResetTimer()
+	for range b.N {
+		if v := alignViews(before, after, nil, func() bool { return false }); v.shift != 96 || !v.sure {
+			b.Fatalf("shift %d sure %v rows %d-%d", v.shift, v.sure, v.top, v.bottom)
+		}
+	}
+}
