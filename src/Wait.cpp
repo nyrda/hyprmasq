@@ -261,6 +261,42 @@ namespace hyprmasq::wait {
 
         std::vector<std::unique_ptr<SChangeWaiter>> changeWaiters;
 
+        // The hold of a wait that ended by itself stays for AWAKE_AFTER. A capture or input follows such a wait at once,
+        // and a window that is told in between that it is suspended may draw in answer: Firefox commits a frame that
+        // changes nothing, which whoever looks at the window next cannot tell from new content, so that a page scroll
+        // never finds the view that it measures from at rest. A session keeps its window from being told for as long
+        // after input. Nobody goes on after a wait that was cancelled.
+        constexpr auto AWAKE_AFTER = milliseconds(1000);
+
+        struct SKeptAwake {
+            suspension::CAwake awake;
+            Time::steady_tp    until;
+        };
+        std::vector<SKeptAwake> keptAwake;
+        wl_event_source*        keptAwakeTimer = nullptr;
+
+        int dropKeptAwake(void*) {
+            const auto now = Time::steadyNow();
+            std::erase_if(keptAwake, [&](const SKeptAwake& kept) { return kept.until <= now; });
+            if (!keptAwake.empty()) {
+                const auto next = std::ranges::min(keptAwake, {}, &SKeptAwake::until).until;
+                wl_event_source_timer_update(keptAwakeTimer, std::max<int64_t>(1, std::chrono::ceil<milliseconds>(next - now).count()));
+            }
+            return 0;
+        }
+
+        void keepAwake(SChangeWaiter* waiter) {
+            if (!waiter->awake)
+                return;
+            if (!keptAwakeTimer)
+                keptAwakeTimer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, dropKeptAwake, nullptr);
+            // Without a timer the hold ends with the wait, as before.
+            if (!keptAwakeTimer)
+                return;
+            keptAwake.push_back({.awake = *waiter->awake, .until = Time::steadyNow() + AWAKE_AFTER});
+            dropKeptAwake(nullptr);
+        }
+
         void finish(SChangeWaiter* waiter, SChangeResult result) {
             waiter->promise.set_value(std::move(result));
             std::erase_if(changeWaiters, [waiter](const auto& w) { return w.get() == waiter; });
@@ -304,10 +340,12 @@ namespace hyprmasq::wait {
             }
             // The phase's ending wins a tie with the deadline: it holds just as well and says more.
             if (!behind && phaseEnd <= now && phaseEnd <= deadlineAt) {
+                keepAwake(waiter);
                 finish(waiter, waiter->result(phaseEnding));
                 return;
             }
             if (deadlineAt <= now) {
+                keepAwake(waiter);
                 finish(waiter, waiter->result("timeout"));
                 return;
             }
@@ -588,5 +626,8 @@ namespace hyprmasq::wait {
             result.error = unloaded;
             waiter->promise.set_value(std::move(result));
         }
+        keptAwake.clear();
+        if (keptAwakeTimer)
+            wl_event_source_remove(std::exchange(keptAwakeTimer, nullptr));
     }
 }

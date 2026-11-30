@@ -182,6 +182,22 @@ with subtest("the holds of a session and a wait on the Qt window end in either o
     machine.wait_until_succeeds("test -s /tmp/s-sender.status", timeout=15)
     wait_for("the window suspended once the sender ended", lambda: sus_now("s-qt", sus_start) == "suspended", timeout=10)
 
+with subtest("a wait that ended by itself keeps the Qt window from being told that it is suspended for a second"):
+    # A capture or input follows a wait at once. Told in between that it is suspended, an application may draw in answer,
+    # as Firefox does, a frame that the one who looks next takes for new content.
+    sus_start = len(probe_events("s-qt"))
+    assert sus_wait(sus_qt, "quiet 100 deadline 2000")["ended"] == "quiet"
+    time.sleep(0.5)
+    assert [state for _, state in sus_told("s-qt", sus_start)] == ["shown"], probe_events("s-qt", sus_start)
+    # The next wait within that second finds the window as the first left it, and keeps it for a second more.
+    assert sus_wait(sus_qt, "quiet 100 deadline 2000")["ended"] == "quiet"
+    sus_since = vm_now()
+    time.sleep(0.5)
+    assert [state for _, state in sus_told("s-qt", sus_start)] == ["shown"], probe_events("s-qt", sus_start)
+    wait_for("the window suspended after the second wait", lambda: sus_now("s-qt", sus_start) == "suspended", timeout=10)
+    assert [state for _, state in sus_told("s-qt", sus_start)] == ["shown", "suspended"], probe_events("s-qt", sus_start)
+    assert 500 < sus_told("s-qt", sus_start)[-1][0] - sus_since < 2500, probe_events("s-qt", sus_start)
+
 with subtest("a held toplevel that unmaps gets Hyprland's state as it maps again, and an older one is never told that it is suspended"):
     # suspend-probe keeps its xdg_toplevel when it unmaps. Its socket closes with the unmap, and so does the hold of its
     # sender, which sends no configure to the unmapped toplevel.
