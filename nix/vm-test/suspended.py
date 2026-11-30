@@ -69,7 +69,7 @@ with subtest("a hidden Qt 6 window shows the input of each act in a fresh frame"
     ]
     sus_image = sus_shot.images[0]
     for sus_actions, sus_event, sus_box in sus_acts:
-        sus_start = len(probe_events("s-qt"))
+        sus_start, sus_shown = len(probe_events("s-qt")), sus_now("s-qt") == "shown"
         sus_acted = sus_agent.call("act", {"window": sus_qt, "shot": sus_shot.data["shot"]["id"], "actions": sus_actions, "capture": "window"})
         assert sus_acted.data["actions"]["delivery"] == "complete", sus_acted
         assert sus_acted.data["wait"]["redraw_observed"] and sus_acted.data["wait"]["ended"] == "quiet", sus_acted
@@ -78,9 +78,11 @@ with subtest("a hidden Qt 6 window shows the input of each act in a fresh frame"
             assert changed_pixels(sus_image, sus_acted.images[0], sus_box) > 0, (sus_event, sus_acted)
             sus_image = sus_acted.images[0]
         sus_shot = sus_acted
-        # Shown while driven, and suspended again once the input has stopped for a second, as frame callbacks stop.
+        # Shown while driven, and suspended again once the input has stopped for a second, as frame callbacks stop. The
+        # first act finds the window shown: the wait of the screenshot before it keeps it so for a second.
         time.sleep(2)
-        assert "1280 800 shown" in sus_configured(sus_start) and sus_configured(sus_start)[-1] == "1280 800 suspended", probe_events("s-qt", sus_start)
+        assert sus_shown or "1280 800 shown" in sus_configured(sus_start), probe_events("s-qt", sus_start)
+        assert sus_configured(sus_start)[-1] == "1280 800 suspended", probe_events("s-qt", sus_start)
     assert snapshot() == (92, sus_user), snapshot()
 
 with subtest("a suspended Qt 6 window that Hyprland resizes draws at its new size once act waits for it"):
