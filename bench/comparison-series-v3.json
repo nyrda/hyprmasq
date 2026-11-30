@@ -12,6 +12,12 @@
    "commit": "d9fe7385ada3d70973329a678e4baa1e8c0c26dd",
    "hyprland": "0.57.2",
    "note": "Clean detached worktree: main and forgejo-user-reply ran at 4271e6e, cua-attach at 85fce3b, computer-use-linux at a7ad504, cua-firefox-r1-clean, hypruse-v2 and hyprmasq-vm at de524fa, and hypruse-forgejo-opus-fix (1 run) at d9fe738 (identical compositor, plugin, Cua Driver, hypruse, browsers, apps and toolkits across commits)."
+  },
+  "hyprland-0.57-hypruse-0.16": {
+   "path": "../comparison-source-057-hypruse016",
+   "commit": "0c84482b186b243007a13caff528820105ce2bb0",
+   "hyprland": "0.57.2",
+   "note": "Clean detached worktree of d9fe738's successor on main (d6d8bc5) with hypruse 0.16.0 in bench/hypruse/default.nix: the same Hyprland 0.57.2, browsers, apps and toolkits as hyprland-0.57."
   }
  },
  "harnesses": {
@@ -140,6 +146,43 @@
    "backend": "computer-use-linux",
    "source": "hyprland-0.57",
    "version": "computer-use-linux 0.7.59 (tag v0.7.59, commit 34bee240fcadea5f50956fa2303f077a44364941), with its skill and COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1",
+   "sets": {
+    "apps": {
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
+  },
+  "hypruse-0.16": {
+   "backend": "hypruse",
+   "source": "hyprland-0.57-hypruse-0.16",
+   "version": "hypruse 0.16.0 (PyPI sdist, tag v0.16.0) on the VM's mcp 2.3.0, the version its uv.lock resolves, in image screenshot mode for Codex (its default since 0.16.0)",
    "sets": {
     "apps": {
      "tasks": [
@@ -301,7 +344,21 @@
     "thunderbird": 135,
     "trace:river": 38
    },
-   "default": {}
+   "default": {},
+   "hypruse-0.16": {
+    "board:dnd": 60,
+    "board:pointer": 43,
+    "calc": 114,
+    "files": 37,
+    "forgejo:reacting": 134,
+    "form:25": 141,
+    "form:25-no-dropdowns": 137,
+    "form:qt-25": 189,
+    "form:qt-25-no-dropdowns": 164,
+    "inkscape": 84,
+    "thunderbird": 110,
+    "trace:river": 46
+   }
   }
  },
  "frozen": "Cua Driver 0.56.0 (tag cua-driver-rs-v0.56.0, commit 9c75001355f777c102c7eea66b14c0a45868153d) and hyprmasq on Hyprland 0.57.2, pinned on 21 November 2026 before any v3 run.",
@@ -722,6 +779,58 @@
     }
    },
    "about": "Full Claude Opus 5.5 rebench with ToolSearch enabled in Claude Code (bench/run.py) for computer-use-linux in 2 x 2-core KVM VMs on machine D (2 Claude workers, --no-debrief, 96 runs total, --user-reply on Forgejo only, same pinned d9fe738 source and Claude Code 2.1.330), running in parallel with machine C's containers."
+  },
+  "hypruse-0.16-sol": {
+   "tools": [
+    "hypruse-0.16"
+   ],
+   "machine": "machine-c",
+   "container": true,
+   "reps": 6,
+   "results": "comparison-2026-11-v3/hypruse-0.16-sol",
+   "sets": {
+    "hypruse-0.16": {
+     "apps": {
+      "tasks": [
+       "form:25",
+       "form:25-no-dropdowns",
+       "form:qt-25",
+       "form:qt-25-no-dropdowns",
+       "files",
+       "inkscape",
+       "thunderbird"
+      ]
+     },
+     "forgejo": {
+      "user_reply": true,
+      "tasks": [
+       "forgejo:reacting"
+      ]
+     },
+     "firefox": {
+      "browser": "firefox",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     },
+     "chromium": {
+      "browser": "chromium",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     }
+    }
+   },
+   "about": "hypruse 0.16.0 with GPT-6.2 Sol at medium effort in rootless NixOS containers with host GPU on machine C: all 16 task units, 6 repetitions (96 runs), --user-reply on Forgejo only, as hypruse-v2's Sol runs. Measures what 0.16.0 changed against hypruse-v2's 0.15.1 Sol runs, before deciding on a full rebench. Opus is not rerun.",
+   "agents": [
+    "codex:gpt-6.2-sol@medium"
+   ]
   }
  },
  "analysis": {
@@ -786,6 +895,10 @@
   {
    "date": "2026-11-24",
    "what": "During claude-toolsearch on machine C, an idle desktop libvirt VM (ubuntu26.04, host max_load1 median 2.05, p95 4.85, max 5.38, Cua AT-SPI walk median 170 ms) triggered series.py's max_other_qemu > 0 guard and caused round 1 to repeat five times (240 runs, in fixed tool order cua -> hyprmasq -> hypruse) plus 2 completed Cua Qt runs in an interrupted 6th pass before VM shutdown (form:qt-25 failed in 53.3 s, form:qt-25-no-dropdowns passed in 31.8 s). Promoted the 238 clean completed runs from attempts 0-4 to reps 1-5 (leaving host_load unaltered), logged both the 2 genuine OAuth 401 auth failures in rep 3 (hyprmasq form:25 and form:25-no-dropdowns) and the 2 interrupted pass-6 Cua runs in v3-exclusions.json, shut down the desktop VM, and ran the 2 rep-3 replacements plus round 6 (48 runs) with 0 other QEMU processes."
+  },
+  {
+   "date": "2026-11-30",
+   "what": "Added hypruse 0.16.0 (tool hypruse-0.16, source hyprland-0.57-hypruse-0.16 at 0c84482) and the Sol-only series hypruse-0.16-sol (96 runs). 0.16.0 paces drags (the failure hyprmasq's benchmark found in 0.15.1's Firefox board runs), sends each result once as compact text and makes inline images its default screenshot mode. 0.15.3 made refusals reach the agent with their reason on mcp 2, so the mcp 1.30.0 pin is dropped and hypruse runs on the VM's mcp 2.3.0, as its uv.lock does. Codex already ran it in image mode. The harnesses, prompt, tasks, machine and Hyprland are those of hypruse-v2, whose Opus runs stand for 0.15.1."
   }
  ]
 }
