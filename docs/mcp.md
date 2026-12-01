@@ -201,6 +201,14 @@ window fails to settle or time runs short, it stops. It also stops, with
 measures from and the wheel notches that follow, since the view no longer
 shows what the notches moved.
 
+The scroll goes in steps, a first notch and then some at a time, and measures
+after each. `wait.quiet_ms` is for the view that the call returns: a step that
+another follows waits for 50 ms of quiet, or `quiet_ms` if that is less. When
+the window has drawn again by the time the next step is about to go out, as one
+that was still moving has, the window gets time to settle, the view is taken
+again and the step is measured again, twice at most. A scroll that ends with
+such a step, as at the end of a page, first waits out `quiet_ms`.
+
 An animation does not stop it, such as a caret that blinks in a focused text
 field, a spinner or a scrollbar that fades. Right before each step's input the
 server asks the plugin, with [`drawn`](automation.md#waiting), what the window

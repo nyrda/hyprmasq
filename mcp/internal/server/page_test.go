@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -485,5 +486,155 @@ func TestAlignViewsGivesUpOnceStopSays(t *testing.T) {
 	}
 	if v := alignViews(a, b, nil, func() bool { return true }); v.sure {
 		t.Fatalf("past the deadline: %+v", v)
+	}
+}
+
+// The steps of a page scroll that another step follows wait for a short quiet, and its last step, whose view the call
+// returns, for the call's. A call that asks for less quiet than the short one gets its own for every step.
+func TestPageScrollGivesItsInnerStepsAShortQuiet(t *testing.T) {
+	for _, c := range []struct {
+		wait   string
+		quiets []string
+	}{
+		{``, []string{"50", "50", "200"}},
+		{`,"wait":{"quiet_ms":1000}`, []string{"50", "50", "1000"}},
+		{`,"wait":{"quiet_ms":30}`, []string{"30", "30", "30"}},
+	} {
+		e := newTestEnv(t)
+		e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+		e.screenshot(`{"window":"0xa1"}`)
+		paintOnWaits(e, nil, page(315), page(390), page(450))
+		var mu sync.Mutex
+		var quiets []string
+		e.fake.with(func() {
+			wait := e.fake.onWait
+			e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+				if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+					mu.Lock()
+					quiets = append(quiets, args["quiet"])
+					mu.Unlock()
+				}
+				return wait(w, args, cancel)
+			}
+		})
+		res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}` + c.wait + `}`)
+		if res.IsError || get(t, res, "scroll.ended") != "page" || get(t, res, "scroll.moved_px") != 150.0 {
+			t.Fatal(text(res))
+		}
+		if strings.Join(quiets, " ") != strings.Join(c.quiets, " ") {
+			t.Errorf("%q: the steps waited for %v of quiet, want %v", c.wait, quiets, c.quiets)
+		}
+	}
+}
+
+// drawsAfterItsView makes the window draw once more after the view that follows the wait numbered after, counted from
+// 0 among the waits that paintOnWaits answers: at the first state request after that view's own, which is the one
+// before the next input, the window commits a frame that is no animation and shows paint. With every, it does so after
+// every later view too, each time with another gray level in a box of the page.
+func drawsAfterItsView(e *testEnv, after int, paint func(x, y float64) uint8, every bool) {
+	var mu sync.Mutex
+	waits, frames, states, armed := 0, 0, 0, false
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			reply := wait(w, args, cancel)
+			if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+				mu.Lock()
+				if waits == after {
+					e.fake.with(func() { frames = w.Frames })
+					armed, states = true, 0
+				}
+				waits++
+				mu.Unlock()
+			}
+			return reply
+		}
+		e.fake.onState = func(w *fakeWindow) {
+			mu.Lock()
+			defer mu.Unlock()
+			if !armed || w.Frames <= frames {
+				return
+			}
+			// The view's own state request comes first.
+			if states++; states < 2 {
+				return
+			}
+			level := uint8(40 + w.Frames*53%160)
+			w.Paint = paint
+			if every {
+				w.Paint = func(x, y float64) uint8 {
+					if x >= 250 && x < 280 && y >= 60 && y < 90 {
+						return level
+					}
+					return paint(x, y)
+				}
+			}
+			w.Commits++
+			armed, frames, states = every, w.Frames, 0
+		}
+	})
+}
+
+// A window that was still moving when the view of an inner step was taken, after its short quiet, has drawn again by
+// the next step's input. The scroll takes the view again and measures the step again, where it stopped before: the
+// page comes out as it does of a window that had come to rest. A window that draws something else after every look
+// stops the scroll, as it did.
+func TestPageScrollMeasuresAStepAgainWhenItsViewWasEarly(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		every bool
+		ended string
+	}{
+		{"still moving", false, "page"},
+		{"never at rest", true, "reference_changed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+			e.screenshot(`{"window":"0xa1"}`)
+			// The second step's view shows the page 5 logical pixels short of where it comes to rest, which is within what
+			// the step may fall short of the first by.
+			paintOnWaits(e, nil, page(315), page(385), page(450))
+			drawsAfterItsView(e, 1, page(390), c.every)
+			res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+			if res.IsError || get(t, res, "scroll.ended") != c.ended {
+				t.Fatal(text(res))
+			}
+			if c.ended == "page" && (get(t, res, "scroll.moved_px") != 150.0 || get(t, res, "scroll.notches") != 10.0) {
+				t.Fatal(text(res))
+			}
+			// The step is measured again firstViewRetakes times at most, each from one more view.
+			var frames int
+			e.fake.with(func() { frames = e.fake.find("0xa1").Frames })
+			if frames > 12 {
+				t.Fatalf("%d views of the window: %s", frames, text(res))
+			}
+		})
+	}
+}
+
+// A scroll that ends with a step that was not planned as its last, as at the end of a page, gives that step's view the
+// call's quiet time before it returns, and measures the step again when the window drew meanwhile: a window that was
+// still moving goes on to a whole page, and one at the end of its page ends there, with the call's quiet in its wait.
+func TestPageScrollRestsBeforeItEndsEarly(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		paints []func(x, y float64) uint8
+		ended  string
+		moved  float64
+	}{
+		{"still moving", []func(x, y float64) uint8{page(315), page(360), page(390), page(450)}, "page", 150},
+		{"the end of the page", []func(x, y float64) uint8{page(315), page(360), page(360)}, "movement_shortened", 60},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+			e.screenshot(`{"window":"0xa1"}`)
+			paintOnWaits(e, nil, c.paints...)
+			res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+			if res.IsError || get(t, res, "scroll.ended") != c.ended || get(t, res, "scroll.moved_px") != c.moved || get(t, res, "wait.quiet_ms") != 200.0 {
+				t.Fatal(text(res))
+			}
+		})
 	}
 }

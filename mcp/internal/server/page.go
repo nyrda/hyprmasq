@@ -153,25 +153,88 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 	previousWait := observed
 	direction := int(r.batch[index].DY)
 	total, rate, target := 0, 0.0, 0
+	wheelX, wheelY := wheelPoint(r.batch[index], sh)
+	stopAligning := func() bool { return sendCtx.Err() != nil || time.Until(sendBy) < splitCaptureBudget }
+	// measure reads what a step of n notches moved, from the view before it to the view after it, and tells how the
+	// scroll ends with it, or "" when it goes on.
+	measure := func(before grayImage, from *frame, known *waitOut, drifted []hypr.IntRect, after *frame, current grayImage, waited *waitOut, n int) string {
+		if !from.detail.sameGeometry(after.detail) {
+			return "geometry_changed"
+		}
+		// Animations draw on their own, also between the two views, so their pixels say nothing about the movement.
+		animated := animationPixels(from.detail, wheelX, wheelY, drifted, known.animatedBoxes(), waited.animatedBoxes())
+		alignment := alignViews(before, current, animated, stopAligning)
+		moved := alignment.shift * direction
+		if !alignment.sure {
+			return "ambiguous"
+		}
+		if moved < 0 {
+			return "opposite_movement"
+		}
+		if moved == 0 {
+			page.Moved = ptr(total * direction)
+			return "no_movement"
+		}
+		viewport := alignment.bottom - alignment.top
+		if viewport < current.h*6/10 || moved > viewport/2 {
+			return "partial_view_or_large_step"
+		}
+		page.Viewport = viewport
+		target = int(float64(viewport) * 0.85)
+		total += moved
+		page.Moved = ptr(total * direction)
+		observed := float64(moved) / float64(n)
+		if rate > 0 && observed < rate*0.9 {
+			return "movement_shortened"
+		}
+		rate = max(rate, observed)
+		if total >= target || target-total < int(math.Ceil(rate)) {
+			return "page"
+		}
+		return ""
+	}
+	// What the scroll knew before a step was measured, for measuring it again.
+	type scrolled struct {
+		total, target, viewport int
+		rate                    float64
+	}
+	restore := func(p scrolled) { total, target, page.Viewport, rate = p.total, p.target, p.viewport, p.rate }
+	// The view that the step in hand measures from was taken after stepQuiet alone, see pageStepQuietMs: the step that
+	// came to it can be measured again, from the view, the progress and the notches below.
+	early := false
+	var from struct {
+		frame  *frame
+		gray   grayImage
+		wait   *waitOut
+		before scrolled
+		n      int
+	}
+	again := 0
 	for round := 0; round < 6; round++ {
 		if ctx.Err() != nil {
 			return finish(errCancelled)
 		}
-		n := 1
+		// Nothing follows the last step, whose view the call returns: it gets the call's quiet time.
+		n, last := 1, false
 		if rate > 0 {
-			n = int(math.Floor(float64(target-total) / rate))
+			rest := int(math.Floor(float64(target-total) / rate))
 			// Each measurement still shares most of the last view. This also
 			// gives changing step sizes a chance to stop the loop early.
-			n = min(n, maxNotches, max(1, int(float64(page.Viewport)*0.45/rate)))
+			n = min(rest, maxNotches, max(1, int(float64(page.Viewport)*0.45/rate)))
 			if n < 1 {
 				page.Ended = "page"
 				break
 			}
+			last = n == rest
 		}
 		part := *r
 		part.batch = append([]action(nil), r.batch...)
 		part.batch[index].Unit, part.batch[index].DY = "notch", float64(direction*n)
 		part.from = index
+		short := !last && r.quietMs > pageStepQuietMs
+		if short {
+			part.quietMs = pageStepQuietMs
+		}
 		// The window may draw between the view that this step measures from and its input. Asked right before the
 		// input, the plugin tells what it drew: the counter alone does not tell a caret that blinks from new content.
 		// While the step may take its view again, anything but animation holds the input back for that.
@@ -194,21 +257,33 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		}
 		page.Moved = nil
 		p.set("scrolling a page")
-		wheelX, wheelY := wheelPoint(r.batch[index], sh)
 		a, cur, err := s.send(ctx, sendCtx, &part, steps, sh, st, start, p, targetLocale{})
-		late := false
+		late, remeasured, ended := false, false, ""
 		for errors.Is(err, errViewDrew) {
-			// Nothing of the step has been sent. A view that cannot be taken again, or shows something else, ends the
-			// retakes: the step goes out and the scroll stops after it, as the reference changed.
+			// Nothing of the step has been sent. A view that cannot be taken again ends the retakes: the step goes out and
+			// the scroll stops after it, as the reference changed.
 			if ctx.Err() != nil {
 				return finish(errCancelled)
 			}
 			retakes++
 			p.set("looking at the page again")
-			if again, gray, known, same := s.sameView(ctx, sendCtx, r.window, cur, f, previous, previousWait.animatedBoxes(), wheelX, wheelY, sendBy); same {
-				f, previous, previousWait = again, gray, &waitOut{animated: known}
-			} else {
+			view, gray, known, same := s.sameView(ctx, sendCtx, r.window, cur, f, previous, previousWait.animatedBoxes(), wheelX, wheelY, sendBy)
+			switch {
+			case same:
+				f, previous, previousWait = view, gray, &waitOut{animated: known}
+			case view != nil && early && again < firstViewRetakes:
+				// The view was taken while the window was still drawing what the step before it set off, which the short
+				// quiet of that step let through. That step is measured again, to the view that the window came to rest in.
+				again++
+				restore(from.before)
+				ended = measure(from.gray, from.frame, from.wait, nil, view, gray, &waitOut{animated: known}, from.n)
+				f, previous, previousWait, remeasured = view, gray, &waitOut{animated: known}, true
+			default:
+				// Something else shows: the step goes out, and the scroll stops after it.
 				retakes = firstViewRetakes
+			}
+			if remeasured {
+				break
 			}
 			if late = !enough(); late {
 				break
@@ -219,6 +294,21 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		st = cur
 		if late {
 			page.Ended = "deadline"
+			break
+		}
+		if remeasured {
+			if ended == "" {
+				// The step in hand is planned again, from what the step before it moved in all.
+				round--
+				continue
+			}
+			// The scroll ends with the step before, and nothing more is sent. Its view gets the call's quiet time.
+			if wait != nil {
+				if _, err := s.restAfter(ctx, r, f, wait, sendBy); err != nil {
+					return finish(err)
+				}
+			}
+			page.Ended = ended
 			break
 		}
 		if a.Delivery != "none" {
@@ -233,7 +323,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 			}
 			return finish(err)
 		}
-		wait, err = s.waitForWindow(ctx, r, currentBaseline(cur), dragBaseline(cur), sendBy)
+		wait, err = s.waitForWindow(ctx, &part, currentBaseline(cur), dragBaseline(cur), sendBy)
 		if err != nil {
 			return finish(err)
 		}
@@ -259,48 +349,43 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 			page.Ended = "reference_changed"
 			break
 		}
-		if deref(f.reply.SocketID) != deref(cur.SocketID) || !f.detail.sameGeometry(next.detail) {
+		if deref(f.reply.SocketID) != deref(cur.SocketID) {
 			page.Ended = "geometry_changed"
 			break
 		}
-
-		// Animations draw on their own, also between the two views, so their pixels say nothing about the movement.
-		animated := animationPixels(f.detail, wheelX, wheelY, drifted, previousWait.animatedBoxes(), wait.animatedBoxes())
-		alignment := alignViews(previous, current, animated, func() bool { return sendCtx.Err() != nil || time.Until(sendBy) < splitCaptureBudget })
-		moved := alignment.shift * direction
-		if !alignment.sure {
-			page.Ended = "ambiguous"
+		before := scrolled{total, target, page.Viewport, rate}
+		ended = measure(previous, f, previousWait, drifted, next, current, wait, n)
+		if ended != "" && short {
+			// The scroll ends here after all, with a view that had the short quiet alone: it gets the call's quiet time,
+			// and the step is measured again when the window drew meanwhile.
+			drew, err := s.restAfter(ctx, r, next, wait, sendBy)
+			if err != nil {
+				return finish(err)
+			}
+			if wait.Ended != "quiet" && wait.Ended != "no_redraw" {
+				page.Ended = wait.Ended
+				break
+			}
+			short = false
+			if drew {
+				if next, err = s.captureFrame(sendCtx, r.window, st.StableID); err != nil {
+					return finish(err)
+				}
+				if img, err = next.detail.image(); err != nil {
+					return finish(err)
+				}
+				current = toGray(img)
+				restore(before)
+				ended = measure(previous, f, previousWait, drifted, next, current, wait, n)
+			}
+		}
+		if ended != "" {
+			page.Ended = ended
 			break
 		}
-		if moved < 0 {
-			page.Ended = "opposite_movement"
-			break
-		}
-		if moved == 0 {
-			page.Moved = ptr(total * direction)
-			page.Ended = "no_movement"
-			break
-		}
-		viewport := alignment.bottom - alignment.top
-		if viewport < current.h*6/10 || moved > viewport/2 {
-			page.Ended = "partial_view_or_large_step"
-			break
-		}
-		page.Viewport = viewport
-		target = int(float64(viewport) * 0.85)
-		total += moved
-		page.Moved = ptr(total * direction)
-		observed := float64(moved) / float64(n)
-		if rate > 0 && observed < rate*0.9 {
-			page.Ended = "movement_shortened"
-			break
-		}
-		rate = max(rate, observed)
-		if total >= target || target-total < int(math.Ceil(rate)) {
-			page.Ended = "page"
-			break
-		}
+		from.frame, from.gray, from.wait, from.before, from.n = f, previous, previousWait, before, n
 		previous, f, previousWait = current, next, wait
+		early, again = short, 0
 	}
 	return finish(nil)
 }
@@ -350,6 +435,7 @@ func animationPixels(d *detail, x, y float64, lists ...[]hypr.IntRect) []image.R
 // the comparison. It returns the view, its gray image and the animations known.
 func (s *Server) sameView(ctx, sendCtx context.Context, window string, cur hypr.State, f *frame, previous grayImage, known []hypr.IntRect, x, y float64,
 	sendBy time.Time) (*frame, grayImage, []hypr.IntRect, bool) {
+	// The view comes back also when it shows something else, for a step that can be measured again.
 	waitCtx, done := context.WithDeadline(ctx, sendBy)
 	defer done()
 	_, reply, err := s.catchUp(waitCtx, window, f.reply.Commits, false)
@@ -367,10 +453,50 @@ func (s *Server) sameView(ctx, sendCtx context.Context, window string, cur hypr.
 	}
 	gray := toGray(img)
 	stop := func() bool { return sendCtx.Err() != nil || time.Until(sendBy) < splitCaptureBudget }
-	if !alignViews(previous, gray, animationPixels(f.detail, x, y, known), stop).unchanged {
-		return nil, grayImage{}, nil, false
+	return next, gray, known, alignViews(previous, gray, animationPixels(f.detail, x, y, known), stop).unchanged
+}
+
+// pageStepQuietMs is the quiet time of a step of a page scroll that another step follows, when the call's is longer.
+// The call's quiet time is for the view that the call returns. A step's view is only measured, and before the next step
+// goes out the plugin tells whether the window drew anything but animation after it: then the window is given time, the
+// view is taken again and the step measured again, see sendPage. So a window that was still drawing costs another look,
+// and no wrong measure, and the time only decides how often that is: three of the frame callbacks that a window which is
+// moving draws at. Windows of GTK, Qt and Tk drew nothing after the wheel's input, and those of Chromium and Firefox
+// for 110 to 370 ms without a pause, in the 580 page scrolls of the stock task's runs.
+const pageStepQuietMs = 50
+
+// restAfter gives the window the call's quiet time after a view of a page scroll that had less, adds the wait to w, and
+// tells whether the window drew anything but animation since the view, or may have.
+func (s *Server) restAfter(ctx context.Context, r *actRequest, view *frame, w *waitOut, sendBy time.Time) (drew bool, err error) {
+	remaining := time.Until(sendBy).Milliseconds()
+	if view.reply.Commits == nil || remaining < 1 {
+		return false, nil
 	}
-	return next, gray, known, true
+	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: *view.reply.Commits, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID()})
+	var pe *hypr.Error
+	switch {
+	case errors.As(err, &pe) && pe.Code == "window_gone":
+		w.Ended = "window_closed"
+		return false, nil
+	case ctx.Err() != nil:
+		w.Ended, w.Summary = "cancelled", ""
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	w.Commits += reply.CommitsSince
+	w.animated = mergeAnimated(w.animated, reply.Animated)
+	w.QuietMs, w.ElapsedMs = reply.QuietMs, w.ElapsedMs+reply.ElapsedMs
+	if reply.Ended != "quiet" {
+		resizing := reply.Ended == "timeout" && reply.Resizing
+		w.Ended, w.Summary, w.Resizing = reply.Ended, waitSummary(reply.Ended, true, resizing), resizing
+		return false, nil
+	}
+	if reply.CommitsSince == 0 {
+		return false, nil
+	}
+	drawn, err := s.hypr.Drawn(ctx, r.window, *view.reply.Commits)
+	return err != nil || !drawn.OnlyAnimation, nil
 }
 
 // tolerated tells whether the step may measure from its view f although the window drew after it, before the input
