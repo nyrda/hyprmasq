@@ -271,8 +271,8 @@ retries are folded below.
   every turn. Counting distinct `message.id` turns (matching `export.py`), median `input_tokens / model_calls` on
   Sonnet 5.5 was `69.0k` for Cua Driver's 65-tool manifest vs `15.2k` for hyprmasq's 6 driver tools (`4.54×`),
   compared with `28.9k` vs `16.9k` (`1.71×`) on Codex/Sol where tool loading is deferred. See
-  [comparison.md](comparison.md#deferred-tool-loading-toolsearch) for a 384-run `ToolSearch` control measuring eager vs
-  deferred schemas on Cua Driver.
+  [the comparison's method](comparison.md#method) for its Opus runs with `ToolSearch` against eager schemas, where Cua
+  Driver's first request fell from `61.7k` to `9.7k` tokens.
 - **`tools = "driver"` on Sonnet 5.5 vs `tools` unset on Cua Driver GPT-6.2 Sol:** On Sonnet 5.5, both drivers ran
   with `tools = "driver"` (`0` `computer_*` calls on either driver). On GPT-6.2 Sol, hyprmasq ran with
   `tools = "driver"` while Cua Driver 0.62.1 left `tools` unset in `desktop-benchlab-omarchy-cua-latest/env.toml`

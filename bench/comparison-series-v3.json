@@ -1051,6 +1051,10 @@
   {
    "date": "2026-12-01",
    "what": "Added hypruse-0.16-opus (96 runs): hypruse 0.16.0 with Opus 5.5 and ToolSearch, as claude-toolsearch's hypruse runs, on machine-c-claude-own (cid 4300, up to 4 Claude runs at once). Opus with eager MCP schemas (hypruse-v2's setup) is not rerun: the owner phases it out, as Claude Code defers MCP tools by default, and hypruse-v2's eager Opus runs stand for 0.15.1. run.py no longer gives Claude Code hypruse's file screenshot mode with a scoped Read: 0.15.1's README asked for it, and 0.16.0's README gives every client inline images by default, so Claude Code runs it in image mode as Codex already did."
+  },
+  {
+   "date": "2026-12-01",
+   "what": "The published headline becomes GPT-6.2 Sol and Claude Opus 5.5 with ToolSearch, Claude Code's default deferred MCP tool loading, after all Sol and Opus series of hypruse 0.16.0 were in: Sol from main, forgejo-user-reply, cua-firefox-r1-clean, computer-use-linux and hypruse-0.16-sol(-rest), Opus from claude-toolsearch, claude-toolsearch-cul and hypruse-0.16-opus. The owner phases out Opus with eager MCP schemas, as Claude Code defers MCP tools by default. Its runs stay published as v3-eager-TOOL, with the Sol runs beside them, and the cua-attach and hyprmasq-vm side checks, which ran on eager schemas, compare with them. computer-use-linux's Opus runs are claude-toolsearch-cul's, on machine D (Ryzen 5 5600X) in 2 x 2-core KVM VMs, so its Opus times are from another machine than its Sol times. failure_attribution extends to every failed run of the new headline: the 31 ToolSearch failures of hyprmasq, Cua Driver and computer-use-linux and the 5 of hypruse 0.16.0 went to the same two reviewers with the same prompt and --no-capability, after every run was in. The 0.15.1 verdicts of hypruse and the eager Opus verdicts stay in v3-eager-failures.json."
   }
  ]
 }

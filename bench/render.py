@@ -1496,7 +1496,9 @@ def base_task(r):
 
 
 def setup_of(r):
-    return re.sub(r"^v\d+-", "", r["dataset"]).removesuffix("-chromium")
+    """A run's tool and setup from its dataset's name. v3-eager-TOOL holds the earlier headline's runs of TOOL, with
+    Opus on eager MCP schemas, and stands as TOOL in the side checks that ran beside them."""
+    return re.sub(r"^v\d+-(eager-)?", "", r["dataset"]).removesuffix("-chromium")
 
 
 def unit_of(r):
