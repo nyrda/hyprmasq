@@ -202,7 +202,14 @@ measures from and the wheel notches that follow, since the view no longer
 shows what the notches moved.
 
 The scroll goes in steps, a first notch and then some at a time, and measures
-after each. `wait.quiet_ms` is for the view that the call returns: a step that
+after each. When the window's last page scroll went a whole page, with its
+wheel within 24 logical pixels of this one and the window at the same size, the
+scroll skips the first notch and starts with half a page at the distance of a
+notch that the last one measured. When that step falls short of the distance,
+as at the end of a page, the scroll stops as it does when a later step falls
+short. A step that moves past half the view stops it too, and a scroll that
+ends any other way than a whole page is not reused.
+`wait.quiet_ms` is for the view that the call returns: a step that
 another follows waits for 50 ms of quiet, or `quiet_ms` if that is less. When
 the window has drawn again by the time the next step is about to go out, as one
 that was still moving has, the window gets time to settle, the view is taken

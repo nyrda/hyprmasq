@@ -95,6 +95,8 @@ type Server struct {
 	// result has reported, or that came from none of them, by windowKey, with when. See late.go.
 	openers []*opener
 	settled map[string]time.Time
+	// What the last page scroll of each window measured, by the window's stable id. See knownPageRate.
+	pageRates map[string]pageRate
 	// Set once the session ends: calls still running are cancelled, and no new lease is taken.
 	closing bool
 	calls   sync.WaitGroup
@@ -144,6 +146,7 @@ func New(cfg Config) *Server {
 		leased:    map[string]bool{},
 		tokens:    map[string]int{},
 		settled:   map[string]time.Time{},
+		pageRates: map[string]pageRate{},
 		stopCalls: stopCalls,
 		stop:      stop,
 		recTurn:   make(chan struct{}, 1),

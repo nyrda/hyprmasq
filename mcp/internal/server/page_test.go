@@ -5,6 +5,7 @@ import (
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 	"image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -683,6 +684,114 @@ func TestPageScrollMeasuresAgainWhenTheWindowDrewAfterItsEnd(t *testing.T) {
 	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
 	if res.IsError || get(t, res, "scroll.ended") != "page" || get(t, res, "scroll.moved_px") != 150.0 {
 		t.Fatal(text(res))
+	}
+}
+
+// wheelScrolls makes the window a page that moves perNotch() logical pixels for every wheel notch that reaches it,
+// shown by the wait after the input.
+func wheelScrolls(e *testEnv, perNotch func() float64) {
+	var mu sync.Mutex
+	offset, seen := 300.0, 0
+	e.fake.with(func() {
+		e.fake.find("0xa1").Paint = page(offset)
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, _ <-chan struct{}) string {
+			since, _ := strconv.ParseInt(args["since"], 10, 64)
+			if args["ignore"] == "animations" || args["quiet"] == strconv.Itoa(catchUpQuietMs) {
+				return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": w.Commits, "socketId": w.socketID(),
+					"redrawObserved": w.Commits > since, "commitsSince": w.Commits - since, "quietMs": catchUpQuietMs, "elapsedMs": catchUpQuietMs, "resizing": false})
+			}
+			mu.Lock()
+			steps := wheelSteps(e.inputs())
+			for _, n := range steps[seen:] {
+				offset += float64(n) * perNotch()
+			}
+			seen = len(steps)
+			paint := page(offset)
+			mu.Unlock()
+			e.fake.with(func() {
+				w.Paint = paint
+				w.Commits += 3
+			})
+			return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": since + 3, "socketId": w.socketID(), "redrawObserved": true,
+				"commitsSince": 3, "quietMs": 200, "elapsedMs": 412, "resizing": false, "animated": []hypr.IntRect{}})
+		}
+	})
+}
+
+// wheelSteps are the notches of every wheel input, signed, in the order sent.
+func wheelSteps(inputs [][]string) []int {
+	var steps []int
+	for _, args := range inputs {
+		for i, arg := range args {
+			if arg == "wheel" && i+2 < len(args) {
+				n, _ := strconv.Atoi(args[i+2])
+				steps = append(steps, n)
+			}
+		}
+	}
+	return steps
+}
+
+// A page scroll at the spot of the window's last one, which went a whole page, starts from the distance of a notch
+// that the last one measured, without a first notch that only measures it: half a page, then the rest. What its steps
+// move is measured all the same: a first step that falls short, as at the end of the page, stops the scroll as a step
+// after the first notch does, and one that goes much farther stops it too. Either way the scroll forgets what it knew,
+// and the next starts with a notch again, as does a page scroll elsewhere in the window.
+func TestPageScrollStartsFromTheNotchOfTheLastOne(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		x     string
+		then  float64
+		steps []int
+		ended string
+		moved float64
+	}{
+		{"the same spot", "200", 15, []int{5, 5}, "page", 150},
+		{"another spot", "60", 15, []int{1, 5, 4}, "page", 150},
+		{"near the spot", "210", 15, []int{5, 5}, "page", 150},
+		{"a notch that goes less far now", "200", 10, []int{5}, "", 0},
+		{"a notch that goes much farther now", "200", 25, []int{5}, "", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200)
+			var mu sync.Mutex
+			perNotch := 15.0
+			wheelScrolls(e, func() float64 {
+				mu.Lock()
+				defer mu.Unlock()
+				return perNotch
+			})
+			e.screenshot(`{"window":"0xa1"}`)
+			res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+			if res.IsError || get(t, res, "scroll.ended") != "page" || get(t, res, "scroll.moved_px") != 150.0 {
+				t.Fatal(text(res))
+			}
+			if steps := wheelSteps(e.inputs()); !slices.Equal(steps, []int{1, 5, 4}) {
+				t.Fatalf("the first page scroll went in steps of %v notches", steps)
+			}
+			mu.Lock()
+			perNotch = c.then
+			mu.Unlock()
+			sent := len(wheelSteps(e.inputs()))
+			res = e.act(`{"window":"0xa1","shot":"` + get(t, res, "shot.id").(string) + `","next_page":{"x":` + c.x + `,"y":100}}`)
+			steps := wheelSteps(e.inputs())[sent:]
+			if c.ended == "" {
+				if res.IsError || get(t, res, "scroll.ended") == "page" || !slices.Equal(steps, c.steps) {
+					t.Fatalf("steps %v: %s", steps, text(res))
+				}
+				// The scroll after it starts with a notch again.
+				sent = len(wheelSteps(e.inputs()))
+				res = e.act(`{"window":"0xa1","shot":"` + get(t, res, "shot.id").(string) + `","next_page":{"x":200,"y":100}}`)
+				if steps := wheelSteps(e.inputs())[sent:]; res.IsError || len(steps) == 0 || steps[0] != 1 {
+					t.Fatalf("steps %v after the stop: %s", steps, text(res))
+				}
+				return
+			}
+			if res.IsError || get(t, res, "scroll.ended") != c.ended || get(t, res, "scroll.moved_px") != c.moved || !slices.Equal(steps, c.steps) {
+				t.Fatalf("steps %v: %s", steps, text(res))
+			}
+		})
 	}
 }
 
