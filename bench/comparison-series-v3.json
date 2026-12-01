@@ -182,7 +182,7 @@
   "hypruse-0.16": {
    "backend": "hypruse",
    "source": "hyprland-0.57-hypruse-0.16",
-   "version": "hypruse 0.16.0 (PyPI sdist, tag v0.16.0) on the VM's mcp 2.3.0, the version its uv.lock resolves, in image screenshot mode for Codex (its default since 0.16.0)",
+   "version": "hypruse 0.16.0 (PyPI sdist, tag v0.16.0) on the VM's mcp 2.3.0, the version its uv.lock resolves, in image screenshot mode (its default since 0.16.0) for Codex and Claude Code",
    "sets": {
     "apps": {
      "tasks": [
@@ -298,6 +298,17 @@
    },
    "time_factor": 1.0,
    "note": "machine-c-codex with its containers counted from cid 4300, apart from other jobs' default 4242 to 4245: a run's setup removes its slot's runtime directory, and on a shared cid that removed a running container's root."
+  },
+  "machine-c-claude-own": {
+   "name": "machine C (Ryzen 7 5800X3D, host GPU, rootless nspawn containers, Claude-only, own slots)",
+   "target": "local",
+   "options": "slots=4,cid=4300,lock=/tmp/vm.lock,bin=.cache/hyprmasq-bench/harness-v3/bin,label=5800X3D",
+   "workers": 4,
+   "max_concurrent": {
+    "claude": 4
+   },
+   "time_factor": 1.0,
+   "note": "machine-c-claude with its containers counted from cid 4300, apart from other jobs' default 4242 to 4245, as machine-c-codex-own: 4 containers at once, as hypruse-v2's 2 Codex and 2 Claude runs."
   }
  },
  "not_used": {
@@ -912,6 +923,58 @@
     5,
     6
    ]
+  },
+  "hypruse-0.16-opus": {
+   "tools": [
+    "hypruse-0.16"
+   ],
+   "machine": "machine-c-claude-own",
+   "container": true,
+   "tool_search": true,
+   "no_debrief": true,
+   "reps": 6,
+   "agents": [
+    "claude:claude-opus-5-5@medium"
+   ],
+   "results": "comparison-2026-11-v3/hypruse-0.16-opus",
+   "sets": {
+    "hypruse-0.16": {
+     "apps": {
+      "user_reply_tasks": [
+       "forgejo:reacting"
+      ],
+      "tasks": [
+       "form:25",
+       "form:25-no-dropdowns",
+       "form:qt-25",
+       "form:qt-25-no-dropdowns",
+       "files",
+       "inkscape",
+       "thunderbird",
+       "forgejo:reacting"
+      ]
+     },
+     "firefox": {
+      "browser": "firefox",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     },
+     "chromium": {
+      "browser": "chromium",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     }
+    }
+   },
+   "about": "hypruse 0.16.0 with Claude Opus 5.5 at medium effort and ToolSearch, as claude-toolsearch's hypruse runs (--no-debrief, --user-reply on Forgejo only): all 16 task units, 6 repetitions (96 runs), in image screenshot mode, on machine C's own container slots with the guard keeping other benchmark work off the machine. Replaces v3-ts-hypruse. Opus with eager MCP schemas is not rerun: the owner phases that setup out, as Claude Code defers MCP tools by default."
   }
  },
  "analysis": {
@@ -984,6 +1047,10 @@
   {
    "date": "2026-12-01",
    "what": "hypruse-0.16-sol: round 1's 4 Chromium runs were excluded (other_load) and run again after a stock-task replay job outside the series shared machine C from 17:56:41 CET on 30 November, on the same container slots (cid 4242 to 4245), whose setup removed the running Chromium calc container's root. series.other_load sees only QEMU, the guard and load1 > 40, not another job's containers. The same job came back during round 2, which was stopped before any of its runs finished. Rounds 2 to 6 run as hypruse-0.16-sol-rest on machine-c-codex-own, whose slots count from cid 4300, at this rules commit with the same source and binaries: dispatch.py keeps one bench commit per results directory, so the rounds have their own, and the export pools them with --allow-source-commits. A guard outside the series stops it while any other benchmark job or VM test runs on the machine, excludes its finished runs that overlapped one (other_load, with the other work's start and end) and resumes after 2 quiet minutes."
+  },
+  {
+   "date": "2026-12-01",
+   "what": "Added hypruse-0.16-opus (96 runs): hypruse 0.16.0 with Opus 5.5 and ToolSearch, as claude-toolsearch's hypruse runs, on machine-c-claude-own (cid 4300, up to 4 Claude runs at once). Opus with eager MCP schemas (hypruse-v2's setup) is not rerun: the owner phases it out, as Claude Code defers MCP tools by default, and hypruse-v2's eager Opus runs stand for 0.15.1. run.py no longer gives Claude Code hypruse's file screenshot mode with a scoped Read: 0.15.1's README asked for it, and 0.16.0's README gives every client inline images by default, so Claude Code runs it in image mode as Codex already did."
   }
  ]
 }
