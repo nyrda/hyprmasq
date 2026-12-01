@@ -203,9 +203,12 @@ shows what the notches moved.
 
 The scroll goes in steps, a first notch and then some at a time, and measures
 after each. When the window's last page scroll went a whole page, with its
-wheel within 24 logical pixels of this one and the window at the same size, the
-scroll skips the first notch and starts with half a page at the distance of a
-notch that the last one measured. When that step falls short of the distance,
+wheel within 24 logical pixels of this one and the window at the same size, and
+the window still shows what that scroll ended with, apart from edits that
+changed fewer than half of its rows, the scroll skips the first notch and
+starts with half a page at the distance of a notch that the last one measured.
+Content that was zoomed, replaced or scrolled since gets the first notch, as a
+notch can move it much farther. When that step falls short of the distance,
 as at the end of a page, the scroll stops as it does when a later step falls
 short. A step that moves past half the view stops it too, and a scroll that
 ends any other way than a whole page is not reused.
