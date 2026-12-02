@@ -572,6 +572,10 @@ func (s *Server) restAfter(ctx context.Context, r *actRequest, view *frame, w *w
 	if reply.CommitsSince == 0 {
 		return false, nil
 	}
+	if !w.RedrawObserved {
+		// The window drew after all, as an input that it answers late: the wait saw the redraw.
+		w.Ended, w.Summary, w.RedrawObserved = reply.Ended, waitSummary(reply.Ended, true, false), true
+	}
 	drawn, err := s.hypr.Drawn(ctx, r.window, *view.reply.Commits)
 	return err != nil || !drawn.OnlyAnimation, nil
 }

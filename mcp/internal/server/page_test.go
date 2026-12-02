@@ -804,3 +804,37 @@ func TestPageScrollRestsBeforeItEndsAtTheDeadline(t *testing.T) {
 		t.Errorf("the steps waited for %v of quiet", quiets)
 	}
 }
+
+// A step whose wait saw no redraw, and that ends the scroll, gets the call's quiet time, and when the window draws
+// then, the wait reports the redraw: the call returns the view after it.
+func TestPageScrollReportsARedrawThatCameInItsRest(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	// The first notch moves the page, the second step's wait ends without a redraw, and in the rest after it the
+	// window draws the page 15 pixels on, short of the notches' distance.
+	paintOnWaits(e, nil, page(315), page(330))
+	var mu sync.Mutex
+	waits := 0
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+				mu.Lock()
+				waits++
+				second := waits == 2
+				mu.Unlock()
+				if second {
+					since, _ := strconv.ParseInt(args["since"], 10, 64)
+					return jsonReply(map[string]any{"ok": true, "ended": "no_redraw", "commits": since, "socketId": w.socketID(), "redrawObserved": false,
+						"commitsSince": 0, "quietMs": 0, "elapsedMs": 100, "resizing": false})
+				}
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") != "movement_shortened" || get(t, res, "wait.ended") != "quiet" || get(t, res, "wait.redraw_observed") != true {
+		t.Fatal(text(res))
+	}
+}
