@@ -314,7 +314,8 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 					return finish(err)
 				}
 				if wait.Ended != "quiet" && wait.Ended != "no_redraw" {
-					page.Ended = wait.Ended
+					// The window went on drawing: the view that the call returns is not the one measured.
+					page.Ended, page.Moved = wait.Ended, nil
 					break
 				}
 				if drew {
@@ -411,7 +412,8 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				return finish(err)
 			}
 			if wait.Ended != "quiet" && wait.Ended != "no_redraw" {
-				page.Ended = wait.Ended
+				// The window went on drawing: the view that the call returns is not the one measured.
+				page.Ended, page.Moved = wait.Ended, nil
 				break
 			}
 			short = false

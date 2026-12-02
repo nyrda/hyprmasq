@@ -732,3 +732,37 @@ func TestPageScrollClaimsNoDistanceWhenItsLastMeasurementFails(t *testing.T) {
 		t.Fatal(text(res))
 	}
 }
+
+// A step that ends the scroll after the short quiet gets the call's quiet time, and when the window goes on drawing
+// until the deadline instead, the scroll ends at the wait's timeout without a distance: the view that the call returns
+// is not the one that the step was measured to.
+func TestPageScrollClaimsNoDistanceWhenItsRestTimesOut(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	// The second step's view falls short of the notches' distance, and the rest after it times out.
+	paintOnWaits(e, nil, page(315), page(330))
+	var mu sync.Mutex
+	waits := 0
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+				mu.Lock()
+				waits++
+				third := waits == 3
+				mu.Unlock()
+				if third {
+					since, _ := strconv.ParseInt(args["since"], 10, 64)
+					return jsonReply(map[string]any{"ok": true, "ended": "timeout", "commits": w.Commits, "socketId": w.socketID(), "redrawObserved": true,
+						"commitsSince": w.Commits - since, "quietMs": 0, "elapsedMs": 5000, "resizing": false})
+				}
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") != "timeout" || get(t, res, "scroll.moved_px") != nil {
+		t.Fatal(text(res))
+	}
+}
