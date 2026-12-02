@@ -320,9 +320,9 @@ let
     export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland
   '';
 
-  # hypruse's MCP server, `uvx hypruse` in its README, for one vsock/unix connection. Its default screenshot mode is
-  # `file` (writing to $XDG_RUNTIME_DIR/hypruse/ for hosts with a file reader like Claude Code); hosts without a file
-  # reader (Codex, or VM runs without a shared screenshot mount) use HYPRUSE_SCREENSHOT_MODE=image.
+  # hypruse's MCP server, `uvx hypruse` in its README, for one vsock/unix connection, in HYPRUSE_SCREENSHOT_MODE=image,
+  # its default since 0.16.0 (inline images, 1568 px on the long edge), for every client, as its README says. A run
+  # that writes `file` to /tmp/hyprmasq-bench-hypruse-mode gets file paths in $XDG_RUNTIME_DIR/hypruse/ instead.
   hypruseServer = pkgs.writeShellScript "hyprmasq-bench-hypruse-mcp" ''
     ${sessionEnv}
     export HYPRUSE_SCREENSHOT_MODE="$(cat /tmp/hyprmasq-bench-hypruse-mode 2>/dev/null || echo image)"

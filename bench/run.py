@@ -1187,7 +1187,10 @@ def run_one(driver, task, variant, harness, model, effort, rep, out, cid, timeou
             quota["before"] = agy_quota(agent_vars)
         print(f"{label} booting the {'container' if container else 'VM'}", flush=True)
         load = {}
-        hypruse_file_mode = backend == "hypruse" and container and family(harness) == "claude"
+        # hypruse 0.15.1's README gave Claude Code its file screenshot mode, read with a Read scoped to the shared
+        # screenshot directory; since 0.16.0 its README gives every client inline images, its default, so no run asks
+        # for file mode.
+        hypruse_file_mode = False
         vm_env = {**({"HYPRMASQ_BENCH_CHROMIUM_OPTIONS": chromium_options} if chromium_options else {}),
                   **({"HYPRMASQ_BENCH_MCP_ARGS": mcp_args} if mcp_args else {}),
                   **({"HYPRMASQ_BENCH_HYPRUSE_MODE": "file"} if hypruse_file_mode else {})}

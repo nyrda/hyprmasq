@@ -365,17 +365,17 @@ tool's documentation says, and what the suite does, with every difference and it
 
 | Aspect | Its documentation | The suite | Difference and why |
 | --- | --- | --- | --- |
-| Release | PyPI `hypruse`, run with `uvx hypruse` | 0.15.1 (upgraded from v2's 0.13.0), from its PyPI sdist, unchanged, built with Python 3.14 and pinned `mcp` 1.30.0 (`<2`), 1,110 unit tests passing | Nix in place of uv, as the guest is offline. Pinned to `mcp` 1.30.0 because nixpkgs' `mcp` 2.3.0 wraps non-`ToolError` exceptions into bare `"Error executing tool <name>"` and strips `hypruse`'s recovery hints |
+| Release | PyPI `hypruse`, run with `uvx hypruse` | 0.16.0 (upgraded from v3's first 0.15.1 and v2's 0.13.0), from its PyPI sdist, unchanged, built with Python 3.14 against the guest's `mcp` 2.3.0, the version its `uv.lock` resolves, 1,681 unit tests passing | Nix in place of uv, as the guest is offline. 0.15.1 ran pinned to `mcp` 1.30.0, as `mcp` 2 then stripped its refusal messages. 0.15.3 fixed that |
 | Hyprland | 0.54+ for a window's own screenshot, both config managers | The Hyprland of `--source` with the Lua configuration. Its `doctor` passes every check | None |
 | Programs | `grim` (1.5+), `wtype`, `busctl`, optional ImageMagick for `marks` and `wl-clipboard` for the opt-in clipboard tool | grim 1.5.0, wtype 0.4, systemd's busctl and ImageMagick with Ghostscript on its PATH | ImageMagick's build with Ghostscript, whose fonts draw the marks' numbers, which the build without cannot. No wl-clipboard, as the clipboard tool is off by default |
 | libxkbcommon | Found with `ctypes.util.find_library`, through ldconfig on other distributions | The wrapper gives `LD_LIBRARY_PATH` and `ld`, with which Python finds it on NixOS | NixOS has no ldconfig cache. Without it, keys to a hidden window are refused |
 | Server | `claude mcp add -s user hypruse -- uvx hypruse`, a stdio server named `hypruse` | `hypruse` on the container Unix socket (or VM vsock), named `hypruse` for the agent, with the session's variables | None |
-| Screenshots | `HYPRUSE_SCREENSHOT_MODE=file` by default (for clients with `Read`, such as Claude Code), `image` for clients that render MCP images without a file reader | `HYPRUSE_SCREENSHOT_MODE=file` for Claude Code in `--container` mode (sharing `/run/user/1000/hypruse` via the container's shared dir, with `--tools Read` strictly scoped to that dir and path translation in `mcp_tap.py`), and `HYPRUSE_SCREENSHOT_MODE=image` for Codex (and VM runs) | Matches `hypruse`'s own README: Claude Code reads saved files natively without `structuredContent` base64 inflation, while Codex (no file reader) gets inline MCP images |
+| Screenshots | `HYPRUSE_SCREENSHOT_MODE=image` by default since 0.16.0, inline images at most 1568 px on the long edge, for Claude Code, Claude Desktop and Codex. `file` for a client that shows the agent no image | `image` for both harnesses | None. 0.15.1's README made `file` the default for Claude Code, and its series gave Claude Code `file` mode with a `Read` scoped to the shared screenshot directory |
 | Background mode | Automatic by default: actions on a window other than the user's run in the background, the pointer is refused there unless `background=false` | Automatic, unset | None |
 | Other settings | All opt-in: read-only, confinement, strict, mark, journal, dry run, clipboard. The authentication guard on | Defaults | None |
 | Skill | A skill that teaches its shell verbs, "for agents that run shell commands", installed with `hypruse skill install` | Not given. The server's own instructions reach the agent | The agent has the MCP server and no shell, and the skill's verbs need one |
 | `launch` | Runs a command through a shell, behind the client's approval | Kept, as in its default tool set | hyprmasq's `launch` also starts any program. The tasks' apps are running already |
-| Browser | Firefox exposes its accessibility tree. Chrome without `--force-renderer-accessibility` has none | Firefox, the tasks' default. Forgejo's Chromium, as for every backend, started with `--force-renderer-accessibility`, as for Cua | The user's Chromium gets the flag that its README names, as a user of hypruse would start it. Without it, `ui` finds nothing in Forgejo's window |
+| Browser | Firefox exposes its accessibility tree. Chrome needs `--force-renderer-accessibility` and the session's accessibility switch on (`hypruse a11y on`, which sets `org.a11y.Status IsEnabled`) or `ACCESSIBILITY_ENABLED=1` | Firefox, the tasks' default. The user's Chromium, as for every backend, started with `--force-renderer-accessibility`, as for Cua, in the suite's accessibility session, whose `IsEnabled` is on | The user's Chromium gets the flag that its README names, as a user of hypruse would start it. Without it, `ui` finds nothing in Forgejo's window |
 
 [computer-use-linux](https://github.com/agent-sh/computer-use-linux) ([computer-use-linux/default.nix](computer-use-linux/default.nix)):
 
@@ -1041,8 +1041,8 @@ python3 bench/startcheck.py --tool cua --series main --source ../hyprland-0.56 -
 ## The comparison series
 
 [comparison-series-v3.json](comparison-series-v3.json) holds the rules of the current v3 comparison (Hyprland 0.57.2,
-Opus 5.5 and GPT-6.2 Sol, rootless GPU containers for hyprmasq, Cua Driver 0.56.0 and hypruse 0.15.1, KVM VMs on the
-same machine C for computer-use-linux 0.7.59 plus a 1-round `hyprmasq-vm` calibration). Pass `--rules
+Opus 5.5 and GPT-6.2 Sol, rootless GPU containers for hyprmasq, Cua Driver 0.56.0 and hypruse 0.16.0 (0.15.1 in its
+first series), KVM VMs on the same machine C for computer-use-linux 0.7.59 plus a 1-round `hyprmasq-vm` calibration). Pass `--rules
 bench/comparison-series-v3.json` to `series.py`. [comparison-series.json](comparison-series.json) holds the frozen v2
 rules (Hyprland 0.56.2 VMs, Sonnet 5.5 and GPT-6.1 Terra) described below: the tools with their versions and commits,
 the models and efforts, the prompt, the sets of tasks, the series with their machine and repetitions, the workers, the
@@ -1071,6 +1071,16 @@ with `main`). To export v3 from raw results, assemble a symlink tree per setup e
 `forgejo-reacting`, `main/cua/firefox/*-1`, and `hypruse-v2` Forgejo Opus rep 5) and run `export.py --registered
 --rules bench/comparison-series-v3.json` (passing `--allow-source-commits` for `v3-cua.json` and `v3-hypruse.json`
 where a replacement slice ran on a later harness commit with identical tool/compositor binaries).
+
+The published headline is GPT-6.2 Sol and Opus 5.5 with `ToolSearch`, Claude Code's default deferred tool loading:
+`main`, `forgejo-user-reply`, `cua-firefox-r1-clean` and `computer-use-linux` for Sol, `claude-toolsearch` and
+`claude-toolsearch-cul` for Opus, and hypruse 0.16.0's own series: `hypruse-0.16-sol` (round 1) and
+`hypruse-0.16-sol-rest` (rounds 2 to 6) for Sol, and `hypruse-0.16-opus` for Opus with `ToolSearch`, which ran on
+container slots of their own (cid 4300) while a guard outside the series kept other benchmark work off machine C.
+Each `v3-TOOL` dataset joins a tool's Sol export with its Opus export, as their `tool_search` setting differs, and
+names each run by its series. The Opus runs with eager MCP schemas of `main`, `forgejo-user-reply`,
+`computer-use-linux` and `hypruse-v2` are superseded and kept, with the Sol runs beside them, as `v3-eager-TOOL`,
+which the side checks of `cua-attach` and `hyprmasq-vm` compare with, as those ran on eager schemas too.
 
 The older frozen v2 rules ([comparison-series.json](comparison-series.json)) held five VM series on Hyprland 0.56.2
 (Sonnet 5.5 and GPT-6.1 Terra): `main`, `cua-attach`, `hyprmasq-machine-a`, `cross-check` and `others`. A machine moves

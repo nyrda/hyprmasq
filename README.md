@@ -206,8 +206,8 @@ cross-OS board, method and all 280 trials.
 Cua Driver, `computer-use-linux` and `hypruse` on 16 Linux desktop tasks while
 a user worked in another window. hyprmasq left the user's view alone on every
 run and finished faster at lower cost. See [the comparison](docs/comparison.md)
-for the full breakdown, deferred tool loading (`ToolSearch`), rules and every
-run, plus [the macOS addendum](docs/comparison-macos.md).
+for the full breakdown, rules and every run, plus
+[the macOS addendum](docs/comparison-macos.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/comparison/scorecard-dark.svg">

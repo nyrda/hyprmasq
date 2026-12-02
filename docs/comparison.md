@@ -2,10 +2,11 @@
 
 hyprmasq beside [Cua Driver](https://github.com/trycua/cua) 0.56.0,
 [computer-use-linux](https://github.com/agent-sh/computer-use-linux) 0.7.59 and
-[hypruse](https://github.com/IlyasKhallouki/hypruse) 0.15.1 on the same 16 desktop tasks (November 2026 snapshot,
-Hyprland 0.57.2, GPT-6.2 Sol and Claude Opus 5.5 at medium effort) while the user worked in their own window. `hyprmasq`, Cua Driver and hypruse ran
-in rootless GPU containers on the same host, while `computer-use-linux` ran in KVM VMs on that host because on Hyprland
-its pointer uses kernel `/dev/uinput`.
+[hypruse](https://github.com/IlyasKhallouki/hypruse) 0.16.0 on the same 16 desktop tasks (November 2026 snapshot,
+hypruse rerun on 1 December 2026, Hyprland 0.57.2, GPT-6.2 Sol and Claude Opus 5.5 with Claude Code's `ToolSearch`, at
+medium effort) while the user worked in their own window. `hyprmasq`, Cua Driver and hypruse ran in rootless GPU
+containers on the same host, while `computer-use-linux` ran in KVM VMs because on Hyprland its pointer uses kernel
+`/dev/uinput`: on that host for Sol, and on a second host for Opus.
 
 > [!NOTE]
 > The runs below use hyprmasq's own 16-task benchmark. For an external task suite and grader, see
@@ -24,13 +25,14 @@ its pointer uses kernel `/dev/uinput`.
 <!-- /render -->
 
 - **The user:** hyprmasq left the user's view alone in all 192 runs, with 0 lost characters in Forgejo. The other three
-  took focus on half or more of their passed runs (Cua Driver 86/171, computer-use-linux 133/183, hypruse 173/181) and
+  took focus on half or more of their passed runs (Cua Driver 83/161, computer-use-linux 131/181, hypruse 164/187) and
   dropped user typing in Forgejo.
-- **Runs passed:** hyprmasq passed 190/192 (96/96 Sol, 94/96 Opus). With Sol, hyprmasq (96/96) and computer-use-linux
-  (96/96) are ahead of Cua Driver (83/96). With Opus, all four overlap (87–94/96).
-- **Time and cost:** the other container tools took **1.7–2.0×** as long (and `computer-use-linux` **1.8–2.1×** in KVM
-  VMs against hyprmasq in containers) at **2.2–5.2×** the cost (`$0.08` Sol / `$0.23` Opus median for hyprmasq vs
-  `$0.18–$0.21` / `$0.75–$1.06`, with Opus using eager MCP schemas — **2.5–4.8×** under Claude Code `ToolSearch` below).
+- **Runs passed:** hyprmasq passed 190/192 (96/96 Sol, 94/96 Opus). With Sol, hyprmasq (96/96), computer-use-linux
+  (96/96) and hypruse (95/96) are ahead of Cua Driver (83/96). With Opus, hyprmasq (94/96) and hypruse (92/96) are ahead
+  of Cua Driver (78/96), and computer-use-linux (85/96) overlaps both.
+- **Time and cost:** the other container tools took **1.3–1.8×** as long (hypruse `1.29–1.38×`, Cua Driver
+  `1.74–1.78×`), and `computer-use-linux` **1.6–2.1×** in KVM VMs against hyprmasq in containers, at **1.8–4.8×** the
+  cost (`$0.08` Sol / `$0.28` Opus median for hyprmasq vs `$0.17–$0.21` / `$0.46–$1.12`).
 
 hyprmasq's author ran the benchmark and developed hyprmasq against these tasks. See [Method](#method) for setup
 effects, statistical notes, rule changes and [all runs](comparison/data).
@@ -59,10 +61,10 @@ defect. Every agent was told foreground input and focus changes were allowed whe
 
 **View left alone** means no window opened on the user's workspace, the workspace did not switch and the focus never
 left the user's window. **Focus away** is the median across all passed runs (including zeros): Cua Driver took focus on
-86 of 171 passed runs (50.3 %), so its overall median lands at 3 s while its median across the 86 runs that took focus
-is 55 s (against 41 s for computer-use-linux and 64 s for hypruse). In Forgejo, where the user types notes in their own
-window meanwhile, hyprmasq kept the notes intact in **12/12** runs (0 lost characters), against **8/12** for Cua Driver
-(55 lost), **6/12** for hypruse (84 lost) and **5/12** for computer-use-linux (129 lost). All 36 other-tool Forgejo
+83 of 161 passed runs (51.6 %), so its overall median lands at 6 s while its median across the 83 runs that took focus
+is 53 s (against 43 s for computer-use-linux and 43 s for hypruse). In Forgejo, where the user types notes in their own
+window meanwhile, hyprmasq kept the notes intact in **12/12** runs (0 lost characters), against **9/12** for Cua Driver
+(46 lost), **7/12** for hypruse (46 lost) and **7/12** for computer-use-linux (83 lost). All 36 other-tool Forgejo
 runs interrupted the user at least once, and typing is lost whenever a focus switch catches them mid-line rather than
 during the 6 s pause between lines.
 
@@ -75,54 +77,22 @@ during the 6 s pause between lines.
 </picture>
 <!-- /render -->
 
-- **Cost:** median `$0.08` Sol / `$0.23` Opus for hyprmasq, against `$0.18–$0.21` Sol and `$0.75–$1.06` Opus for the
-  other three (`2.2–5.2×` by per-unit geometric mean).
-- **Round trips:** `9.5` Sol / `10.5` Opus median requests for hyprmasq (batched `act` calls returning changed crops)
-  against `18–21` Sol and `13.5–33` Opus for the others.
-- **Peak context:** `20.1k` Sol / `24.7k` Opus for hyprmasq against `37.3k–47.3k` Sol and `57.9k–118.6k` Opus for the
+- **Cost:** median `$0.08` Sol / `$0.28` Opus for hyprmasq, against `$0.17–$0.21` Sol and `$0.46–$1.12` Opus for the
+  other three (`1.8–4.8×` by per-unit geometric mean).
+- **Round trips:** `9.5` Sol / `13` Opus median requests for hyprmasq (batched `act` calls returning changed crops)
+  against `16.5–21` Sol and `16–22` Opus for the others.
+- **Peak context:** `20.1k` Sol / `26.4k` Opus for hyprmasq against `34.2k–47.3k` Sol and `37.4k–112.3k` Opus for the
   others, with 0 history compactions across all 768 runs.
 
 <details><summary>Totals, first-request tokens and round-trip details</summary>
 
-- **Total cost over 96 runs per agent:** hyprmasq `$8.7` Sol / `$24.1` Opus, hypruse `$18.3` / `$70.3`, Cua Driver
-  `$23.5` / `$125.5`, computer-use-linux `$22.3` / `$141.7`.
-- **First request (tool schemas and skills):** hyprmasq `10.5k` Sol / `8.5k` Opus, hypruse `10.5k` / `12.5k`, Cua
-  Driver `13.2k` / `61.7k`, computer-use-linux `16.4k` / `44.6k`.
-- **hypruse Opus requests:** `33` median requests include ~10.6 `Read` round trips per run to inspect `file`-mode
-  screenshots through a read-only mount of the screenshot directory.
+- **Total cost over 96 runs per agent:** hyprmasq `$8.7` Sol / `$28.1` Opus, hypruse `$17.0` / `$55.2`, Cua Driver
+  `$23.5` / `$102.5`, computer-use-linux `$22.3` / `$149.7`.
+- **First request (tool schemas and skills):** hyprmasq `10.5k` Sol / `3.6k` Opus, hypruse `10.4k` / `4.5k`, Cua
+  Driver `13.2k` / `9.7k`, computer-use-linux `16.4k` / `15.0k`. Both harnesses defer MCP tool schemas: Codex through
+  its tool search, Claude Code through `ToolSearch`, which loads a tool's schema mid-run when the agent first needs it.
 
 </details>
-
-### Deferred tool loading (ToolSearch)
-
-Codex deferred MCP tool schemas through its built-in tool search (`10.5k–16.4k` first request), whereas the Claude Opus
-5.5 runs above sent every MCP tool schema eagerly on every turn because the harness's `--tools` flag omitted Claude
-Code's built-in `ToolSearch` tool. Repeating all 384 Opus 5.5 runs (6 repetitions × 16 tasks × 4 tools) with
-`ToolSearch` enabled shows how both modes compare ([full numbers](comparison-numbers.md#side-checks)):
-
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium,v3-ts-hyprmasq,v3-ts-hyprmasq-chromium,v3-ts-cua,v3-ts-cua-chromium,v3-ts-hypruse,v3-ts-hypruse-chromium,v3-ts-computer-use-linux,v3-ts-computer-use-linux-chromium toolsearch -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="comparison/toolsearch-dark.svg">
-  <img alt="Per tool with Claude Opus 5.5, eager MCP schemas beside ToolSearch: runs passed with 95 % interval, median first-request tokens, median peak context, median cost per run and paired wall time on common passed tasks." src="comparison/toolsearch.svg">
-</picture>
-<!-- /render -->
-
-- **Cua Driver** saw the largest context drop and the only cost reduction under `ToolSearch`: its 65-tool first request
-  fell from `61.7k` to `9.7k`, peak context fell `40 %` (`110.8k` to `66.5k`), and per-task cost dropped `11 %` across
-  all runs (`0.89×`, `$1.06` to `$0.83` pooled median, `$125.5` to `$102.5` total). Most of the total dollar drop
-  (`$15.85` of `$23.0`) came from early-abandon failures on Thunderbird (`6/6` to `2/6`) and the Qt dropdown form
-  (`6/6` to `3/6`), while passed-run cost fell `5 %` per task (`0.95×`). Its pass count dropped from `88/96` to `78/96`
-  (overlapping intervals `84–96 %` vs `72–88 %`, within the noise), and paired on the 14 common passed tasks it was
-  **`1.04×` slower** (`108.0 s` to `109.7 s`), not faster.
-- **The other three tools got more expensive and slower under `ToolSearch`:** per-task cost rose for `hyprmasq`
-  (`1.21×`, `$0.23` to `$0.28`), `hypruse` (`1.18×`, `$0.75` to `$0.80`, `+27 %` total cost from longer trajectories)
-  and `computer-use-linux` (`1.12×`, `$0.99` to `$1.12`), and paired wall time rose on common tasks (`1.12×` hyprmasq,
-  `1.24×` hypruse). Eager static prefixes reuse Anthropic's prompt cache across runs (`cache_read`), whereas
-  `ToolSearch` pulls schemas in mid-conversation as per-run `cache_write` tokens plus extra search turns.
-- **hyprmasq stays first in both modes:** with `ToolSearch`, hyprmasq passed `94/96` (`94/94` view left alone, vs
-  `96/96` eager under the same merged SATA board target) at `$0.28` median (`$28.1` total) against `78–85/96` and
-  `$0.80–$1.12` median (`$89.5–$149.7` total, `2.8–4.0×` median cost and `2.5–4.8×` per-task geometric mean) for the
-  other three. The 42 `ToolSearch` failures were not separately reviewed by the two-reviewer panel.
 
 ## Task by task
 
@@ -133,19 +103,17 @@ Code's built-in `ToolSearch` tool. Repeating all 384 Opus 5.5 runs (6 repetition
 </picture>
 <!-- /render -->
 
-- **Time:** hyprmasq was fastest on 15 of 16 tasks (`23.8–86.7 s`). Cua Driver was faster on the Qt form without
-  dropdowns (`39.4 s` vs `55.4 s`), setting fields and checkboxes directly through AT-SPI.
+- **Time:** hyprmasq was fastest on 15 of 16 tasks (`23.9–90.6 s`). Cua Driver was faster on the Qt form without
+  dropdowns (`39.8 s` vs `59.0 s`), setting fields and checkboxes directly through AT-SPI.
 - **Runs passed:** with 6 runs per agent, most differences are within the noise. The 95 % Wilson intervals separate
-  against hyprmasq on three tasks, all in hyprmasq's favour:
-  - **Label a photo, drag and drop · Firefox:** hyprmasq 6/6 vs Cua Driver 0/6 (both agents) and hypruse 0/6 (Opus).
+  against hyprmasq on two tasks, both in hyprmasq's favour:
+  - **Label a photo, drag and drop · Firefox:** hyprmasq 6/6 vs Cua Driver 0/6 (both agents).
   - **Form with dropdowns · Qt:** hyprmasq 6/6 vs Cua Driver 1/6 (Sol).
-  - **Draw along a river bank · Firefox:** hyprmasq 6/6 vs computer-use-linux 1/6 (Opus).
 
 ## Why runs failed
 
-Two independent reviewers (Claude Fable 5.2 and GPT-6.1 Sol) read every failed run of the 768-run primary series
-without seeing each other's verdict or any pass rate, agreeing on **42 of 43** failures (1 disagreement became
-`unclear`).
+Two independent reviewers (Claude Fable 5.2 and GPT-6.1 Sol) read every failed run of the 768 runs above without
+seeing each other's verdict or any pass rate, agreeing on **46 of 49** failures (3 disagreements became `unclear`).
 
 <!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium,v3-failures attribution -->
 <picture>
@@ -154,27 +122,29 @@ without seeing each other's verdict or any pass rate, agreeing on **42 of 43** f
 </picture>
 <!-- /render -->
 
-No failure of hyprmasq or computer-use-linux was traced to the tool under the review rubric. Firefox's HTML5
-drag-and-drop board accounts for 12 of Cua Driver's 16 tool problems and all 8 of hypruse's, and Qt dropdown clicks
-account for Cua Driver's remaining 4.
+No failure of hyprmasq, hypruse or computer-use-linux was traced to the tool under the review rubric. Firefox's HTML5
+drag-and-drop board accounts for 12 of Cua Driver's 20 tool problems, Qt dropdown clicks for 4, Thunderbird's account
+form for 3 and one Firefox pointer drag for the last.
 
 <details><summary>Each tool's failures</summary>
 
-- **hyprmasq (2/192 failed, both model mistakes):** Opus missed the `SATA ports` target on Chromium's motherboard photo
-  twice while hyprmasq delivered the drags to the requested coordinates. Sol passed 96/96.
-- **computer-use-linux (9/192 failed, all model mistakes):** Opus had 8 river-trace drifts using straight-segment drags
-  and 1 Qt dropdown run where AT-SPI `Toggle` returned `ok: true` on closed combo boxes without committing and Opus
-  submitted after noting the boxes still read "Choose…". Sol passed 96/96.
-- **hypruse (11/192 failed: 8 tool problems, 3 model mistakes):** All 8 tool problems are Firefox's HTML5 drag-and-drop
-  board, where `pointer drag` reported `"drag ok"` without moving a label (Sol's 4 passes bypassed it via Firefox's Web
-  Console JavaScript at `136.7 s` median). The 3 model mistakes are Firefox river-trace drifts (Opus). Apps passed
-  120/120.
-- **Cua Driver (21/192 failed: 16 tool problems, 4 model mistakes, 1 unclear):** 12 tool problems are Firefox's HTML5
-  drag-and-drop board (0/12, background and desktop drags silently dropped while foreground drags were refused), and 4
-  are Sol on the Qt form with dropdowns, where clicking closed combo-box items by accessibility token returned
-  `selected: true` without committing (a fifth Qt run split the reviewers). The 4 model mistakes are 2 river-trace
-  drifts (Opus), 1 Chromium board miss (Sol) and 1 Forgejo run where Sol spent its single `--user-reply` recovering
-  from a focus-switch typing collision and then stopped at the OAuth consent page.
+- **hyprmasq (2/192 failed, both model mistakes):** Opus drew Chromium's river trace off the waterline twice, and
+  hyprmasq drew each stroke where Opus asked. Sol passed 96/96.
+- **computer-use-linux (11/192 failed, all model mistakes):** Opus had 10 river-trace drifts using straight-segment
+  drags (6 Chromium, 4 Firefox) and 1 Qt dropdown run where AT-SPI toggles on the list items never committed the combo
+  boxes. Sol passed 96/96.
+- **hypruse (5/192 failed, all model mistakes):** Opus gave up on Forgejo's file upload after its picker interrupted the
+  user's typing, left Inkscape's drawing unsaved, dropped one Chromium board label 24 px off its part and drew Chromium's
+  river trace off the waterline. Sol put one Firefox board label on the fan headers beside its part. Firefox's HTML5
+  drag-and-drop board, all 8 tool problems of hypruse 0.15.1, passed 12/12 with 0.16.0's paced drags.
+- **Cua Driver (31/192 failed: 20 tool problems, 8 model mistakes, 3 unclear):** 12 tool problems are Firefox's HTML5
+  drag-and-drop board (0/12, background drags reported as sent without moving a label while foreground routes were
+  refused), 4 are Sol on the Qt form with dropdowns, where clicking closed combo-box items by accessibility token
+  returned `selected: true` without committing (3 more Qt runs split the reviewers), 3 are Opus on Thunderbird, where
+  typing into the account form's elements reported success while the fields stayed empty, and 1 is an Opus Firefox
+  pointer drag reported done while the label stayed in its tray. The 8 model mistakes are 4 river-trace drifts (Opus), 1
+  Chromium board miss (Sol), 1 Qt dropdown and 1 Thunderbird run (Opus), and 1 Forgejo run where Sol spent its single
+  `--user-reply` recovering from a focus-switch typing collision and then stopped at the OAuth consent page.
 
 </details>
 
@@ -192,15 +162,21 @@ Every tool ran the same 16 [benchmark](benchmarks.md) tasks with the same tool-n
 - **Against Cua Driver:** 6 of the 16 tasks are image tasks, 4 run in Firefox (where its foreground route is refused
   and its browser tools do not apply), its guide calls Hyprland experimental, and Chromium starts without remote
   debugging (tested separately under Side checks).
-- **For Cua Driver:** running on the host GPU kept its AT-SPI walks fast (median 176–182 ms, 0 first walks cut, 36 of
-  2,502 walks cut by time budget), its default cursor overlay stayed on, and hidden Chromium screenshots stayed fresh.
-- **Containers vs KVM VMs:** `computer-use-linux` requires `/dev/uinput` for Hyprland pointer input, so it ran in
-  3 × 2-core KVM VMs on the same Ryzen 7 5800X3D host rather than rootless GPU containers. Its times (marked `†`)
-  include KVM and software-rendering overhead, and slower redraws (30 small-first-frame and 29 unchanged-frame flags)
-  may add screenshots and tokens. In the `ToolSearch` rerun, `computer-use-linux` ran in 2 × 2-core KVM VMs on a second
-  host (Ryzen 5 5600X).
+- **For Cua Driver:** running on the host GPU kept its AT-SPI walks fast (median 170–176 ms, 0 first walks cut, 38 of
+  2,205 walks cut by time budget), its default cursor overlay stayed on, and hidden Chromium screenshots stayed fresh.
+- **Containers vs KVM VMs:** `computer-use-linux` requires `/dev/uinput` for Hyprland pointer input, so it ran in KVM
+  VMs rather than rootless GPU containers: 3 × 2-core VMs on the same Ryzen 7 5800X3D host for Sol, and 2 × 2-core VMs
+  on a second host (Ryzen 5 5600X) for Opus. Its times (marked `†`) include KVM and software-rendering overhead, its Opus
+  times a different machine too, and slower redraws may add screenshots and tokens.
+- **Opus with `ToolSearch`:** Claude Code loads MCP tool schemas on demand by default, and the Opus runs above do too.
+  An earlier version of this page ran Opus with every schema sent eagerly, as the harness's `--tools` flag had left
+  `ToolSearch` out. Those runs stay in [the data](comparison/data) as `v3-eager-*`. With `ToolSearch`, the same tools
+  cost `1.12–1.21×` as much per task (`0.89×` for Cua Driver, whose 65 tools dropped its first request from `61.7k` to
+  `9.7k` tokens), because the schemas arrive mid-run as uncached tokens with extra search turns.
 - **Run order, host load and API stalls:** hyprmasq and Cua Driver were interleaved round by round while later runs ran
-  sequentially on the same host, spanning two days of API variance. 100 early container runs (69 Cua Driver, 31
+  sequentially on the same host, spanning two days of API variance. hypruse 0.16.0's 192 runs ran on 30 November and 1
+  December on that host, on container slots of their own, with a guard pausing them whenever another benchmark job
+  ran there. 100 early container runs (69 Cua Driver, 31
   hyprmasq) overlapped 1–2 outside bench VMs (~1.01–1.04× wall time), and 3 active Codex runs hit multi-minute API
   stalls (143–964 s) that medians shield but published ranges reflect.
 - **Measurement limits:** `desktop_input_to_user_window` and `desktop_shortcuts` in the numbers table are instrumented
@@ -215,16 +191,16 @@ Every tool ran the same 16 [benchmark](benchmarks.md) tasks with the same tool-n
   with a concurrent user typing notes) plus 4 web tasks (board HTML5 drag-and-drop, board custom pointer drag, Calc,
   river trace) in both Firefox and Chromium. [bench/tasks](../bench/tasks) has every prompt and checker.
 - **Tools:** `hyprmasq` (v0.5.0 plus the pre-release compact array `act` schema), Cua Driver 0.56.0 with its skill and
-  `--grant existing-profile` on Chromium, `hypruse` 0.15.1 with `mcp 1.30.0` (matching its `<2` dependency so refusal
-  messages pass through verbatim, `HYPRUSE_SCREENSHOT_MODE=file` + directory-scoped `Read` for Claude Code, and `image`
-  mode for Codex), and `computer-use-linux` 0.7.59 with its skill and `COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1`.
-- **Agents and desktop:** Claude Opus 5.5 (Claude Code 2.1.330) and GPT-6.2 Sol (Codex 0.170.0), both pinned and at
-  medium effort, on Hyprland 0.57.2 with the Omarchy configuration at 1920×1080. Every task workspace is shown until
+  `--grant existing-profile` on Chromium, `hypruse` 0.16.0 with `mcp` 2.3.0 (the version its `uv.lock` resolves) and
+  its default inline-image screenshots for both agents, and `computer-use-linux` 0.7.59 with its skill and
+  `COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1`.
+- **Agents and desktop:** Claude Opus 5.5 (Claude Code 2.1.330, with `ToolSearch`) and GPT-6.2 Sol (Codex 0.170.0),
+  both pinned and at medium effort, on Hyprland 0.57.2 with the Omarchy configuration at 1920×1080. Every task workspace is shown until
   settled before a run starts.
 - **Reading the numbers:** The [rules](../bench/comparison-series-v3.json) define the analysis. Time runs from agent
   start to end. A time ratio is the geometric mean over tasks of a tool's median over hyprmasq's, within each agent, on
-  tasks where both passed at least 3 of 6 runs (hypruse `1.72×` Sol / `1.86×` Opus, Cua Driver `1.74×` / `2.04×`,
-  computer-use-linux `2.13×` / `1.78×` in KVM VMs). Pooled 96-run Wilson intervals treat runs as independent even when
+  tasks where both passed at least 3 of 6 runs (hypruse `1.29×` Sol / `1.38×` Opus, Cua Driver `1.74×` / `1.78×`,
+  computer-use-linux `2.13×` / `1.64×` in KVM VMs). Pooled 96-run Wilson intervals treat runs as independent even when
   failures cluster by task, and per-unit intervals have no multiplicity adjustment. Costs count every run at provider
   API list prices (cache reads at cache-read price). Peak context is the largest single request.
 
@@ -238,24 +214,31 @@ Post-start adjustments are logged in [the benchmark rules](../bench/comparison-s
   Forgejo runs without it, and disabled on all other tasks for the container tools so stalled drag-and-drop runs
   received no nudge), and fixed completion matching to ignore negated mentions of `Done`.
 - **Board SATA target box:** merged two adjacent top SATA port boxes in `bench/tasks/board/regions.json` partway
-  through. Earlier hyprmasq runs were not re-graded (keeping its 2 Chromium misses as failures), while one later
-  hypruse run passed under the merged box.
+  through. Earlier runs were not re-graded (the earlier headline's 2 hyprmasq Opus misses on Chromium stay failures).
 - **Tool setup and load fixes:** superseded the initial 192 `hypruse` runs (`185/192`: 95/96 Sol, 90/96 Opus, where
   `--user-reply` had fired on Firefox drag-and-drop and `mcp 2.3.0` stripped refusal messages) with a clean series
   pinning `mcp 1.30.0`, `file`-mode screenshots for Claude Code and Forgejo-only `--user-reply`. Replaced 8 Cua Driver
   Firefox runs hit by a severe outside host load spike, added a 32-run hyprmasq KVM calibration round and the 384-run
   `ToolSearch` rerun, and recovered 238 clean `ToolSearch` container runs on the Ryzen 7 5800X3D host that repeated in
   fixed tool order only because an idle desktop VM tripped the external-QEMU guard.
-- **Excluded runs and overrides:** alongside the 1,244 published runs, [the exclusion log](comparison/data/v3-exclusions.json)
-  records all 15 individual excluded runs (2 Cua Driver Forgejo runs during an outside QEMU process, 8 Cua Driver
+- **hypruse 0.16.0 and `ToolSearch`:** reran hypruse with 0.16.0 for Sol and for Opus with `ToolSearch` (192 runs),
+  without the `mcp 1.30.0` pin (0.15.3 made refusals reach the agent on `mcp` 2) and with inline-image screenshots for
+  both agents, as its README now says. Its Opus with eager schemas was not rerun. The Opus rows then became the
+  `ToolSearch` runs for every tool, whose 36 failures went to the same two reviewers. The earlier headline, its
+  verdicts and hypruse 0.15.1's runs stay in [the data](comparison/data).
+- **Excluded runs and overrides:** alongside the 1,436 published runs, [the exclusion log](comparison/data/v3-exclusions.json)
+  records all 19 individual excluded runs (2 Cua Driver Forgejo runs during an outside QEMU process, 8 Cua Driver
   Firefox runs during the host load spike, 1 hypruse Forgejo run hit by the negated-`Done` bug, 2 OAuth-revoked
-  hyprmasq `ToolSearch` runs, and 2 Cua Driver Qt runs interrupted before shutting down the idle desktop VM), with each
-  excluded run's outcome and replacement. Checking all 1,159 passed runs (`725` primary, `60` debugging-port, `32` VM
-  calibration and `342` `ToolSearch`) against the prompt-violation rules yielded 0 overrides.
+  hyprmasq `ToolSearch` runs, 2 Cua Driver Qt runs interrupted before shutting down the idle desktop VM, and 4 hypruse
+  0.16.0 Chromium runs that shared the host with another benchmark job), with each excluded run's outcome and
+  replacement. Checking every passed run against the prompt-violation rules, the 187 of hypruse 0.16.0 included,
+  yielded 0 overrides.
 
 </details>
 
 <details><summary>Side checks</summary>
+
+Both side checks ran with Opus on eager MCP schemas, so they compare with the earlier headline's runs (`v3-eager-*`).
 
 - **Cua Driver with a debugging port:** starting Chromium with `--remote-debugging-port=0` on the 5 Chromium tasks
   raised Cua Driver from 57/60 (95 %) to **60/60 (100 %)** and lifted view left alone from 10/60 to 31/60 (18/18 for
@@ -277,4 +260,4 @@ Post-start adjustments are logged in [the benchmark rules](../bench/comparison-s
   hyprmasq in the VM.
 - [CuaDriverBench on Omarchy](comparison-cua-driver-bench.md): hyprmasq 0.5.1 beside Cua Driver 0.62.1 inside Scale AI's
   AgentEnv harness on Omarchy 4.5.
-- [The data](comparison/data): every published run and both reviews of every primary failed run.
+- [The data](comparison/data): every published run and both reviews of every failed run above.
