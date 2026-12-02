@@ -213,6 +213,24 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		n      int
 	}
 	again := 0
+	// settleEarly gives the view that the scroll ends with at the deadline, without another step, the call's quiet time
+	// when it had the short quiet alone, as the view that the call returns, with the time that is left. A window that
+	// drew meanwhile, or went on drawing, no longer shows what the step was measured to, and too little time is left
+	// to measure it again: the scroll claims no distance.
+	settleEarly := func() error {
+		if !early || wait == nil {
+			return nil
+		}
+		early = false
+		drew, err := s.restAfter(ctx, r, f, wait, sendBy)
+		if err != nil {
+			return err
+		}
+		if drew || wait.Ended != "quiet" && wait.Ended != "no_redraw" {
+			page.Moved = nil
+		}
+		return nil
+	}
 	for round := 0; round < pageRounds; round++ {
 		if ctx.Err() != nil {
 			return finish(errCancelled)
@@ -257,6 +275,9 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		}
 		if !enough() {
 			page.Ended = "deadline"
+			if err := settleEarly(); err != nil {
+				return finish(err)
+			}
 			break
 		}
 		page.Moved = nil
@@ -298,6 +319,9 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		st = cur
 		if late {
 			page.Ended = "deadline"
+			if err := settleEarly(); err != nil {
+				return finish(err)
+			}
 			break
 		}
 		if remeasured {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func scrollShift(a, b grayImage) (int, bool, int, int) {
@@ -764,5 +765,42 @@ func TestPageScrollClaimsNoDistanceWhenItsRestTimesOut(t *testing.T) {
 	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
 	if res.IsError || get(t, res, "scroll.ended") != "timeout" || get(t, res, "scroll.moved_px") != nil {
 		t.Fatal(text(res))
+	}
+}
+
+// A scroll that runs short of time for its next step ends at deadline with the view of the step before. When that view
+// had the short quiet alone, it gets the call's quiet time first, as the view that the call returns, and when the
+// window drew meanwhile, the scroll claims no distance: there is no time to measure the step again.
+func TestPageScrollRestsBeforeItEndsAtTheDeadline(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	paintOnWaits(e, nil, page(315), page(390), page(390))
+	var mu sync.Mutex
+	var quiets []string
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+				mu.Lock()
+				quiets = append(quiets, args["quiet"])
+				second := len(quiets) == 2
+				mu.Unlock()
+				// The second step's wait takes long enough that no third step fits before the deadline.
+				if second {
+					time.Sleep(3 * time.Second)
+				}
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100},"wait":{"quiet_ms":1000},"deadline_ms":6000}`)
+	if res.IsError || get(t, res, "scroll.ended") != "deadline" || get(t, res, "scroll.moved_px") != nil {
+		t.Fatal(text(res))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(quiets, " ") != "50 50 1000" {
+		t.Errorf("the steps waited for %v of quiet", quiets)
 	}
 }
