@@ -206,11 +206,13 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 	// came to it can be measured again, from the view, the progress and the notches below.
 	early := false
 	var from struct {
-		frame  *frame
-		gray   grayImage
-		wait   *waitOut
-		before scrolled
-		n      int
+		frame *frame
+		gray  grayImage
+		wait  *waitOut
+		// The boxes of the animations that drew between the view and the step's input, left out of its measurement.
+		drifted []hypr.IntRect
+		before  scrolled
+		n       int
 	}
 	again := 0
 	// settleEarly gives the view that the scroll ends with at the deadline, without another step, the call's quiet time
@@ -301,7 +303,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				// quiet of that step let through. That step is measured again, to the view that the window came to rest in.
 				again++
 				restore(from.before)
-				ended = measure(from.gray, from.frame, from.wait, nil, view, gray, &waitOut{animated: known}, from.n)
+				ended = measure(from.gray, from.frame, from.wait, from.drifted, view, gray, &waitOut{animated: known}, from.n)
 				f, previous, previousWait, remeasured = view, gray, &waitOut{animated: known}, true
 			default:
 				// Something else shows: the step goes out, and the scroll stops after it.
@@ -352,7 +354,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 					}
 					gray := toGray(img)
 					restore(from.before)
-					ended = measure(from.gray, from.frame, from.wait, nil, view, gray, wait, from.n)
+					ended = measure(from.gray, from.frame, from.wait, from.drifted, view, gray, wait, from.n)
 					f, previous, previousWait, early = view, gray, wait, false
 					if ended == "" {
 						round--
@@ -457,7 +459,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 			page.Ended = ended
 			break
 		}
-		from.frame, from.gray, from.wait, from.before, from.n = f, previous, previousWait, before, n
+		from.frame, from.gray, from.wait, from.drifted, from.before, from.n = f, previous, previousWait, drifted, before, n
 		previous, f, previousWait = current, next, wait
 		early, again = short, 0
 	}
@@ -564,6 +566,8 @@ func (s *Server) restAfter(ctx context.Context, r *actRequest, view *frame, w *w
 	w.Commits += reply.CommitsSince
 	w.animated = mergeAnimated(w.animated, reply.Animated)
 	w.QuietMs, w.ElapsedMs = reply.QuietMs, w.ElapsedMs+reply.ElapsedMs
+	// What comes after the call's wait, as the watch for a redraw after input, counts from the end of this one.
+	w.counter = reply.Commits
 	if reply.Ended != "quiet" {
 		resizing := reply.Ended == "timeout" && reply.Resizing
 		w.Ended, w.Summary, w.Resizing = reply.Ended, waitSummary(reply.Ended, true, resizing), resizing

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func scrollShift(a, b grayImage) (int, bool, int, int) {
@@ -832,5 +833,42 @@ func TestPageScrollReportsARedrawThatCameInItsRest(t *testing.T) {
 	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
 	if res.IsError || get(t, res, "scroll.ended") != "movement_shortened" || get(t, res, "wait.ended") != "quiet" || get(t, res, "wait.redraw_observed") != true {
 		t.Fatal(text(res))
+	}
+}
+
+// The watch for a redraw after a click, which follows a page scroll in the same call, counts from the end of the
+// scroll's last wait: the rest that the scroll ended with, which saw the window draw, and not the step's wait before
+// it, whose commits the rest already counted.
+func TestPageScrollWatchCountsFromItsRest(t *testing.T) {
+	e := newTestEnv(t)
+	e.server.cfg.NewWindowGrace = 500 * time.Millisecond
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	// The click, the first notch, a second step that falls short of the notches' distance, and in the rest after it
+	// the page a little farther, still short.
+	paintOnWaits(e, nil, page(300), page(315), page(330), page(345))
+	var mu sync.Mutex
+	var since []string
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if args["ignore"] == "animations" {
+				mu.Lock()
+				since = append(since, args["since"])
+				mu.Unlock()
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","actions":[["click",20,20]],"next_page":{"x":200,"y":100},"capture":"window"}`)
+	if res.IsError || get(t, res, "scroll.ended") != "movement_shortened" {
+		t.Fatal(text(res))
+	}
+	var commits int64
+	e.fake.with(func() { commits = e.fake.find("0xa1").Commits })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(since) == 0 || since[len(since)-1] != strconv.FormatInt(commits, 10) {
+		t.Errorf("the watch counted from %v, and the window's counter is %d", since, commits)
 	}
 }
