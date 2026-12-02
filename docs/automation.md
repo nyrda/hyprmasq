@@ -176,7 +176,9 @@ option may come once, in any order, and all times are 1 to 60000 ms.
 The wait also ends with `window_closed` when the window closes. While it runs,
 a window that Hyprland does not render, such as one on a hidden workspace or on
 a monitor that DPMS turned off, gets a frame callback every 16 ms and is not told that it is suspended, so it
-keeps drawing. Compare counter values only when their `socketId` is the same:
+keeps drawing. After a wait that ended by itself, and not one that was cancelled or whose window closed, the window
+is not told for another second: a screenshot or input that follows at once finds it as the wait left it, where an
+application that is told in between may draw a frame in answer, as Firefox does. Compare counter values only when their `socketId` is the same:
 the counter starts again at 0 when a socket is reopened, and a COMMITS above
 the counter is an error.
 
@@ -505,7 +507,8 @@ terminal prints, then waits for the next, and `state` and screenshots say
 `outdated`. Hyprland also tells the windows of hidden workspaces that they are
 suspended, and some applications, such as Qt ones, then draw nothing at all,
 neither input nor a new size. For as long as the target gets frame callbacks, the plugin keeps
-Hyprland from telling it, and then tells it Hyprland's state again. A sender
+Hyprland from telling it, and then tells it Hyprland's state again, a second
+after a wait that ended by itself. A sender
 that stays connected with its devices keeps the target awake for as long as
 it stays. A woken application may redraw once, also when the input changed
 nothing. X11 windows have no such state, and neither have the windows of
@@ -756,7 +759,7 @@ last of them has ended.
 | `x11-selection` | From the agent's input to an X11 window of Hyprland's XWayland until your own input to one, or until no socket is open on one, since an app may take a selection long after the input, and while an X selection that the agent's input made stays the agent's, whichever agent made it | `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify` | Installed with `x11-input`, which input to X11 windows needs. |
 | `clipboard` | While the agent clipboard is a copy that an app made | `CSeatManager::sendTouchDown` | Your touch ends the agent's copy in its app only once Hyprland has sent the touch, so an app that pastes on a touch may paste the agent's copy. |
 | `launch` | From a `launch` until no window that the plugin placed lives and a minute has passed since the last launch | `Desktop::View::CWindow::activate` | `launch` is refused with `hook_held` before anything starts. A window that emulated input opens is placed, but may take your focus by asking for activation. |
-| `suspension` | While a hidden window is driven or a `wait … since` waits on it | `CXDGToplevelResource::setSuspeneded` | Hidden windows are told that they are suspended, as without hyprmasq. |
+| `suspension` | While a hidden window is driven or a `wait … since` waits on it, and for a second after such a wait ended by itself | `CXDGToplevelResource::setSuspeneded` | Hidden windows are told that they are suspended, as without hyprmasq. |
 | `placement` | From the load | `Desktop::Rule::CWindowRuleApplicator::readStaticRules` | Windows that emulated input opens open where Hyprland puts them. |
 | `idle` | From the load | `CIdleNotifyProtocol::setInhibit` | Windows that map and unmap restart idle timers, as without hyprmasq. |
 | `plugin-calls` | From the load | `invokeHyprctlCommand` | A `screenshot` or `wait` that another plugin calls through `HyprlandAPI::invokeHyprctlCommand` gets Hyprland's `deferred response unavailable for in-process invocation`. |
