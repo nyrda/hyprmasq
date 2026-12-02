@@ -684,3 +684,51 @@ func TestPageScrollMeasuresAgainWhenTheWindowDrewAfterItsEnd(t *testing.T) {
 		t.Fatal(text(res))
 	}
 }
+
+// A scroll that ends after a step with the short quiet alone, without measuring that step, as when the window drew new
+// content before the step's input, gives the view that the call returns the call's quiet time first.
+func TestPageScrollRestsBeforeItEndsUnmeasured(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	paintOnWaits(e, nil, page(315), page(390), page(390), page(450))
+	// After the first notch's view, the window draws something new before every input.
+	drawsAfterItsView(e, 0, page(320), true)
+	var mu sync.Mutex
+	var quiets []string
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+				mu.Lock()
+				quiets = append(quiets, args["quiet"])
+				mu.Unlock()
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") != "reference_changed" {
+		t.Fatal(text(res))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(quiets) == 0 || quiets[len(quiets)-1] != "200" {
+		t.Errorf("the steps waited for %v of quiet: the last view had no rest of the call's quiet time", quiets)
+	}
+}
+
+// A step that ended the scroll after the short quiet is measured again from the view that the call's quiet time left,
+// and when that measurement fails, the scroll claims no distance, not the one measured from the earlier view.
+func TestPageScrollClaimsNoDistanceWhenItsLastMeasurementFails(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	// The second step's view falls short of the notches' distance, and while the scroll rests the window draws
+	// something that cannot be aligned with the view before.
+	paintOnWaits(e, nil, page(315), page(330), func(x, y float64) uint8 { return 128 })
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") == "page" || get(t, res, "scroll.ended") == "movement_shortened" || get(t, res, "scroll.moved_px") != nil {
+		t.Fatal(text(res))
+	}
+}

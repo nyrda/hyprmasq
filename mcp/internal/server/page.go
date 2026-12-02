@@ -198,7 +198,10 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		total, target, viewport int
 		rate                    float64
 	}
-	restore := func(p scrolled) { total, target, page.Viewport, rate = p.total, p.target, p.viewport, p.rate }
+	// The distance that the step reported goes too: a measurement that fails claims none.
+	restore := func(p scrolled) {
+		total, target, page.Viewport, rate, page.Moved = p.total, p.target, p.viewport, p.rate, nil
+	}
 	// The view that the step in hand measures from was taken after stepQuiet alone, see pageStepQuietMs: the step that
 	// came to it can be measured again, from the view, the progress and the notches below.
 	early := false
@@ -364,17 +367,38 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 			return finish(err)
 		}
 		current := toGray(img)
+		// The scroll ends with this step's view without measuring it. A view that had the short quiet alone gets the
+		// call's quiet time first, as the view that the call returns.
+		endsUnmeasured := func(reason string) error {
+			page.Ended = reason
+			if !short {
+				return nil
+			}
+			if _, err := s.restAfter(ctx, r, next, wait, sendBy); err != nil {
+				return err
+			}
+			if wait.Ended != "quiet" && wait.Ended != "no_redraw" {
+				page.Ended = wait.Ended
+			}
+			return nil
+		}
 		if f.reply.Commits == nil || cur.Commits == nil {
-			page.Ended = "missing_frame_counter"
+			if err := endsUnmeasured("missing_frame_counter"); err != nil {
+				return finish(err)
+			}
 			break
 		}
 		drifted, ok := drift.tolerated(f, cur, previousWait, wheelX, wheelY)
 		if !ok {
-			page.Ended = "reference_changed"
+			if err := endsUnmeasured("reference_changed"); err != nil {
+				return finish(err)
+			}
 			break
 		}
 		if deref(f.reply.SocketID) != deref(cur.SocketID) {
-			page.Ended = "geometry_changed"
+			if err := endsUnmeasured("geometry_changed"); err != nil {
+				return finish(err)
+			}
 			break
 		}
 		before := scrolled{total, target, page.Viewport, rate}
