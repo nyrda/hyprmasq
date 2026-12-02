@@ -336,8 +336,15 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				ended = measure(from.gray, from.frame, from.wait, from.drifted, view, gray, &waitOut{animated: known}, from.n)
 				f, previous, previousWait, remeasured = view, gray, &waitOut{animated: known}, true
 			default:
-				// Something else shows: the step goes out, and the scroll stops after it.
+				// Something else shows: the step goes out, and the scroll stops after it. A first step planned from what the
+				// window's last scroll measured goes out as one notch, as without it: a notch may move what shows now much
+				// farther, and half a page of them could pass the whole view.
 				retakes = firstViewRetakes
+				if rate == 0 && startsKnown && n > 1 {
+					n = 1
+					part.batch[index].DY = float64(direction)
+					steps = tailSteps(part.batch, index, sh)
+				}
 			}
 			if remeasured {
 				break
@@ -649,25 +656,42 @@ func sampleView(g grayImage) pageView {
 	return v
 }
 
-// stillShows tells whether the view g shows what v kept, at the same place: fewer than half the kept rows differ, by
-// more than 16 gray levels in a pixel as alignViews tells a changed row, outside the strip of an overlay scrollbar.
-// What an agent changes between page scrolls, as boxes that it ticks or fields that it fills, is a few rows. Content
-// that moved, was zoomed or was replaced changes nearly every row.
+// stillShows tells whether the view g shows what v kept, at the same place: fewer than half of the kept rows with
+// content in either view differ, by more than 16 gray levels in a pixel as alignViews tells a changed row, outside the
+// strip of an overlay scrollbar. What an agent changes between page scrolls, as boxes that it ticks or fields that it
+// fills, is a few rows. Content that moved, was zoomed or was replaced changes nearly every row that has any. Rows
+// that are blank in both views tell nothing, and a page mostly of blank rows, as the end of a form, would pass with
+// any content in the rest.
 func (v pageView) stillShows(g grayImage) bool {
-	if v.w != g.w || v.h != (g.h+pageViewRowStep-1)/pageViewRowStep || v.h == 0 {
+	if v.w != g.w || v.h != (g.h+pageViewRowStep-1)/pageViewRowStep || v.h == 0 || v.w <= scrollStripPx {
 		return false
 	}
-	differ := 0
+	shown, differ := 0, 0
 	for r := 0; r < v.h; r++ {
-		kept, now := v.pix[r*v.w:][:v.w], g.pix[r*pageViewRowStep*g.w:][:g.w]
-		for x := 0; x < v.w-scrollStripPx; x++ {
+		kept, now := v.pix[r*v.w:][:v.w-scrollStripPx], g.pix[r*pageViewRowStep*g.w:][:g.w-scrollStripPx]
+		blank := true
+		for x := range kept {
+			if d := float32(kept[x]) - float32(kept[0]); d > 16 || d < -16 {
+				blank = false
+				break
+			}
+			if d := now[x] - now[0]; d > 16 || d < -16 {
+				blank = false
+				break
+			}
+		}
+		if blank {
+			continue
+		}
+		shown++
+		for x := range kept {
 			if d := now[x] - float32(kept[x]); d > 16 || d < -16 {
 				differ++
 				break
 			}
 		}
 	}
-	return differ*2 < v.h
+	return shown > 0 && differ*2 < shown
 }
 
 // pageStepQuietMs is the quiet time of a step of a page scroll that another step follows, when the call's is longer.
