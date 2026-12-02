@@ -3,6 +3,9 @@ package server
 import (
 	"image"
 	"math"
+	"runtime"
+	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -174,17 +177,7 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		return viewAlignment{top: top, bottom: bottom}
 	}
 	minRows := max(h/7, 16)
-	// The search stops, unsure, once stop says so, which it asks every polls residuals.
-	const polls = 32
-	calls := 0
-	stopped := false
 	residual := func(o, rowStep, colStep int) float64 {
-		if calls++; calls%polls == 0 && stop() {
-			stopped = true
-		}
-		if stopped {
-			return math.Inf(1)
-		}
 		lo, hi := max(top, top-o), min(bottom, bottom-o)
 		if hi-lo < minRows {
 			return math.Inf(1)
@@ -208,19 +201,57 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		}
 		return sum / float64(n)
 	}
+	// The residuals of many shifts, each as residual gives it alone, on all the processors at once: a page scroll
+	// compares views after every one of its steps, and the shifts are most of the time that takes. The search stops,
+	// unsure, once stop says so, which is asked every polls residuals of the whole search, whichever worker and pass
+	// computes them.
+	const polls = 32
+	var stopped atomic.Bool
+	var calls atomic.Int64
+	residuals := func(shifts []int, rowStep, colStep int) []float64 {
+		out := make([]float64, len(shifts))
+		var next atomic.Int64
+		var workers sync.WaitGroup
+		for range min(runtime.GOMAXPROCS(0), len(shifts)) {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				for {
+					i := int(next.Add(1)) - 1
+					if i >= len(shifts) {
+						return
+					}
+					if calls.Add(1)%polls == 0 && stop() {
+						stopped.Store(true)
+					}
+					if stopped.Load() {
+						out[i] = math.Inf(1)
+						continue
+					}
+					out[i] = residual(shifts[i], rowStep, colStep)
+				}
+			}()
+		}
+		workers.Wait()
+		return out
+	}
 	// Coarse, on every shift, as sharp text matches at one shift alone, with a few rows and columns, then in full around
 	// the best six.
 	type cand struct {
 		o int
 		r float64
 	}
+	var every []int
+	for o := -(bottom - top - minRows); o <= bottom-top-minRows; o++ {
+		every = append(every, o)
+	}
 	var coarse []cand
-	for o := -(bottom - top - minRows); o <= bottom-top-minRows && !stopped; o++ {
-		if r := residual(o, 8, coarseStep); !math.IsInf(r, 1) {
-			coarse = append(coarse, cand{o, r})
+	for i, r := range residuals(every, 8, coarseStep) {
+		if !math.IsInf(r, 1) {
+			coarse = append(coarse, cand{every[i], r})
 		}
 	}
-	if len(coarse) == 0 || stopped {
+	if len(coarse) == 0 || stopped.Load() {
 		return viewAlignment{top: top, bottom: bottom}
 	}
 	for i := 0; i < 6 && i < len(coarse); i++ {
@@ -230,12 +261,16 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 			}
 		}
 	}
-	best, bestR := 0, math.Inf(1)
+	var near []int
 	for i := 0; i < 6 && i < len(coarse); i++ {
 		for o := coarse[i].o - 3; o <= coarse[i].o+3; o++ {
-			if r := residual(o, 2, max(1, coarseStep/2)); r < bestR {
-				best, bestR = o, r
-			}
+			near = append(near, o)
+		}
+	}
+	best, bestR := 0, math.Inf(1)
+	for i, r := range residuals(near, 2, max(1, coarseStep/2)) {
+		if r < bestR {
+			best, bestR = near[i], r
 		}
 	}
 	// The best of the shifts farther away, found among all coarse ones and refined as finely as the best one: content
@@ -253,15 +288,19 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 			}
 		}
 	}
-	otherR := math.Inf(1)
+	var others []int
 	for i := 0; i < 6 && i < len(far); i++ {
 		for o := far[i].o - 3; o <= far[i].o+3; o++ {
 			if d := o - best; d > scrollAmbiguousRows || d < -scrollAmbiguousRows {
-				otherR = min(otherR, residual(o, 2, max(1, coarseStep/2)))
+				others = append(others, o)
 			}
 		}
 	}
-	if stopped {
+	otherR := math.Inf(1)
+	for _, r := range residuals(others, 2, max(1, coarseStep/2)) {
+		otherR = min(otherR, r)
+	}
+	if stopped.Load() {
 		return viewAlignment{top: top, bottom: bottom}
 	}
 	return viewAlignment{shift: best, sure: otherR >= scrollAmbiguity*math.Max(bestR, 0.5), top: top, bottom: bottom}
