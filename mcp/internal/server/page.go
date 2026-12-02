@@ -210,12 +210,13 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		n      int
 	}
 	again := 0
-	for round := 0; round < 6; round++ {
+	for round := 0; round < pageRounds; round++ {
 		if ctx.Err() != nil {
 			return finish(errCancelled)
 		}
-		// Nothing follows the last step, whose view the call returns: it gets the call's quiet time.
-		n, last := 1, false
+		// Nothing follows the last step, whose view the call returns: it gets the call's quiet time. That is the step
+		// that covers the rest of the page, or the step of the last round, which ends the scroll at step_limit.
+		n, last := 1, round == pageRounds-1
 		if rate > 0 {
 			rest := int(math.Floor(float64(target-total) / rate))
 			// Each measurement still shares most of the last view. This also
@@ -225,7 +226,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				page.Ended = "page"
 				break
 			}
-			last = n == rest
+			last = last || n == rest
 		}
 		part := *r
 		part.batch = append([]action(nil), r.batch...)
@@ -302,10 +303,33 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				round--
 				continue
 			}
-			// The scroll ends with the step before, and nothing more is sent. Its view gets the call's quiet time.
+			// The scroll ends with the step before, and nothing more is sent. Its view gets the call's quiet time, and the
+			// step is measured once more when the window drew meanwhile: the scroll goes on when it no longer ends there.
 			if wait != nil {
-				if _, err := s.restAfter(ctx, r, f, wait, sendBy); err != nil {
+				drew, err := s.restAfter(ctx, r, f, wait, sendBy)
+				if err != nil {
 					return finish(err)
+				}
+				if wait.Ended != "quiet" && wait.Ended != "no_redraw" {
+					page.Ended = wait.Ended
+					break
+				}
+				if drew {
+					view, err := s.captureFrame(sendCtx, r.window, st.StableID)
+					if err != nil {
+						return finish(err)
+					}
+					if img, err = view.detail.image(); err != nil {
+						return finish(err)
+					}
+					gray := toGray(img)
+					restore(from.before)
+					ended = measure(from.gray, from.frame, from.wait, nil, view, gray, wait, from.n)
+					f, previous, previousWait, early = view, gray, wait, false
+					if ended == "" {
+						round--
+						continue
+					}
 				}
 			}
 			page.Ended = ended
@@ -464,6 +488,9 @@ func (s *Server) sameView(ctx, sendCtx context.Context, window string, cur hypr.
 // moving draws at. Windows of GTK, Qt and Tk drew nothing after the wheel's input, and those of Chromium and Firefox
 // for 110 to 370 ms without a pause, in the 580 page scrolls of the stock task's runs.
 const pageStepQuietMs = 50
+
+// pageRounds is the most steps that a page scroll sends.
+const pageRounds = 6
 
 // restAfter gives the window the call's quiet time after a view of a page scroll that had less, adds the wait to w, and
 // tells whether the window drew anything but animation since the view, or may have.

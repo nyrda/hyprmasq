@@ -638,3 +638,49 @@ func TestPageScrollRestsBeforeItEndsEarly(t *testing.T) {
 		})
 	}
 }
+
+// A page scroll whose notches move little ends at step_limit after its last round, and that round's view, which the
+// call returns, gets the call's quiet time as a last step does.
+func TestPageScrollGivesItsLastRoundTheCallsQuiet(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 640, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	paintOnWaits(e, nil, page(301), page(401), page(501), page(601), page(701), page(801))
+	var mu sync.Mutex
+	var quiets []string
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if args["quiet"] != strconv.Itoa(catchUpQuietMs) && args["ignore"] == "" {
+				mu.Lock()
+				quiets = append(quiets, args["quiet"])
+				mu.Unlock()
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":300},"deadline_ms":30000}`)
+	if res.IsError || get(t, res, "scroll.ended") != "step_limit" || get(t, res, "scroll.moved_px") != 501.0 {
+		t.Fatal(text(res))
+	}
+	if strings.Join(quiets, " ") != "50 50 50 50 50 200" {
+		t.Errorf("the steps waited for %v of quiet", quiets)
+	}
+}
+
+// A step measured again from the view that the window came to rest in can end the scroll, as when the page bounced
+// back at its end. Before the call returns, that view gets the call's quiet time, and when the window drew meanwhile,
+// the step is measured once more from where it rests: here the page came back, and the scroll goes on to a whole page.
+func TestPageScrollMeasuresAgainWhenTheWindowDrewAfterItsEnd(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	// The second step's view shows the page 75 pixels on, then the window draws it 40 pixels on before the next input,
+	// short of the notches' distance, and back at 75 while the scroll waits out the call's quiet time.
+	paintOnWaits(e, nil, page(315), page(390), page(390), page(450))
+	drawsAfterItsView(e, 1, page(340), false)
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") != "page" || get(t, res, "scroll.moved_px") != 150.0 {
+		t.Fatal(text(res))
+	}
+}
