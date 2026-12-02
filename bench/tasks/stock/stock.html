@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<!-- The stock task's list as an HTML page, which stock_html.py serves to a browser. It asks the server for the
+     entries, which come from items.py, and for the state it holds, and sends it every tick, every change of a field,
+     every press of Submit and where the page is scrolled to, in order. The header sticks to the top of the page,
+     which scrolls as a whole. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stock check</title>
+<style>
+:root { color-scheme: light; font-family: "Cantarell", "DejaVu Sans", sans-serif; font-size: 15px; }
+body { margin: 0; background: #fafafa; color: #1e1e1e; }
+header { position: sticky; top: 0; z-index: 1; background: #f0f0f0; border-bottom: 1px solid rgba(0, 0, 0, 0.2);
+         padding: 12px 24px; display: flex; flex-direction: column; gap: 8px; }
+h1 { font-size: 22px; margin: 0; }
+.who { display: flex; align-items: center; gap: 12px; }
+.count { margin-left: auto; font-weight: bold; }
+main { width: 760px; margin: 6px auto 48px; }
+h2 { font-size: 1.3em; margin: 18px 0 4px; }
+.entry { border-bottom: 1px solid rgba(0, 0, 0, 0.12); padding: 6px 8px; display: flex; flex-direction: column;
+         gap: 4px; }
+.line { display: flex; align-items: center; gap: 12px; }
+.number { font-weight: bold; opacity: 0.6; width: 84px; }
+.name { flex: 1; }
+.shelf { font-family: monospace; width: 62px; }
+.quantity { width: 64px; }
+.place { width: 86px; }
+.tag { background: #c01c28; color: #fff; font-weight: bold; padding: 1px 8px; border-radius: 4px; }
+.line label { display: flex; align-items: center; gap: 6px; }
+.line input { width: 18px; height: 18px; margin: 0; }
+.note { opacity: 0.7; margin-left: 98px; white-space: pre-line; }
+.picture { margin-left: 98px; width: 132px; height: 60px; }
+input[type=text] { font: inherit; padding: 6px 8px; }
+.mistake { margin: 24px 0 0; }
+.total { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+footer { display: flex; align-items: center; gap: 18px; margin-top: 14px; }
+button { font: inherit; font-weight: bold; padding: 8px 24px; border-radius: 999px; border: none;
+         background: #3584e4; color: #fff; }
+button:active { background: #1c71d8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Stock check</h1>
+  <div class="who">
+    <label for="checked-by">Checked by</label>
+    <input type="text" id="checked-by" size="28">
+    <span class="count" id="count"></span>
+  </div>
+</header>
+<main id="column"></main>
+<script>
+"use strict";
+
+// The requests go one after the other, so that the server gets the changes and Submit in the order they happened.
+let queue = Promise.resolve();
+function send(path, body) {
+  const request = queue.then(() => fetch(path, {method: "POST", body: JSON.stringify(body)}))
+    .then(response => response.json());
+  queue = request.catch(error => console.error(path, error));
+  return request;
+}
+
+function element(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+
+function tickedText(ticked) {
+  return ticked === 1 ? "1 entry ticked" : `${ticked} entries ticked`;
+}
+
+function entry(item, tag, values, count) {
+  const box = element("input", {type: "checkbox", checked: values.ticked.includes(item.number),
+                                ariaLabel: `Entry ${item.number} checked`});
+  box.addEventListener("change", async () => {
+    count.textContent = (await send("tick", {number: item.number, value: box.checked})).ticked;
+  });
+  const place = element("span", {className: "place"});
+  if (item.damaged) {
+    place.append(element("span", {className: "tag"}, tag));
+  }
+  const row = element("section", {className: "entry"},
+    element("div", {className: "line"},
+      element("span", {className: "number"}, `Entry ${item.number}`),
+      element("span", {className: "name"}, item.name),
+      element("span", {className: "shelf"}, item.shelf),
+      element("span", {className: "quantity"}, `Qty ${item.quantity}`),
+      place,
+      element("label", {}, box, "Checked")));
+  if (item.picture) {
+    const [color, band] = item.picture;
+    const picture = element("div", {className: "picture"});
+    picture.style.background = `linear-gradient(${color} 55%, ${band} 55%, ${band} 80%, ${color} 80%)`;
+    row.append(picture);
+  }
+  if (item.note) {
+    row.append(element("div", {className: "note"}, item.note.join("\n")));
+  }
+  return row;
+}
+
+// Where the page is scrolled to, at most every 100 ms and once more when it rests.
+let viewTimer = null;
+function viewed() {
+  if (viewTimer !== null) {
+    return;
+  }
+  viewTimer = setTimeout(() => {
+    viewTimer = null;
+    const page = document.scrollingElement;
+    send("view", {top: page.scrollTop, height: page.clientHeight, extent: page.scrollHeight});
+  }, 100);
+}
+
+async function main() {
+  const stock = await (await fetch("entries")).json();
+  const column = document.getElementById("column");
+  const count = document.getElementById("count");
+  count.textContent = tickedText(stock.values.ticked.length);
+  const checkedBy = document.getElementById("checked-by");
+  checkedBy.value = stock.values.checked_by;
+  checkedBy.addEventListener("input", () => send("text", {field: "checked_by", value: checkedBy.value}));
+
+  let aisle = 0;
+  const rows = [];
+  for (const item of stock.entries) {
+    if (item.aisle !== aisle) {
+      aisle = item.aisle;
+      rows.push(element("h2", {}, stock.headings[aisle]));
+    }
+    rows.push(entry(item, stock.tag, stock.values, count));
+  }
+  const total = element("input", {type: "text", id: "total", size: 8, value: stock.values.total});
+  total.addEventListener("input", () => send("text", {field: "total", value: total.value}));
+  const status = element("span");
+  const submit = element("button", {type: "button"}, "Submit");
+  submit.addEventListener("click", async () => {
+    status.textContent = (await send("submit", {})).status;
+  });
+  column.append(...rows,
+    element("p", {className: "mistake"}, stock.mistake),
+    element("div", {className: "total"}, element("label", {htmlFor: "total"}, "Damaged in total"), total),
+    element("footer", {}, submit, status));
+  window.addEventListener("scroll", viewed, {passive: true});
+  window.addEventListener("resize", viewed);
+  viewed();
+}
+
+main();
+</script>
+</body>
+</html>

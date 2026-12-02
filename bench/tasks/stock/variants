@@ -1,0 +1,14 @@
+400 default
+80
+gtk3-400
+gtk3-80
+qt-400
+qt-80
+tk-400
+tk-80
+electron-400
+electron-80
+firefox-400
+firefox-80
+chromium-400
+chromium-80

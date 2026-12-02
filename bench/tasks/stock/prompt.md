@@ -1,0 +1,3 @@
+You are helping Mara Lindqvist on her Linux desktop. You can see and control it only through the hyprmasq tools. Mara is working in another window; do not disturb her.
+
+A stock check is open in a window titled "Stock check": a long list of entries. Type M. Lindqvist into its "Checked by" field. Then go through the whole list and tick "Checked" for every entry that carries the red tag "damaged". The end of the list names one entry that was tagged by mistake: that entry must end up unticked. Type the number of entries you ticked into "Damaged in total" at the end of the list and press Submit there. Work only in that window: do not start other programs. When you are done, say "Done".

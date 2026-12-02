@@ -7,7 +7,7 @@ agents use logged-in Claude Code and Codex. API-backed agents need their provide
 Agents complete a task in an offline NixOS VM through `hyprmasq-mcp`. The benchmark grades the VM's state,
 measures time on both sides of the MCP connection, and asks the agent for a debrief. It measures how agents
 use hyprmasq and where hyprmasq costs them time. The tasks are board, calc, files, forgejo, form, inkscape,
-pano, thunderbird and trace.
+pano, stock, thunderbird and trace.
 
 Run results are in [docs/benchmarks.md](../docs/benchmarks.md). `export.py` turns results directories into the
 datasets that page is generated from, and `render.py` draws its figures and tables; see
@@ -57,8 +57,9 @@ To build a VM driver without running an agent:
 
 ```sh
 nix-build bench/default.nix -A driver
-# For another task, add --argstr task calc, files, forgejo, board, form, inkscape, pano or trace. Board also needs --argstr variant dnd or
-# pointer, form its number of questions, such as --argstr variant 25, trace its figure, river, and pano its panorama, borkum.
+# For another task, add --argstr task calc, files, forgejo, board, form, inkscape, pano, stock or trace. Board also needs --argstr variant dnd or
+# pointer, form its number of questions, such as --argstr variant 25, stock its number of entries, such as --argstr variant 400, trace its
+# figure, river, and pano its panorama, borkum.
 ```
 
 See [By hand](#by-hand) to boot that driver and probe MCP without an agent.
@@ -1300,7 +1301,7 @@ partly typed action and a cancelled call: `python3 bench/analyze_test.py`.
 | `mcp.jsonl` | Every MCP message, timestamped, with images replaced by their size and hash. |
 | `ready.json`, `vm-result.json` | The VM's state at the start; the grade, the phase events and the state at the end. |
 | `start-screen.png`, `end-*.png` | The screen at the start, for every backend, and at the end the screen and, with hyprmasq, every window. |
-| `sent-1.eml`, `user-notes.txt`, `sheet.ods`, `vm-board.json`, `vm-form-state.json`, `drawing.svg`, `vm-trace-strokes.json`, `vm-files-watch.jsonl` | Task files: the first mail the agent sent (Thunderbird), what the user typed and what reached their notes (Forgejo), the sheet as saved (Calc), where the labels are (board), the questionnaire's answers, submissions and changes (form), the drawing as saved (inkscape), the drawing (trace), the folder at each change (files). |
+| `sent-1.eml`, `user-notes.txt`, `sheet.ods`, `vm-board.json`, `vm-form-state.json`, `drawing.svg`, `vm-trace-strokes.json`, `vm-files-watch.jsonl`, `vm-stock-state.json` | Task files: the first mail the agent sent (Thunderbird), what the user typed and what reached their notes (Forgejo), the sheet as saved (Calc), where the labels are (board), the questionnaire's answers, submissions and changes (form), the drawing as saved (inkscape), the drawing (trace), the folder at each change (files), the stock check's ticks, fields, submissions and changes (stock). |
 | `vm-events.log` | Hyprland's events (`socket2`), each with the VM's time. |
 | `vm-*.log`, `vm-*.jsonl` | Hyprland, the MCP server, socat, and the task's servers and apps, such as the browser (`vm-firefox.log` or `vm-chromium.log`), such as the intranet's requests and the watch of the sheet (Calc), or the page's events and saves (board, trace). |
 | `attribution.json` | Board and trace: who each drag's or stroke's outcome is due to, written by the task's `attribute.py`. |
@@ -1826,6 +1827,100 @@ nudge by keyboard, and a save that only the file shows.
 - `setup.py`: Mara's drawing, Inkscape's window and its workspace, and the grade with the saved drawing in
   `collect()`.
 - `prompt.md`, `debrief.md`: what the agent is told.
+
+### stock
+
+A stock check, a long list in one of several UI toolkits, on the hidden workspace `stock`. It is started like a user
+would, on the visible workspace, and moved there. The user stays on workspace 1 with the terminal. The prompt asks
+the agent to type a name into the "Checked by" field, to go through the whole list and tick every entry that carries
+the red tag "damaged", except one that the end of the list says was tagged by mistake, and to type the number of
+entries it ticked into a field at the end and press Submit there, in that window only. The prompt does not tell how
+many entries are tagged.
+
+The task measures how an agent gets through something long. The other tasks scroll little: the form is two or three
+pages with something to do in every row. Here the list is about twenty pages and the work is sparse, so that most
+of a run is moving through the list without missing a row. It exercises what the others do not: many page scrolls
+in a row, a header that stays while the list scrolls under it, a text field in that header that keeps the keyboard
+focus and its blinking cursor through the whole run, rows that look alike, finding the end of a list, and going back
+to a place far up.
+
+The window has two parts:
+
+| Part | What it shows |
+| --- | --- |
+| Header, which stays | The title, the "Checked by" field and how many entries are ticked, such as `3 entries ticked` |
+| List, which scrolls | Ten aisles with a heading each, `Aisle 1` to `Aisle 10`, and under each a tenth of the entries. After the last entry a line `Entry 224 was tagged by mistake.`, the "Damaged in total" field and Submit |
+
+An entry is a row with its number, a name, a shelf code, a quantity, a place for the tag and a checkbox "Checked".
+About one entry in six has a note of two or three lines under its row and one in twenty a small picture, so the rows
+are not all of one height. No two entries share a name. Thirteen entries are tagged, at places that depend on the
+number of entries alone and that no toolkit's pages were looked at for: entry 3, on the first screenful, two in a
+row at about 30 % of the list, the first entry of the sixth aisle, right under its heading, the last entry, and
+eight more spread between. The one that the end of the list takes back is in the middle, so an agent that ticked it
+on its way down goes back for it. Twelve entries end ticked.
+
+The task's variants are the number of entries, a multiple of 10 from 60 to 400: 400 by default, which is the
+benchmark's, and 80 for a quick probe. A variant `N` runs the GTK 4 app, and `TOOLKIT-N` the app of
+`toolkits/TOOLKIT.nix`, such as `qt-400`. Each toolkit's app is the same list, with the same entries, records and
+state, and `check.py` grades them alike. With 400 entries at 1920×1080 the list is about 20 pages in GTK 4, 23 in
+GTK 3, 18 in Qt, 22 in Tk and 18 to 19 as an HTML page.
+
+| Variant | The app |
+| --- | --- |
+| `400`, `80` | GTK 4 (`stock.py`) |
+| `gtk3-400`, `gtk3-80` | GTK 3 on Wayland (`stock_gtk3.py`) |
+| `qt-400`, `qt-80` | Qt 6 on Wayland (`stock_qt.py`, PySide6) |
+| `tk-400`, `tk-80` | Tk, on X11 through XWayland (`stock_tk.py`) |
+| `electron-400`, `electron-80` | The HTML page (`stock.html`) in Electron, in a window of its own |
+| `firefox-400`, `firefox-80` | The HTML page in the user's Firefox, in a tab |
+| `chromium-400`, `chromium-80` | The HTML page in the user's Chromium, in a tab |
+
+The browsers are toolkits of this task and not the run's `--browser`, so that one dispatch runs every variant. The
+task has no `browsers` file. The window's title is "Stock check", with the browser's name after it in Firefox and
+Chromium.
+
+- `vm.nix`: the app of the variant's toolkit (`hyprmasq-bench-stock STATE-DIR COUNT [STATE-FD]`) and the number of
+  entries from the variant, and for the `firefox` and `chromium` toolkits the browser's policies, as in the tasks
+  with a browser. Its comment says what every toolkit's app must do.
+- `toolkits/`: a file per toolkit that builds its app. `toolkits/html/` has what the three HTML toolkits share: the
+  Electron app, the command lines of the browsers and Firefox's `user.js`.
+- `items.py`: the entries, the tagged ones and the one taken back, for the apps and the grade. Everything comes
+  from the entry's number and the count, so every run lists the same.
+- `record.py`: what every port keeps in its memory and writes, as the form task's apps do. Every tick and every
+  change of a field is logged with the time to `events.jsonl`, and every press of Submit with the state then to
+  `submissions.jsonl`. On SIGUSR1 the app writes its state to its file descriptor 3, a file that only root can
+  open, which root opened and passed to it at its start. The grade reads that file, so that only the app's own
+  widgets decide it. The apps also tell it where the list is scrolled to whenever that changes. Each place goes to
+  `views.jsonl` with the time, the offset, the height in view and the list's whole height, which shows afterwards
+  how far each scroll moved and what the agent can have seen. Each time the end of the list comes into view is an
+  event of the state.
+- `stock.py`, `stock_gtk3.py`, `stock_qt.py`, `stock_tk.py`: the app in each toolkit, plain widgets in a scrolled
+  container and no list view that makes its rows as they come into view. The wheel scrolls the list wherever the
+  pointer is over it.
+- `stock.html`, `stock_html.py`: the same list as an HTML page whose header sticks to the top while the page
+  scrolls as a whole. `stock_html.py` is the process that the launcher starts and records. It serves the page on
+  127.0.0.1 under a random path, starts the browser on it as its child, and quits with it. The page sends it every
+  tick, change and press of Submit, in order, and where it is scrolled to at most every 100 ms.
+- `check.py`: passes when Submit was pressed and its last submission has "Checked by" as asked, where spaces around
+  it do not count, exactly the twelve entries ticked, and 12 as the total, and no window other than the stock
+  check's opened while the agent worked, from a log of Hyprland's events that root keeps (the form task's
+  `windows.py`). Without that log it fails. A failure names what is wrong, with up to eight entries of a kind:
+  `2 damaged entries are not ticked: 36, 400`, `Entry 224 is ticked, which the end of the list says was tagged by
+  mistake` or `1 entry is ticked without a tag: 37`. It also reports the entries missed and ticked without a tag,
+  the ticks and how many of them cleared a box, whether the end of the list came into view, and what is on screen
+  when that differs from the last submission. Its milestones are `first tick`, `all damaged ticked`, the first time
+  the ticks on screen were the twelve, `end in view`, `last tick`, `first submit` and `last submit`.
+- `check_test.py`: `python3 bench/tasks/stock/check_test.py` checks the entries and the tags at every length, the
+  grade and the milestones on constructed states, and `record.py` together with the grade as `setup.py` runs it.
+- `setup.py`: the app, started with its state file, its window and its workspace, root's log of Hyprland's events,
+  and in `collect()` the app's state, asked of the app's own process, its logs and the grade. A run's directory gets
+  `vm-stock-state.json`, `vm-stock-events.jsonl`, `vm-stock-submissions.jsonl` and `vm-stock-views.jsonl`.
+- `variants`, `prompt.md`, `debrief.md`: the variants, what the agent is told, and a debrief that asks how it moved
+  through the list and whether it was sure it had seen every entry.
+
+The task sets no limits of its own. A run has the agent's 1800 s of `--timeout` and no budget of tool calls unless
+`--max-calls` or `--task-max-calls` gives one. A sweep of twenty pages with a page scroll and a model's turn each
+takes two to three minutes.
 
 ## Adding a task
 
