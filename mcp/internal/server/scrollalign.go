@@ -203,9 +203,11 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 	}
 	// The residuals of many shifts, each as residual gives it alone, on all the processors at once: a page scroll
 	// compares views after every one of its steps, and the shifts are most of the time that takes. The search stops,
-	// unsure, once stop says so, which each worker asks every polls residuals.
+	// unsure, once stop says so, which is asked every polls residuals of the whole search, whichever worker and pass
+	// computes them.
 	const polls = 32
 	var stopped atomic.Bool
+	var calls atomic.Int64
 	residuals := func(shifts []int, rowStep, colStep int) []float64 {
 		out := make([]float64, len(shifts))
 		var next atomic.Int64
@@ -214,12 +216,12 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 			workers.Add(1)
 			go func() {
 				defer workers.Done()
-				for done := 1; ; done++ {
+				for {
 					i := int(next.Add(1)) - 1
 					if i >= len(shifts) {
 						return
 					}
-					if done%polls == 0 && stop() {
+					if calls.Add(1)%polls == 0 && stop() {
 						stopped.Store(true)
 					}
 					if stopped.Load() {

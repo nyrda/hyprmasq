@@ -475,3 +475,15 @@ func BenchmarkAlignViews(b *testing.B) {
 		}
 	}
 }
+
+// An alignment whose deadline has passed gives up unsure, also on views small enough that the shifts of a pass,
+// spread over the processors, are few for each.
+func TestAlignViewsGivesUpOnceStopSays(t *testing.T) {
+	a, b := grayOf(page(300), 320, 200), grayOf(page(348), 320, 200)
+	if v := alignViews(a, b, nil, func() bool { return false }); !v.sure || v.shift != 48 {
+		t.Fatalf("without a deadline: %+v", v)
+	}
+	if v := alignViews(a, b, nil, func() bool { return true }); v.sure {
+		t.Fatalf("past the deadline: %+v", v)
+	}
+}
