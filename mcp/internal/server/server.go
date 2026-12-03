@@ -460,16 +460,19 @@ func (s *Server) run(ctx context.Context, req *mcp.CallToolRequest, fn func(cont
 	s.mu.Unlock()
 	defer s.calls.Done()
 	// The SDK cancels a call that the client cancelled with context.Canceled, and every call with the read error
-	// when stdin ends, or with the write error when the client stops reading. Those end the session.
+	// when stdin ends, or with the write error when the client stops reading. Those end the session. The call gets a
+	// context of its own, which that cancellation reaches only once the session is marked as ending: what the call
+	// does when it sees the cancellation, as the capture of its result, then already knows that no one will read it.
+	callCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	defer cancel(nil)
 	defer context.AfterFunc(ctx, func() {
 		if !errors.Is(context.Cause(ctx), context.Canceled) {
 			s.CancelCalls()
 		}
+		cancel(context.Cause(ctx))
 	})()
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	defer context.AfterFunc(s.stopCalls, cancel)()
-	return fn(ctx, &call{req: req, args: req.Params.Arguments})
+	defer context.AfterFunc(s.stopCalls, func() { cancel(context.Canceled) })()
+	return fn(callCtx, &call{req: req, args: req.Params.Arguments})
 }
 
 // sendsStructured tells whether the results for the client of req carry structured content. The tools declare no
