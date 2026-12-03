@@ -705,6 +705,74 @@ against 2 to 4 s for the other toolkits.
 
 Studies of a change against the build before it, and results that newer runs replaced.
 
+<details><summary>Page scrolls (#174 to #177): every task before and after</summary>
+
+The runs after the change are of [#174](https://github.com/nyrda/hyprmasq/pull/174) to [#177](https://github.com/nyrda/hyprmasq/pull/177) before their review: a hidden window kept awake for a second after a
+wait, so that page scrolls go on in Firefox and Thunderbird ([#174](https://github.com/nyrda/hyprmasq/pull/174)), views aligned on all processors ([#175](https://github.com/nyrda/hyprmasq/pull/175)), inner
+steps of a page scroll that wait for 50 ms of quiet ([#176](https://github.com/nyrda/hyprmasq/pull/176)), and a first step of half a page at the notch distance that
+the window's last page scroll measured ([#177](https://github.com/nyrda/hyprmasq/pull/177)). The runs before are of main at
+[d6d8bc5](https://github.com/nyrda/hyprmasq/commit/d6d8bc5) with the stock task of [#173](https://github.com/nyrda/hyprmasq/pull/173). Sonnet 5.5 through Claude
+Code with an API key and gpt-6.2-sol through Codex, both at medium, ran each task three times on each build, the two
+builds interleaved in one dispatch on one machine on 2 Dec 2026. The fixes from the review of [#175](https://github.com/nyrda/hyprmasq/pull/175) to [#177](https://github.com/nyrda/hyprmasq/pull/177) came after
+these runs. Replays of the calls of the runs after the change, on [#177](https://github.com/nyrda/hyprmasq/pull/177)'s final head, measured the same page scrolls
+within a few hundredths of a second, and the same endings.
+
+The stock task ([#173](https://github.com/nyrda/hyprmasq/pull/173)) pages through a list of 400 entries and ticks the 12 tagged as damaged, in seven toolkits. On
+it the time in hyprmasq's tools fell by 12 to 21 s a run in GTK 4, GTK 3, Qt, Tk and Electron, and stayed at 39 s in
+Chromium. In Firefox, 11 of the 23 page scrolls before the change stopped after one notch, and the agents scrolled
+mostly by notches. After it, they paged through the list with 112 page scrolls, none stopped early, which takes longer
+in tools than scrolling by notches: 42 s instead of 31 s. The forms took 2 to 3 s less in tools a run. The tasks that
+do not scroll took about as long on both builds.
+
+<!-- render page-scroll-after compare page-scroll-before -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/page-scroll-after-compare-page-scroll-before-dark.svg">
+  <img alt="Wall time per run of each task before the change and after it: the median over all agents, with the median time in hyprmasq&#x27;s tools inside it, a dot per run, and the runs passed." src="benchmarks/page-scroll-after-compare-page-scroll-before.svg">
+</picture>
+<!-- /render -->
+
+| Task | Build | What happened in the failed runs |
+| --- | --- | --- |
+| Form without dropdowns, Qt 6 | after | Codex sent no request for 29 minutes after a hyprmasq call that had completed, until the run's timeout. |
+| Stock check, Qt 6 | after | The same. |
+| Thunderbird | after | Twice Sonnet replied with the room of the week 10 booking, the task's lookalike, and said itself that its dates did not match. |
+
+A run of gpt-6.2-sol in Electron passed, but Codex sent its last message 1100 s after its last call, the dot past the
+scale's edge.
+
+<!-- render page-scroll-after compare-table page-scroll-before -->
+<details><summary>Numbers before → after</summary>
+
+| Task | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Board-dnd | 6/6 → 6/6 | 36 → 40 | 12 → 12 | 4.4 → 3.9 | 6 → 6 | 9 → 9 | 10 → 9 |
+| Board-pointer | 6/6 → 6/6 | 37 → 39 | 12 → 13 | 5.2 → 4.1 | 4 → 5 | 9 → 9 | 9 → 10 |
+| Calc | 6/6 → 6/6 | 62 → 58 | 16 → 16 | 2.2 → 2.2 | 15 → 15 | 18 → 20 | 16 → 16 |
+| File manager | 6/6 → 6/6 | 19 → 22 | 5 → 5 | 1.8 → 2.1 | 6 → 6 | 8 → 8 | 8 → 8 |
+| Forgejo | 6/6 → 6/6 | 68 → 66 | 19 → 19 | 2.2 → 2.0 | 14 → 14 | 21 → 21 | 14 → 13 |
+| Form with dropdowns, GTK 4 | 6/6 → 6/6 | 79 → 81 | 37 → 35 | 2.5 → 2.4 | 13 → 16 | 56 → 54 | 35 → 32 |
+| Form without dropdowns, GTK 4 | 6/6 → 6/6 | 69 → 65 | 35 → 32 | 2.3 → 2.3 | 12 → 10 | 54 → 50 | 14 → 24 |
+| Form with dropdowns, GTK 3 | 6/6 → 6/6 | 86 → 83 | 39 → 36 | 2.3 → 2.4 | 18 → 19 | 60 → 59 | 42 → 40 |
+| Form with dropdowns, Qt 6 | 6/6 → 6/6 | 68 → 63 | 26 → 24 | 2.5 → 2.5 | 14 → 14 | 61 → 59 | 20 → 19 |
+| Form without dropdowns, Qt 6 | 6/6 → 5/6 | 61 → 52 | 24 → 21 | 2.5 → 2.9 | 10 → 10 | 55 → 54 | 21 → 14 |
+| Form with dropdowns, Tk (X11) | 6/6 → 6/6 | 81 → 89 | 34 → 31 | 1.9 → 1.9 | 22 → 19 | 68 → 58 | 34 → 44 |
+| Inkscape | 6/6 → 6/6 | 18 → 19 | 4 → 4 | 2.2 → 2.2 | 4 → 4 | 5 → 6 | 11 → 12 |
+| Pano | 6/6 → 6/6 | 30 → 26 | 8 → 8 | 2.5 → 2.5 | 6 → 6 | 4 → 4 | 6 → 6 |
+| Stock check, GTK 4 | 6/6 → 6/6 | 144 → 114 | 62 → 41 | 2.1 → 1.9 | 31 → 31 | 48 → 48 | 46 → 46 |
+| Stock check, Chromium | 6/6 → 6/6 | 110 → 106 | 39 → 39 | 1.9 → 1.9 | 30 → 30 | 44 → 47 | 38 → 42 |
+| Stock check, Electron | 6/6 → 6/6 | 132 → 114 | 53 → 38 | 2.2 → 2.1 | 28 → 28 | 44 → 44 | 38 → 39 |
+| Stock check, Firefox | 6/6 → 6/6 | 100 → 107 | 31 → 42 | 2.1 → 1.8 | 26 → 31 | 44 → 48 | 30 → 40 |
+| Stock check, GTK 3 | 6/6 → 6/6 | 142 → 142 | 67 → 47 | 1.8 → 2.0 | 34 → 36 | 52 → 52 | 50 → 49 |
+| Stock check, Qt 6 | 6/6 → 5/6 | 121 → 107 | 50 → 38 | 2.1 → 1.9 | 29 → 28 | 43 → 46 | 39 → 39 |
+| Stock check, Tk (X11) | 6/6 → 6/6 | 129 → 117 | 55 → 38 | 2.1 → 2.1 | 32 → 34 | 48 → 50 | 46 → 47 |
+| Thunderbird | 6/6 → 4/6 | 87 → 82 | 31 → 28 | 2.3 → 2.3 | 21 → 19 | 28 → 28 | 21 → 21 |
+| Trace | 6/6 → 6/6 | 32 → 31 | 3 → 3 | 4.7 → 4.2 | 4 → 4 | 1 → 1 | 6 → 7 |
+
+</details>
+<!-- /render -->
+
+</details>
+
 <details><summary>Path and enlarged zooms (#88, #90): every task before and after</summary>
 
 The trace runs of this study are of main at

@@ -125,7 +125,9 @@ NO_DROPDOWNS = "-no-dropdowns"
 PHOTO_TASKS = ("board", "trace")
 # The names of the tasks in the figures and tables where a task's own name would not do, in the comparison's order.
 TASK_NAMES = {"form": "Form with dropdowns", "form-no-dropdowns": "Form without dropdowns", "inkscape": "Inkscape",
-              "files": "File manager"}
+              "files": "File manager", "stock": "Stock check"}
+# The tasks whose variants are a toolkit and a length, such as qt-25, named by their toolkit in TOOLKITS.
+TOOLKIT_TASKS = ("form", "form-no-dropdowns", "stock")
 ACT_PARTS = [
     ("input", "Input pacing", "the sender's keys and clicks"),
     ("wait", "Settle wait", "until the window is quiet"),
@@ -374,9 +376,16 @@ def tasks(data):
 
 def task_title(task):
     """A task's name in every figure and table: its name in TASK_NAMES, such as File manager, or else its own
-    capitalized, followed by its variant where the datasets hold several, such as Board-dnd."""
+    capitalized, followed by its variant where the datasets hold several, such as Board-dnd. A variant of a task in
+    several toolkits is named by its toolkit, such as Form without dropdowns, Qt 6."""
     base = max((k for k in TASK_NAMES if task == k or task.startswith(k + "-")), key=len, default=None)
-    return TASK_NAMES[base] + task[len(base):] if base else task.capitalize()
+    if not base:
+        return task.capitalize()
+    variant = task[len(base) + 1:]
+    name, _, length = variant.rpartition("-")
+    if base in TOOLKIT_TASKS and length.isdigit() and name in TOOLKITS:
+        return f"{TASK_NAMES[base]}, {TOOLKITS[name]}"
+    return TASK_NAMES[base] + task[len(base):]
 
 
 def median(values):
@@ -933,12 +942,12 @@ def time_figure(data, only=None, title=task_title, noun="task", shared=False, co
     return svg, alt
 
 
-# The form task's toolkits, by the variant's name without its number of questions, as bench/tasks/form/variants
-# names them: GTK 4's variants are the number alone.
+# The toolkits of the form task, by the variant's name without its number of questions, as bench/tasks/form/variants
+# names them, and of the stock task, by its name without the number of entries: GTK 4's variants are the number alone.
 TOOLKITS = {
     "": "GTK 4", "gtk3": "GTK 3", "gtk3-x11": "GTK 3 (X11)", "qt": "Qt 6", "tk": "Tk (X11)",
     "electron": "Electron", "electron-x11": "Electron (X11)", "cef": "CEF", "cef-x11": "CEF (X11)",
-    "cef-osr": "CEF off-screen (X11)",
+    "cef-osr": "CEF off-screen (X11)", "firefox": "Firefox", "chromium": "Chromium",
 }
 
 
@@ -2327,11 +2336,22 @@ def compare_figure(data, before):
         if not any(r["task"] == t for r in before["runs"]):
             raise SystemExit(f"render.py: compare: the earlier dataset has no task {t}")
     failed = any(not r["passed"] for _, runs in builds for r in runs)
+
+    # A run far slower than the others of its task and build, as one whose agent stalled, would squeeze every bar: the
+    # scale fits the runs within 2.5 times their row's median, and slower ones stand past its edge, as in time_panel.
+    def on_scale(rs):
+        typical = median(r["wall_s"] for r in rs)
+        return [r for r in rs if r["wall_s"] <= 2.5 * typical]
+
+    groups = [[r for r in runs if r["task"] == t] for _, runs in builds for t in ts]
+    longest = max(r["wall_s"] for rs in groups for r in on_scale(rs))
+    off_scale = any(r["wall_s"] > longest for rs in groups for r in rs)
     svg = Svg()
     top = header(
         svg, "Wall time per run, before the change and after it",
         ["Each bar is the median wall time of a task's runs over all agents, written at the right with the runs",
-         "passed. Its blue part is the median time in hyprmasq's MCP tools. Each dot is one run."],
+         "passed. Its blue part is the median time in hyprmasq's MCP tools. Each dot is one run."]
+        + (["Runs over 2.5 times their row's median stand past the scale's right edge."] if off_scale else []),
         [("swatch", "tools", "median in hyprmasq's tools"), ("swatch", "out", "rest of the median wall time"),
          ("dot", "dot", "one run")] + ([("dot", "miss", "failed run")] if failed else []),
     )
@@ -2339,7 +2359,6 @@ def compare_figure(data, before):
     x0 = PAD + label_w
     right_w = 110
     plot_w = WIDTH - PAD - right_w - x0
-    longest = max(r["wall_s"] for _, runs in builds for r in runs if r["task"] in ts)
     ticks, end = nice_ticks(longest)
     scale = plot_w / end
     row_h, gap = 22, 12
@@ -2371,8 +2390,14 @@ def compare_figure(data, before):
         svg.bar(x0, cy - 6, tools * scale, 12, "tools", round_end=False)
         if (wall - tools) * scale > 2:
             svg.bar(x0 + tools * scale + 2, cy - 6, (wall - tools) * scale - 2, 12, "out")
+        beyond = 0
         for r in sorted(rs, key=lambda r: r["wall_s"]):
-            svg.circle(x0 + r["wall_s"] * scale, cy, 3.5 if r["passed"] else 3, "dot" if r["passed"] else "miss")
+            if r["wall_s"] <= end:
+                x = x0 + r["wall_s"] * scale
+            else:
+                x = x0 + plot_w + 6 + 7 * beyond
+                beyond += 1
+            svg.circle(x, cy, 3.5 if r["passed"] else 3, "dot" if r["passed"] else "miss")
         svg.text(WIDTH - PAD - 56, base, f"{wall:.0f} s", cls="t2", size=12, anchor="end")
         svg.text(WIDTH - PAD, base, f"{sum(r['passed'] for r in rs)}/{len(rs)}", cls="t2", size=12, anchor="end")
     svg.height = bottom + 34

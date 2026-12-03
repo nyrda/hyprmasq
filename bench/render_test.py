@@ -120,6 +120,19 @@ class Page(unittest.TestCase):
         main("--check", self.page)
 
 
+    def test_compare_keeps_a_stalled_run_off_the_scale(self):
+        # One run of twenty times the others, as one whose agent stalled, stands past the scale's edge, which fits the
+        # rest.
+        before = [run("gpt-6.1-sol", rep, True, 90 + rep, 20) for rep in (1, 2, 3)]
+        after = [run("gpt-6.1-sol", 1, True, 80, 15), run("gpt-6.1-sol", 2, True, 85, 15), run("gpt-6.1-sol", 3, False, 1800, 10)]
+        svg = render.compare_figure({"sources": [], "runs": after}, {"sources": [], "runs": before})[0].render("light", "c")
+        self.assertIn("stand past the scale", svg)
+        self.assertNotIn(">1500</text>", svg)
+        self.assertEqual(overlaps(svg), [])
+        # Without such a run, the scale fits every run, and nothing stands past it.
+        svg = render.compare_figure({"sources": [], "runs": after[:2]}, {"sources": [], "runs": before})[0].render("light", "c")
+        self.assertNotIn("stand past the scale", svg)
+
 class Glance(unittest.TestCase):
     def test_a_copy_of_the_figure_alone_says_what_its_pass_rate_is_and_where_its_runs_are(self):
         # Board ran three times and passed once, calc once and passed: a pass rate of 67% on 2 of 4 runs.
@@ -302,7 +315,7 @@ class Toolkits(unittest.TestCase):
                 json.dump({"sources": [], "runs": more}, f)
             data = render.load(os.path.join(d, "benchmarks", "data"), "f")
             self.assertEqual(render.tasks(data), ["form", "form-no-dropdowns-25", "form-no-dropdowns-qt-25"])
-            self.assertEqual(render.task_title("form-no-dropdowns-qt-25"), "Form without dropdowns-qt-25")
+            self.assertEqual(render.task_title("form-no-dropdowns-qt-25"), "Form without dropdowns, Qt 6")
 
 
 # The tasks of a full rerun, as load() names them.
@@ -380,9 +393,11 @@ class Scoreboard(unittest.TestCase):
 
     def test_every_view_names_a_task_by_task_names(self):
         self.assertEqual([render.task_title(t) for t in ("files", "form", "form-no-dropdowns", "board-dnd",
-                                                         "form-no-dropdowns-qt-25", "form-25")],
+                                                         "form-no-dropdowns-qt-25", "form-25", "stock-400",
+                                                         "stock-firefox-400", "stock-tk-80")],
                          ["File manager", "Form with dropdowns", "Form without dropdowns", "Board-dnd",
-                          "Form without dropdowns-qt-25", "Form with dropdowns-25"])
+                          "Form without dropdowns, Qt 6", "Form with dropdowns, GTK 4", "Stock check, GTK 4",
+                          "Stock check, Firefox", "Stock check, Tk (X11)"])
         data = task_set(["files", "form"])
         for svg in (render.scoreboard(data)[0], render.time_figure(data)[0], render.compare_figure(data, data)[0]):
             text = svg.render("light", "")
