@@ -227,6 +227,8 @@ with subtest("a page scroll goes on beside a spinner, and stops when the window 
     scr_stopped = scr_agent.result(scr_queued)
     machine.log(f"page-spin, new content: {json.dumps(scr_stopped.data['scroll'])} {json.dumps(scr_stopped.data['wait'])}")
     assert not scr_stopped.is_error and scr_stopped.data["scroll"]["ended"] == "reference_changed", scr_stopped
+    # The request before it went a whole page at the same spot, but what shows changed before the input: its first step
+    # goes out as one notch, not as half a page at the distance that the request before measured.
     assert scr_stopped.data["scroll"]["notches"] == 1 and "moved_px" not in scr_stopped.data["scroll"], scr_stopped
     assert not scr_agent.result(scr_holding).is_error
     # The view that it returned shows the notice, and the next page is measured from it.

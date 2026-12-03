@@ -122,7 +122,12 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 	actions := &actionsOut{Done: r.from, Total: len(r.batch), Delivery: "none"}
 	var wait *waitOut
 	scale := 1.0
+	// Tells the server what the scroll measured, once it has a view.
+	var remember func(err error)
 	finish := func(err error) (*actionsOut, hypr.State, *waitOut, *pageScrollOut, error) {
+		if remember != nil {
+			remember(err)
+		}
 		if page.Moved != nil {
 			page.Moved = ptr(int(math.Round(float64(*page.Moved) / scale)))
 		}
@@ -154,6 +159,18 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 	direction := int(r.batch[index].DY)
 	total, rate, target := 0, 0.0, 0
 	wheelX, wheelY := wheelPoint(r.batch[index], sh)
+	spot := pageRate{x: wheelX, y: wheelY, width: previous.w, height: previous.h, scale: scale}
+	remembered, startsKnown := s.knownPageRate(st.StableID, spot, previous)
+	// The view of the last step measured, which the scroll ends with.
+	var final grayImage
+	remember = func(err error) {
+		if err == nil && page.Ended == "page" && rate > 0 && page.Viewport > 0 {
+			spot.rate, spot.viewport, spot.view = rate, page.Viewport, sampleView(final)
+			s.setPageRate(st.StableID, &spot)
+		} else {
+			s.setPageRate(st.StableID, nil)
+		}
+	}
 	stopAligning := func() bool { return sendCtx.Err() != nil || time.Until(sendBy) < splitCaptureBudget }
 	// measure reads what a step of n notches moved, from the view before it to the view after it, and tells how the
 	// scroll ends with it, or "" when it goes on.
@@ -164,6 +181,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		// Animations draw on their own, also between the two views, so their pixels say nothing about the movement.
 		animated := animationPixels(from.detail, wheelX, wheelY, drifted, known.animatedBoxes(), waited.animatedBoxes())
 		alignment := alignViews(before, current, animated, stopAligning)
+		final = current
 		moved := alignment.shift * direction
 		if !alignment.sure {
 			return "ambiguous"
@@ -184,7 +202,13 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		total += moved
 		page.Moved = ptr(total * direction)
 		observed := float64(moved) / float64(n)
-		if rate > 0 && observed < rate*0.9 {
+		// The first step of a scroll that started from what the window's last one measured is held to that distance, as
+		// a step after the first notch is held to the notch's: at the end of a page, it falls short.
+		expected := rate
+		if expected == 0 && startsKnown {
+			expected = remembered.rate
+		}
+		if expected > 0 && observed < expected*0.9 {
 			return "movement_shortened"
 		}
 		rate = max(rate, observed)
@@ -250,6 +274,12 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				break
 			}
 			last = last || n == rest
+		} else if startsKnown {
+			// The first step goes half of the page that the window's last scroll at this spot measured, at the distance
+			// of a notch that it measured, and the next step, planned from what this one moved, the rest. A notch that
+			// moves less far now than then stops the scroll as the end of a page does, and one that moves much farther
+			// makes the step larger than half the view, which stops it too.
+			n = min(maxNotches, max(1, int(float64(remembered.viewport)*0.85/2/remembered.rate)))
 		}
 		part := *r
 		part.batch = append([]action(nil), r.batch...)
@@ -306,8 +336,15 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 				ended = measure(from.gray, from.frame, from.wait, from.drifted, view, gray, &waitOut{animated: known}, from.n)
 				f, previous, previousWait, remeasured = view, gray, &waitOut{animated: known}, true
 			default:
-				// Something else shows: the step goes out, and the scroll stops after it.
+				// Something else shows: the step goes out, and the scroll stops after it. A first step planned from what the
+				// window's last scroll measured goes out as one notch, as without it: a notch may move what shows now much
+				// farther, and half a page of them could pass the whole view.
 				retakes = firstViewRetakes
+				if rate == 0 && startsKnown && n > 1 {
+					n = 1
+					part.batch[index].DY = float64(direction)
+					steps = tailSteps(part.batch, index, sh)
+				}
 			}
 			if remeasured {
 				break
@@ -530,6 +567,131 @@ func (s *Server) sameView(ctx, sendCtx context.Context, window string, cur hypr.
 	gray := toGray(img)
 	stop := func() bool { return sendCtx.Err() != nil || time.Until(sendBy) < splitCaptureBudget }
 	return next, gray, known, alignViews(previous, gray, animationPixels(f.detail, x, y, known), stop).unchanged
+}
+
+// pageRate is what a page scroll that went a whole page measured, where its wheel went in window-local logical pixels,
+// in views of a size in pixels and a scale: how far a notch moved the view, and the height of the rows that scrolled,
+// in the views' pixels.
+type pageRate struct {
+	x, y          float64
+	width, height int
+	scale         float64
+	rate          float64
+	viewport      int
+	// The view that the scroll ended with, and when it was kept.
+	view pageView
+	kept time.Time
+}
+
+// maxPageRates is how many windows the server keeps what their last page scroll measured for: the least recent goes.
+const maxPageRates = 16
+
+// pageRateRadius is how near, in logical pixels, the wheel of a page scroll has to go to where the window's last page
+// scroll went for it to start from what that one measured: the same spot of the same pane. Agents that page through a
+// list send each page scroll to the point of the one before.
+const pageRateRadius = 24
+
+// knownPageRate tells what the last page scroll of the window measured, when it went a whole page at this spot, in
+// views of the same size and scale. The page scroll then starts without its first notch, which only measures how far a
+// notch goes and costs a step of its own: a wait, a view and a measurement, and in Firefox, which animates every notch
+// for up to 370 ms, the animation. What the steps move is measured all the same.
+//
+// The first view has to show what the last scroll ended with, at the same place, apart from what edits since changed,
+// see pageView.stillShows. A notch can move content of another size, as a page that the browser zoomed or another tab,
+// much farther than the notch that was measured, and the first step, which goes half a page before anything is
+// measured, would then go past the whole view and leave rows unseen. The notch that measures first can not.
+func (s *Server) knownPageRate(window string, at pageRate, first grayImage) (pageRate, bool) {
+	s.mu.Lock()
+	known, ok := s.pageRates[window]
+	s.mu.Unlock()
+	if !ok || window == "" || known.width != at.width || known.height != at.height || known.scale != at.scale ||
+		math.Abs(known.x-at.x) > pageRateRadius || math.Abs(known.y-at.y) > pageRateRadius || !known.view.stillShows(first) {
+		return pageRate{}, false
+	}
+	return known, true
+}
+
+// setPageRate keeps what a page scroll of the window measured, or forgets what the last one did, with nil.
+func (s *Server) setPageRate(window string, measured *pageRate) {
+	if window == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if measured == nil {
+		delete(s.pageRates, window)
+		return
+	}
+	if _, ok := s.pageRates[window]; !ok && len(s.pageRates) >= maxPageRates {
+		oldest := ""
+		for w, r := range s.pageRates {
+			if oldest == "" || r.kept.Before(s.pageRates[oldest].kept) {
+				oldest = w
+			}
+		}
+		delete(s.pageRates, oldest)
+	}
+	measured.kept = time.Now()
+	s.pageRates[window] = *measured
+}
+
+// pageViewRowStep is the step between the rows of a view that a pageView keeps.
+const pageViewRowStep = 4
+
+// pageView is every pageViewRowStep-th row of a view, in gray levels.
+type pageView struct {
+	w, h int
+	pix  []uint8
+}
+
+func sampleView(g grayImage) pageView {
+	v := pageView{w: g.w, h: (g.h + pageViewRowStep - 1) / pageViewRowStep}
+	v.pix = make([]uint8, v.w*v.h)
+	for r := 0; r < v.h; r++ {
+		row := g.pix[r*pageViewRowStep*g.w:][:g.w]
+		for x, p := range row {
+			v.pix[r*v.w+x] = uint8(min(255, max(0, p)))
+		}
+	}
+	return v
+}
+
+// stillShows tells whether the view g shows what v kept, at the same place: fewer than half of the kept rows with
+// content in either view differ, by more than 16 gray levels in a pixel as alignViews tells a changed row, outside the
+// strip of an overlay scrollbar. What an agent changes between page scrolls, as boxes that it ticks or fields that it
+// fills, is a few rows. Content that moved, was zoomed or was replaced changes nearly every row that has any. Rows
+// that are blank in both views tell nothing, and a page mostly of blank rows, as the end of a form, would pass with
+// any content in the rest.
+func (v pageView) stillShows(g grayImage) bool {
+	if v.w != g.w || v.h != (g.h+pageViewRowStep-1)/pageViewRowStep || v.h == 0 || v.w <= scrollStripPx {
+		return false
+	}
+	shown, differ := 0, 0
+	for r := 0; r < v.h; r++ {
+		kept, now := v.pix[r*v.w:][:v.w-scrollStripPx], g.pix[r*pageViewRowStep*g.w:][:g.w-scrollStripPx]
+		blank := true
+		for x := range kept {
+			if d := float32(kept[x]) - float32(kept[0]); d > 16 || d < -16 {
+				blank = false
+				break
+			}
+			if d := now[x] - now[0]; d > 16 || d < -16 {
+				blank = false
+				break
+			}
+		}
+		if blank {
+			continue
+		}
+		shown++
+		for x := range kept {
+			if d := now[x] - float32(kept[x]); d > 16 || d < -16 {
+				differ++
+				break
+			}
+		}
+	}
+	return shown > 0 && differ*2 < shown
 }
 
 // pageStepQuietMs is the quiet time of a step of a page scroll that another step follows, when the call's is longer.

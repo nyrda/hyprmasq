@@ -5,6 +5,7 @@ import (
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 	"image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -637,6 +638,244 @@ func TestPageScrollRestsBeforeItEndsEarly(t *testing.T) {
 				t.Fatal(text(res))
 			}
 		})
+	}
+}
+
+// scrollingPage is a window that shows a page, which moves perNotch() logical pixels for every wheel notch that reaches
+// it, shown by the wait after the input. change replaces what the window shows at once, from the offset, as a page that
+// the user zoomed or scrolled.
+type scrollingPage struct {
+	e      *testEnv
+	mu     sync.Mutex
+	offset float64
+	look   func(offset float64) func(x, y float64) uint8
+	seen   int
+}
+
+func wheelScrolls(e *testEnv, perNotch func() float64) *scrollingPage {
+	sp := &scrollingPage{e: e, offset: 300, look: page}
+	e.fake.with(func() {
+		e.fake.find("0xa1").Paint = page(sp.offset)
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, _ <-chan struct{}) string {
+			since, _ := strconv.ParseInt(args["since"], 10, 64)
+			if args["ignore"] == "animations" || args["quiet"] == strconv.Itoa(catchUpQuietMs) {
+				return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": w.Commits, "socketId": w.socketID(),
+					"redrawObserved": w.Commits > since, "commitsSince": w.Commits - since, "quietMs": catchUpQuietMs, "elapsedMs": catchUpQuietMs, "resizing": false})
+			}
+			sp.mu.Lock()
+			steps := wheelSteps(e.inputs())
+			for _, n := range steps[sp.seen:] {
+				sp.offset += float64(n) * perNotch()
+			}
+			sp.seen = len(steps)
+			paint := sp.look(sp.offset)
+			sp.mu.Unlock()
+			e.fake.with(func() {
+				w.Paint = paint
+				w.Commits += 3
+			})
+			return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": since + 3, "socketId": w.socketID(), "redrawObserved": true,
+				"commitsSince": 3, "quietMs": 200, "elapsedMs": 412, "resizing": false, "animated": []hypr.IntRect{}})
+		}
+	})
+	return sp
+}
+
+func (sp *scrollingPage) change(by float64, look func(offset float64) func(x, y float64) uint8) {
+	sp.mu.Lock()
+	sp.offset += by
+	sp.look = look
+	paint := look(sp.offset)
+	sp.mu.Unlock()
+	sp.e.fake.with(func() {
+		w := sp.e.fake.find("0xa1")
+		w.Paint = paint
+		w.Commits++
+	})
+}
+
+// zoomed is the page with everything twice as large, as a browser that zoomed in shows it: a notch moves it twice as
+// far as before.
+func zoomed(offset float64) func(x, y float64) uint8 {
+	return zoomedLook(page)(offset)
+}
+
+// zoomedLook is a page shown with everything twice as large below its toolbar.
+func zoomedLook(look func(offset float64) func(x, y float64) uint8) func(offset float64) func(x, y float64) uint8 {
+	return func(offset float64) func(x, y float64) uint8 {
+		p := look(offset)
+		return func(x, y float64) uint8 {
+			if y < 20 {
+				return p(x, y)
+			}
+			return p(x/2, 20+(y-20)/2)
+		}
+	}
+}
+
+// sparse is the page with one line of text in six and blank between, as the end of a form.
+func sparse(offset float64) func(x, y float64) uint8 {
+	p := page(offset)
+	return func(x, y float64) uint8 {
+		if line := uint32(int(y+offset) / 6); y >= 20 && (line*2654435761)>>13%6 != 0 {
+			return 240
+		}
+		return p(x, y)
+	}
+}
+
+// ticked is the page with a box ticked in its view, as an agent ticks one between two page scrolls.
+func ticked(offset float64) func(x, y float64) uint8 {
+	p := page(offset)
+	return func(x, y float64) uint8 {
+		if x >= 40 && x < 52 && y >= 100 && y < 112 {
+			return 0
+		}
+		return p(x, y)
+	}
+}
+
+// wheelSteps are the notches of every wheel input, signed, in the order sent.
+func wheelSteps(inputs [][]string) []int {
+	var steps []int
+	for _, args := range inputs {
+		for i, arg := range args {
+			if arg == "wheel" && i+2 < len(args) {
+				n, _ := strconv.Atoi(args[i+2])
+				steps = append(steps, n)
+			}
+		}
+	}
+	return steps
+}
+
+// A page scroll at the spot of the window's last one, which went a whole page, starts from the distance of a notch
+// that the last one measured, without a first notch that only measures it: half a page, then the rest. It does so only
+// while the window shows what the last one ended with, apart from edits such as a ticked box: content that was zoomed
+// or moved since gets the first notch, as a page scroll elsewhere in the window does. What the steps move is measured
+// all the same: a first step that falls short, as at the end of the page, stops the scroll as a step after the first
+// notch does, and one that goes much farther stops it too. Either way the scroll forgets what it knew, and the next
+// starts with a notch again.
+func TestPageScrollStartsFromTheNotchOfTheLastOne(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		// The page, when not page, whose scrolls are not checked step by step.
+		start  func(offset float64) func(x, y float64) uint8
+		x      string
+		change func(sp *scrollingPage)
+		then   float64
+		steps  []int
+		ended  string
+		moved  float64
+	}{
+		{"the same spot", nil, "200", nil, 15, []int{5, 5}, "page", 150},
+		{"near the spot", nil, "210", nil, 15, []int{5, 5}, "page", 150},
+		{"a box ticked since", nil, "200", func(sp *scrollingPage) { sp.change(0, ticked) }, 15, []int{5, 5}, "page", 150},
+		{"another spot", nil, "60", nil, 15, []int{1, 5, 4}, "page", 150},
+		{"zoomed since", nil, "200", func(sp *scrollingPage) { sp.change(0, zoomed) }, 15, []int{1, 2, 2}, "page", 150},
+		{"scrolled since", nil, "200", func(sp *scrollingPage) { sp.change(40, page) }, 15, []int{1, 5, 4}, "page", 150},
+		{"a sparse page zoomed since", sparse, "200", func(sp *scrollingPage) { sp.change(0, zoomedLook(sparse)) }, 15, nil, "", 0},
+		{"a notch that goes less far now", nil, "200", nil, 10, []int{5}, "", 0},
+		{"a notch that goes much farther now", nil, "200", nil, 25, []int{5}, "", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200)
+			var mu sync.Mutex
+			perNotch := 15.0
+			sp := wheelScrolls(e, func() float64 {
+				mu.Lock()
+				defer mu.Unlock()
+				return perNotch
+			})
+			if c.start != nil {
+				sp.change(0, c.start)
+			}
+			e.screenshot(`{"window":"0xa1"}`)
+			res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+			if res.IsError || get(t, res, "scroll.ended") != "page" || c.start == nil && get(t, res, "scroll.moved_px") != 150.0 {
+				t.Fatal(text(res))
+			}
+			if steps := wheelSteps(e.inputs()); c.start == nil && !slices.Equal(steps, []int{1, 5, 4}) {
+				t.Fatalf("the first page scroll went in steps of %v notches", steps)
+			}
+			mu.Lock()
+			perNotch = c.then
+			mu.Unlock()
+			shot := get(t, res, "shot.id").(string)
+			if c.change != nil {
+				c.change(sp)
+				shot = get(t, e.screenshot(`{"window":"0xa1"}`), "shot.id").(string)
+			}
+			sent := len(wheelSteps(e.inputs()))
+			res = e.act(`{"window":"0xa1","shot":"` + shot + `","next_page":{"x":` + c.x + `,"y":100}}`)
+			steps := wheelSteps(e.inputs())[sent:]
+			if c.steps == nil {
+				// Only that it starts with a notch: how the scroll goes on depends on the page.
+				if res.IsError || len(steps) == 0 || steps[0] != 1 {
+					t.Fatalf("steps %v: %s", steps, text(res))
+				}
+				return
+			}
+			if c.ended == "" {
+				if res.IsError || get(t, res, "scroll.ended") == "page" || !slices.Equal(steps, c.steps) {
+					t.Fatalf("steps %v: %s", steps, text(res))
+				}
+				// The scroll after it starts with a notch again.
+				sent = len(wheelSteps(e.inputs()))
+				res = e.act(`{"window":"0xa1","shot":"` + get(t, res, "shot.id").(string) + `","next_page":{"x":200,"y":100}}`)
+				if steps := wheelSteps(e.inputs())[sent:]; res.IsError || len(steps) == 0 || steps[0] != 1 {
+					t.Fatalf("steps %v after the stop: %s", steps, text(res))
+				}
+				return
+			}
+			if res.IsError || get(t, res, "scroll.ended") != c.ended || get(t, res, "scroll.moved_px") != c.moved || !slices.Equal(steps, c.steps) {
+				t.Fatalf("steps %v: %s", steps, text(res))
+			}
+		})
+	}
+}
+
+// When the window shows something else by the time the first step of a scroll that starts from the remembered
+// distance goes out, as content that came while the step waited for another window's input, that step goes out as one
+// notch, and the scroll stops after it: a notch may move what shows now much farther than the one measured, and half a
+// page of them could pass the whole view.
+func TestPageScrollSendsOneNotchWhenTheViewChangesBeforeItsInput(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	sp := wheelScrolls(e, func() float64 { return 15 })
+	e.screenshot(`{"window":"0xa1"}`)
+	res := e.act(`{"window":"0xa1","shot":"s1","next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") != "page" {
+		t.Fatal(text(res))
+	}
+	// The window draws the page zoomed at the state request after the first view's own, which is the one before the
+	// input, and at every one after it: the views taken again show it too.
+	var mu sync.Mutex
+	frames, states, armed := 0, 0, true
+	e.fake.with(func() {
+		frames = e.fake.find("0xa1").Frames
+		e.fake.onState = func(w *fakeWindow) {
+			mu.Lock()
+			defer mu.Unlock()
+			if !armed || w.Frames <= frames {
+				return
+			}
+			if states++; states < 2 {
+				return
+			}
+			sp.mu.Lock()
+			sp.look = zoomed
+			w.Paint = zoomed(sp.offset)
+			sp.mu.Unlock()
+			w.Commits++
+			armed = false
+		}
+	})
+	sent := len(wheelSteps(e.inputs()))
+	res = e.act(`{"window":"0xa1","shot":"` + get(t, res, "shot.id").(string) + `","next_page":{"x":200,"y":100}}`)
+	if steps := wheelSteps(e.inputs())[sent:]; res.IsError || get(t, res, "scroll.ended") != "reference_changed" || !slices.Equal(steps, []int{1}) {
+		t.Fatalf("steps %v: %s", steps, text(res))
 	}
 }
 
