@@ -109,9 +109,9 @@ NAMES = {
     "openrouter/google/gemini-4-neon": "Gemini 4 Neon (pi)",
     "tensorx/deepseek/deepseek-v4.1-flash-1017": "DeepSeek v4.1 Flash",
     "opencode-go/kimi-k3.1-pro": "Kimi K3.1 Pro",
-    "opencode-go/gemini-4-argon": "Gemini 4 Argon",
     "opencode-go/deepseek-v4.1-flash": "DeepSeek v4.1 Flash",
     "opencode-go/qwen3.8-flash": "Qwen 3.8 Flash",
+    "openrouter/qwen/qwen4-35b-a3b": "Qwen 4 35B",
     "opencode-go/glm-5.3-flash": "GLM 5.3 Flash",
 }
 EFFORTS = ["default", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max"]
