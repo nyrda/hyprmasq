@@ -143,6 +143,9 @@ func holdKeyFields(fields map[string]json.RawMessage) map[string]json.RawMessage
 			out[name] = raw
 		case "duration":
 			var seconds float64
+			if n := numberText(raw); n != nil {
+				raw = n
+			}
 			if _, given := fields["ms"]; !given && json.Unmarshal(raw, &seconds) == nil && !math.IsNaN(seconds) && !math.IsInf(seconds, 0) && math.Abs(seconds) < 1e6 {
 				out["ms"] = json.RawMessage(strconv.Itoa(int(math.Round(seconds * 1000))))
 				continue
@@ -265,6 +268,7 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 		if !ok {
 			return nil
 		}
+		r = unquoteNumbers(r, reflect.TypeOf(out).Elem())
 		if err := checkJSON(r, reflect.TypeOf(out), path+"."+name, slices.Contains(required, name)); err != nil {
 			return err
 		}
@@ -436,7 +440,7 @@ func expandAction(raw json.RawMessage, path string) (json.RawMessage, string, er
 	// An array that starts with a number is a click: [x,y] a left click, and [x,y,button,count,modifiers] any other.
 	// It goes through the ordinary click parser, so bounds, required numbers and stale checks are shared.
 	var x *float64
-	if json.Unmarshal(parts[0], &x) == nil && x != nil {
+	if json.Unmarshal(parts[0], &x) == nil && x != nil || numberText(parts[0]) != nil {
 		if len(parts) < 2 || len(parts) > 5 {
 			return nil, "", invalidf("%s has %d items: a click is %s", path, len(parts), pointForm)
 		}
@@ -472,12 +476,56 @@ func expandAction(raw json.RawMessage, path string) (json.RawMessage, string, er
 	return out, compactForm(kind), err
 }
 
+// numberText returns the number that a string spells, such as "412" or "-1.5", or nil for any other value. Some
+// models send the numbers of an array whose items the schema leaves untyped as strings, as MiniMax M4 does through
+// OpenRouter, so act takes a number given as a string wherever it takes a number.
+func numberText(raw json.RawMessage) json.RawMessage {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return nil
+	}
+	s = strings.TrimSpace(s)
+	if s == "" || s[0] != '-' && (s[0] < '0' || s[0] > '9') || !json.Valid([]byte(s)) {
+		return nil
+	}
+	return json.RawMessage(s)
+}
+
+// unquoteNumbers turns the strings that spell numbers into those numbers where t, or the elements of t's arrays, are
+// numbers, and leaves the rest of raw as it is.
+func unquoteNumbers(raw json.RawMessage, t reflect.Type) json.RawMessage {
+	switch {
+	case isNumber(t):
+		if n := numberText(raw); n != nil {
+			return n
+		}
+	case t.Kind() == reflect.Slice:
+		var elements []json.RawMessage
+		if json.Unmarshal(raw, &elements) != nil {
+			return raw
+		}
+		changed := false
+		for i, element := range elements {
+			if n := unquoteNumbers(element, t.Elem()); !bytes.Equal(n, element) {
+				elements[i], changed = n, true
+			}
+		}
+		if out, err := json.Marshal(elements); changed && err == nil {
+			return out
+		}
+	}
+	return raw
+}
+
 // buttonNames are the X11 numbers of the buttons, which models write for them, taken as their names without a word,
 // as the scroll units' aliases are.
 var buttonNames = map[float64]string{1: "left", 2: "middle", 3: "right"}
 
 // buttonNumber returns the name of a button given as its X11 number, or "" for a button given otherwise.
 func buttonNumber(raw json.RawMessage, kind, path string) (string, error) {
+	if n := numberText(raw); n != nil {
+		raw = n
+	}
 	var n float64
 	if t := bytes.TrimSpace(raw); len(t) == 0 || (t[0] != '-' && (t[0] < '0' || t[0] > '9')) || json.Unmarshal(t, &n) != nil {
 		return "", nil

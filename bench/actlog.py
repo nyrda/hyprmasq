@@ -23,7 +23,7 @@ import os
 import re
 import statistics
 
-from report import CUA_SCRIPT_READS, cua_step, server_backend
+from report import CUA_SCRIPT_READS, act_numbers, cua_step, is_number, server_backend, spelled_number
 
 # The fields of act's array form of each action after its name, in order, as expandAction in
 # mcp/internal/server/actions.go reads them.
@@ -268,14 +268,15 @@ def action_object(raw):
     starts with the action's name, or a point pair, which is a left click. A click alias becomes a click with its
     button and count. None for what act would refuse."""
     if isinstance(raw, list):
-        if len(raw) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw):
-            return {"action": "click", "x": raw[0], "y": raw[1]}
+        if len(raw) == 2 and all(is_number(v) for v in raw):
+            return {"action": "click", "x": spelled_number(raw[0]), "y": spelled_number(raw[1])}
         # An agent may send any JSON: a name that is no string is no action's.
         if not raw or not isinstance(raw[0], str) or raw[0] not in ARRAY_FIELDS or len(raw) - 1 > len(ARRAY_FIELDS[raw[0]]):
             return None
         raw = {"action": raw[0], **dict(zip(ARRAY_FIELDS[raw[0]], raw[1:]))}
     if not isinstance(raw, dict):
         return None
+    raw = act_numbers(raw)
     if isinstance(raw.get("action"), str) and raw["action"] in CLICK_ALIASES:
         button, count = CLICK_ALIASES[raw["action"]]
         raw = {**raw, "action": "click", "button": button, "count": count}

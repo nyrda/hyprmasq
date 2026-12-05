@@ -31,6 +31,21 @@ class NamedActions(unittest.TestCase):
             dict(action="click", x=1, y=2, button="left", count=3),
         ])
 
+    def test_numbers_given_as_strings_are_numbers(self):
+        # Some models send the numbers of act's arrays as strings, which act takes as numbers.
+        spelled = [["40", "50", "left", "2"], ["path", [["20", "20"], [80, "90.5"]], "line", "none"],
+                   ["scroll", "100", "100", "-3", "notch"], ["key", "right", "7"], ["pause", "10"],
+                   {"action": "hold", "keys": ["up"], "ms": "40"}]
+        given = [[40, 50, "left", 2], ["path", [[20, 20], [80, 90.5]], "line", "none"],
+                 ["scroll", 100, 100, -3, "notch"], ["key", "right", 7], ["pause", 10],
+                 {"action": "hold", "keys": ["up"], "ms": 40}]
+        self.assertEqual(report.named_actions({"actions": spelled}), report.named_actions({"actions": given}))
+        self.assertEqual(analyze.pacing(report.named_actions({"actions": spelled})),
+                         analyze.pacing(report.named_actions({"actions": given})))
+        self.assertEqual(actlog.action_object(["412", "88"]), {"action": "click", "x": 412, "y": 88})
+        self.assertEqual(report.named_actions({"actions": [["click", "twelve", "1e400"]]}),
+                         [dict(action="click", x="twelve", y="1e400")])
+
     def test_scroll_notches_alias_matches_notch(self):
         actions = report.named_actions({"actions": [
             ["scroll", 100, 100, 10, "notches"],

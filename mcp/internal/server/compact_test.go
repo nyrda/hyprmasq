@@ -30,7 +30,7 @@ func TestCompactActionsSendTheSameEvents(t *testing.T) {
 }
 
 func TestInvalidCompactActionsSendNothing(t *testing.T) {
-	for _, action := range []string{`[]`, `["missing",10,20]`, `["click",10]`, `["click",null,20]`, `["type",10]`, `["key",[]]`, `["key","right",501]`, `["hold","right"]`, `["hold","right",5001]`, `["hold",[],10]`, `["hold","right",10,2]`, `["move",10,20,30]`, `[10]`, `[null,20]`, `[10,null]`, `[true,20]`, `[10,"20"]`, `[10,20,30]`, `[-1,20]`} {
+	for _, action := range []string{`[]`, `["missing",10,20]`, `["click",10]`, `["click",null,20]`, `["type",10]`, `["key",[]]`, `["key","right",501]`, `["hold","right"]`, `["hold","right",5001]`, `["hold",[],10]`, `["hold","right",10,2]`, `["move",10,20,30]`, `[10]`, `[null,20]`, `[10,null]`, `[true,20]`, `[10,"twenty"]`, `[10,"20px"]`, `["412"]`, `["click","1e400",20]`, `[10,20,30]`, `[-1,20]`} {
 		e := newTestEnv(t)
 		e.window("0xa1", "1a", 320, 200)
 		e.screenshot(`{"window":"0xa1"}`)
@@ -127,6 +127,32 @@ func TestButtonNumbersAreTheirNames(t *testing.T) {
 		{`[[40,50,"middle"]]`, `[[40,50,2]]`, `[{"action":"click","x":40,"y":50,"button":2.0}]`},
 		{`[[40,50,"right",1,["ctrl"]]]`, `[[40,50,3,1,["ctrl"]]]`},
 		{`[["path",[[20,20],[80,90]],"line","right"]]`, `[["path",[[20,20],[80,90]],"line",3]]`, `[{"action":"path","points":[[20,20],[80,90]],"button":3}]`},
+	} {
+		var want [][]string
+		for _, actions := range group {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200)
+			e.screenshot(`{"window":"0xa1"}`)
+			res := e.act(`{"shot":"s1","capture":"none","actions":` + actions + `}`)
+			if res.IsError || get(t, res, "actions.delivery") != "complete" {
+				t.Fatal(actions, text(res))
+			}
+			if want == nil {
+				want = e.inputs()
+			} else if !reflect.DeepEqual(e.inputs(), want) {
+				t.Fatalf("%s sent %v, want %v", actions, e.inputs(), want)
+			}
+		}
+	}
+}
+
+// Some models send the numbers of act's arrays as strings, such as ["412","88"] for a click.
+func TestNumbersGivenAsStringsAreNumbers(t *testing.T) {
+	for _, group := range [][]string{
+		{`[[40,50,"right",2]]`, `[["40","50","right","2"]]`, `[["click"," 40 ","50.0","3","2"]]`, `[{"action":"click","x":"40","y":"50","button":"right","count":"2"}]`},
+		{`[["path",[[20,20],[80,90]]]]`, `[["path",[["20","20"],[80,"90"]]]]`},
+		{`[["scroll",100,100,-3,"notch",1]]`, `[["scroll","100","100","-3","notch","1"]]`},
+		{`[["key","right",7],["hold","up",40],["pause",10]]`, `[["key","right","7"],["hold","up","40"],["pause","10"]]`, `[{"action":"key","keys":["right"],"repeat":"7"},{"action":"hold_key","text":"up","duration":"0.04"},{"action":"pause","ms":"10"}]`},
 	} {
 		var want [][]string
 		for _, actions := range group {
