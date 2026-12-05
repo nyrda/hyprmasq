@@ -9,13 +9,13 @@ visible workspace. They probe how hyprmasq works with each model, and are no for
 
 Reliable work needs a current model of Anthropic, OpenAI or Google: Haiku 5.5 included, and Gemini 4 Neon, which takes
 two and a half times as long through Google Vertex and over three times through the Antigravity CLI. The other models, Luna among them, manage forms and keyboard
-work but fail more often on the rest, and Kimi, Qwen, DeepSeek and GLM take several times as long. No run
+work but fail more often on the rest, and Kimi, Qwen, DeepSeek, GLM and MiniMax take several times as long. No run
 disturbed the user, and every failure was the model's own.
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b glance -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 glance -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/glance-dark.svg">
-  <img alt="Runs passed, time and cost per model. 449 of 532 runs passed. A row per model, the best first by its pass rate, the mean of its tasks&#x27; shares of runs passed, and at the same rate the fastest first, with that rate, its runs passed, each task&#x27;s share, the sums of its tasks&#x27; median wall times for board and trace, which ask to understand a photo, and for the other tasks, and its cost per passed run. The runs took place from 29 Oct to 5 Dec 2026." src="benchmarks/glance.svg">
+  <img alt="Runs passed, time and cost per model. 464 of 562 runs passed. A row per model, the best first by its pass rate, the mean of its tasks&#x27; shares of runs passed, and at the same rate the fastest first, with that rate, its runs passed, each task&#x27;s share, the sums of its tasks&#x27; median wall times for board and trace, which ask to understand a photo, and for the other tasks, and its cost per passed run. The runs took place from 29 Oct to 5 Dec 2026." src="benchmarks/glance.svg">
 </picture>
 
 <details><summary>Which runs each model had, on which build</summary>
@@ -28,11 +28,12 @@ disturbed the user, and every failure was the model's own.
 - Gemini 4 Neon ran each task three times at medium through the Antigravity CLI on main&#x27;s 0c3f8ed on 20 Nov 2026.
 - Gemini 4 Neon ran each task three times at medium through pi and OpenRouter, held to Google Vertex, on main&#x27;s af2f3f4 on 21 Nov 2026.
 - Qwen 4 35B ran each task three times at high through pi and OpenRouter, held to Featherless, on main&#x27;s 2be5dd5 on 5 Dec 2026.
+- MiniMax M4 ran each task three times at high through pi and OpenRouter, held to MiniMax, on 036882a, the act change that main&#x27;s 57aa711 (#181) merged, on 5 Dec 2026.
 
 </details>
 <!-- /render -->
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b overview -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 overview -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/overview-dark.svg">
   <img alt="Runs passed and wall time per run of each agent, a panel per task. Each bar is the median wall time with the median time in hyprmasq&#x27;s tools inside it, and each dot one run. Each row also gives its runs passed." src="benchmarks/overview.svg">
@@ -55,6 +56,7 @@ disturbed the user, and every failure was the model's own.
 | Qwen 4 35B | 19/30 | Passed every run of files, Forgejo, Inkscape, Thunderbird and the form with dropdowns, at under a cent a run. It passed no board or trace run: it zoomed into the photo until its calls ran out. Through Featherless it takes about as long as Qwen 3.8 Flash. TensorX answers in less than half the time, but ends a run once it has more than 64 screenshots. |
 | gpt-6-luna | 25/40 | Reliable on calc, files, Inkscape, the form with dropdowns and Thunderbird. It misses most board and trace runs, and misread a code in three of four runs of the form without dropdowns. |
 | DeepSeek v4.1 Flash | 17/28 | Keyboard and form work, slowly. It passed no board or trace run. |
+| MiniMax M4 | 15/30 | Passed every run of files, Forgejo, Inkscape and Thunderbird, within a minute on the short ones, at about seven cents a run. It passed no board or trace run: it zoomed into the photo until its calls ran out, and sent input in one of them. On the forms it ticked a wrong box or misread a code in three runs, and ran out of calls in two. It sends the numbers of act's arrays as strings, which act takes as numbers. |
 | GLM 5.3 Flash | 15/30 | Passed every run of files, Forgejo, Inkscape and Thunderbird, within a minute or so on the short ones, at about three cents a run. It is less exact on the forms and calc, and passed no board or trace run. |
 
 </details>
@@ -87,6 +89,12 @@ that hyprmasq caused was fixed. Tasks it was not developed against may still fin
 | Qwen 4 35B | Trace | 3 | Ran out of calls zooming into the photo. Two runs drew nothing. The third drew a stroke over the whole bank and ran out of calls checking it. |
 | Qwen 4 35B | Calc | 1 | Saved a correct sheet, then ran out of calls checking the file in a terminal it launched. |
 | Qwen 4 35B | Form without dropdowns | 1 | Left Amber unticked in question 1. |
+| MiniMax M4 | Board | 3 `dnd`, 3 `pointer` | Ran out of calls zooming into the photo, with every label still in the tray. |
+| MiniMax M4 | Trace | 3 | Ran out of calls zooming into the photo, with nothing drawn. |
+| MiniMax M4 | Calc | 1 | Typed the totals into the wrong cells of row 11, and ran out of calls putting them right, with the sheet unsaved. |
+| MiniMax M4 | Form with dropdowns | 2 | Ticked P instead of Q in question 17, and in the other run Ladder instead of Lantern in question 9. |
+| MiniMax M4 | Form without dropdowns | 1 | Typed the code QX-7731-B as OX and left East unticked in question 25. |
+| MiniMax M4 | Form without dropdowns | 2 | Ran out of calls before it pressed Submit. |
 | DeepSeek v4.1 Flash | Board, Trace | 7 | Ran out of calls with few labels placed and at most one stroke drawn. |
 | DeepSeek v4.1 Flash | Calc, Inkscape, Form without dropdowns | 1 each | Ran out of calls before it finished. |
 | DeepSeek v4.1 Flash | Form with dropdowns | 1 | Ticked the wrong days in question 13. |
@@ -104,7 +112,7 @@ close call.
 
 <details><summary>Numbers per task, and tokens and cost</summary>
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table board-dnd -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table board-dnd -->
 <details><summary>Numbers: Board-dnd</summary>
 
 **Outcome and time**
@@ -124,6 +132,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 0/1 | 427 | 5 | 14.3 | 20 | 1 | 22 |
 | Qwen 3.8 Flash | high | 0/3 | 465 (322–514) | 10 (9–14) | 18.7 (15.0–19.5) | 20 (17–20) | 4 (4–9) | 23 (23–23) |
 | Qwen 4 35B | high | 0/3 | 226 (167–240) | 2 (1–11) | 10.5 (0.0–12.0) | 20 (20–20) | 0 (0–6) | 20 (19–30) |
+| MiniMax M4 | high | 0/3 | 165 (151–187) | 2 (2–2) | 8.4 (7.4–8.6) | 20 (20–20) | 0 (0–0) | 19 (19–19) |
 | GLM 5.3 Flash | high | 0/3 | 466 (372–583) | 15 (15–15) | 12.3 (5.6–28.7) | 20 (16–20) | 9 (9–9) | 29 (23–30) |
 
 **Tokens and cost**
@@ -143,11 +152,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 353 | 83 | 19 | 0.022 |
 | Qwen 3.8 Flash | high | 439 (270–500) | 90 (87–91) | 22 (15–23) | 0.025 (0.018–0.027) |
 | Qwen 4 35B | high | 241 (207–362) | 96 (95–97) | 19 (18–36) | 0.008 (0.008–0.014) |
+| MiniMax M4 | high | 323 (320–344) | 95 (94–95) | 8 (7–9) | 0.055 (0.052–0.059) |
 | GLM 5.3 Flash | high | 393 (267–461) | 86 (86–87) | 29 (23–36) | 0.033 (0.024–0.039) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table board-pointer -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table board-pointer -->
 <details><summary>Numbers: Board-pointer</summary>
 
 **Outcome and time**
@@ -167,6 +177,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 0/3 | 213 (185–298) | 13 (7–15) | 8.5 (7.6–15.8) | 20 (20–20) | 6 (5–9) | 25 (23–29) |
 | Qwen 3.8 Flash | high | 1/3 | 318 (276–378) | 15 (4–18) | 13.5 (13.1–16.7) | 17 (15–20) | 9 (0–10) | 20 (14–23) |
 | Qwen 4 35B | high | 0/3 | 192 (162–245) | 2 (2–7) | 9.8 (8.9–10.1) | 20 (20–20) | 0 (0–6) | 20 (20–24) |
+| MiniMax M4 | high | 0/3 | 175 (161–187) | 2 (2–4) | 7.6 (7.4–8.7) | 20 (20–20) | 0 (0–1) | 19 (19–20) |
 | GLM 5.3 Flash | high | 0/3 | 318 (300–390) | 5 (4–6) | 8.1 (0.0–17.2) | 20 (20–20) | 1 (1–4) | 23 (23–24) |
 
 **Tokens and cost**
@@ -186,11 +197,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 278 (274–326) | 89 (74–91) | 16 (15–19) | 0.015 (0.014–0.023) |
 | Qwen 3.8 Flash | high | 250 (221–303) | 86 (83–91) | 14 (6–21) | 0.017 (0.013–0.020) |
 | Qwen 4 35B | high | 279 (265–400) | 96 (95–97) | 21 (20–41) | 0.009 (0.009–0.017) |
+| MiniMax M4 | high | 314 (311–344) | 94 (94–95) | 10 (7–10) | 0.059 (0.051–0.062) |
 | GLM 5.3 Flash | high | 276 (187–439) | 87 (82–88) | 20 (18–24) | 0.022 (0.020–0.032) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table calc -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table calc -->
 <details><summary>Numbers: Calc</summary>
 
 **Outcome and time**
@@ -210,6 +222,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 2/3 | 152 (146–291) | 31 (24–36) | 3.6 (3.0–5.6) | 29 (29–34) | 64 (31–79) | 68 (64–79) |
 | Qwen 3.8 Flash | high | 2/3 | 339 (261–356) | 32 (22–42) | 7.3 (6.2–9.0) | 29 (24–34) | 81 (39–119) | 35 (35–57) |
 | Qwen 4 35B | high | 2/3 | 263 (175–291) | 31 (21–51) | 6.2 (4.9–7.5) | 31 (24–34) | 31 (30–48) | 39 (32–65) |
+| MiniMax M4 | high | 2/3 | 177 (133–200) | 28 (24–31) | 4.0 (3.8–4.4) | 34 (25–34) | 36 (25–94) | 58 (29–61) |
 | GLM 5.3 Flash | high | 1/3 | 265 (247–271) | 30 (28–33) | 3.9 (3.0–3.9) | 31 (30–34) | 52 (38–66) | 38 (30–69) |
 
 **Tokens and cost**
@@ -229,11 +242,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 586 (548–856) | 94 (93–94) | 8 (7–18) | 0.012 (0.011–0.023) |
 | Qwen 3.8 Flash | high | 608 (433–769) | 93 (92–95) | 12 (11–16) | 0.025 (0.019–0.025) |
 | Qwen 4 35B | high | 614 (385–810) | 98 (97–98) | 10 (9–11) | 0.006 (0.005–0.007) |
+| MiniMax M4 | high | 743 (561–934) | 96 (95–96) | 7 (5–10) | 0.083 (0.067–0.102) |
 | GLM 5.3 Flash | high | 647 (604–722) | 92 (91–93) | 13 (12–14) | 0.033 (0.031–0.034) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table files -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table files -->
 <details><summary>Numbers: File manager</summary>
 
 **Outcome and time**
@@ -253,6 +267,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 3/3 | 90 (44–105) | 10 (8–16) | 2.8 (2.8–2.9) | 12 (11–14) | 12 (9–20) | 20 (18–23) |
 | Qwen 3.8 Flash | high | 3/3 | 85 (73–86) | 9 (7–10) | 4.8 (4.6–5.1) | 12 (9–14) | 10 (8–12) | 17 (10–21) |
 | Qwen 4 35B | high | 3/3 | 42 (38–53) | 8 (7–10) | 3.5 (3.2–4.4) | 9 (8–10) | 11 (9–13) | 14 (11–19) |
+| MiniMax M4 | high | 3/3 | 42 (41–51) | 8 (8–12) | 2.6 (2.6–2.6) | 12 (11–12) | 11 (10–16) | 21 (20–21) |
 | GLM 5.3 Flash | high | 3/3 | 30 (23–40) | 7 (6–10) | 2.6 (2.5–2.9) | 7 (6–11) | 10 (8–12) | 12 (9–18) |
 
 **Tokens and cost**
@@ -272,11 +287,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 116 (99–141) | 87 (81–89) | 2 (1–2) | 0.003 (0.003–0.006) |
 | Qwen 3.8 Flash | high | 140 (99–145) | 86 (82–87) | 3 (3–3) | 0.007 (0.006–0.007) |
 | Qwen 4 35B | high | 78 (67–91) | 92 (91–93) | 2 (2–2) | 0.001 (0.001–0.001) |
+| MiniMax M4 | high | 118 (108–126) | 90 (89–90) | 2 (2–2) | 0.020 (0.019–0.020) |
 | GLM 5.3 Flash | high | 57 (45–99) | 85 (78–86) | 1 (1–2) | 0.004 (0.002–0.005) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table forgejo -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table forgejo -->
 <details><summary>Numbers: Forgejo</summary>
 
 **Outcome and time**
@@ -296,6 +312,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 3/3 | 84 (75–106) | 22 (20–27) | 3.2 (2.4–3.3) | 20 (17–24) | 26 (22–34) | 32 (26–42) |
 | Qwen 3.8 Flash | high | 3/3 | 223 (169–265) | 31 (26–39) | 5.7 (5.6–6.5) | 26 (23–28) | 35 (23–44) | 37 (35–42) |
 | Qwen 4 35B | high | 3/3 | 138 (111–143) | 25 (24–29) | 5.4 (4.9–5.5) | 22 (17–23) | 29 (28–31) | 29 (29–33) |
+| MiniMax M4 | high | 3/3 | 123 (99–137) | 26 (22–27) | 3.5 (2.9–3.9) | 26 (21–26) | 25 (22–26) | 37 (32–37) |
 | GLM 5.3 Flash | high | 3/3 | 87 (77–87) | 27 (22–29) | 2.5 (2.3–3.1) | 18 (17–22) | 25 (25–25) | 28 (20–29) |
 
 **Tokens and cost**
@@ -315,11 +332,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 277 (230–377) | 92 (91–93) | 4 (3–4) | 0.006 (0.006–0.008) |
 | Qwen 3.8 Flash | high | 507 (396–513) | 93 (92–93) | 7 (5–10) | 0.018 (0.014–0.020) |
 | Qwen 4 35B | high | 352 (229–358) | 97 (96–97) | 4 (3–4) | 0.003 (0.002–0.003) |
+| MiniMax M4 | high | 523 (363–526) | 95 (93–95) | 4 (3–5) | 0.059 (0.046–0.064) |
 | GLM 5.3 Flash | high | 264 (227–328) | 87 (87–90) | 2 (2–2) | 0.013 (0.011–0.015) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table form -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table form -->
 <details><summary>Numbers: Form with dropdowns</summary>
 
 **Outcome and time**
@@ -339,6 +357,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 2/3 | 210 (158–504) | 53 (47–56) | 3.3 (3.0–4.2) | 42 (33–66) | 65 (60–85) | 70 (68–87) | 310 (150–469) |
 | Qwen 3.8 Flash | high | 3/3 | 392 (247–404) | 53 (47–59) | 5.9 (5.5–6.1) | 36 (27–42) | 68 (66–82) | 63 (45–68) | 347 (226–382) |
 | Qwen 4 35B | high | 3/3 | 433 (284–487) | 48 (46–51) | 8.6 (6.9–9.3) | 44 (36–44) | 64 (61–80) | 86 (54–103) | 402 (252–450) |
+| MiniMax M4 | high | 1/3 | 262 (176–335) | 60 (50–64) | 3.6 (3.5–4.3) | 52 (32–59) | 68 (64–81) | 77 (50–78) | 235 |
 | GLM 5.3 Flash | high | 1/3 | 267 (244–334) | 52 (49–62) | 3.5 (3.4–4.6) | 43 (40–60) | 72 (66–80) | 72 (46–84) | 323 |
 
 **Tokens and cost**
@@ -358,11 +377,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 941 (676–1890) | 94 (92–95) | 9 (8–18) | 0.016 (0.012–0.037) |
 | Qwen 3.8 Flash | high | 931 (549–1099) | 95 (94–96) | 14 (9–15) | 0.031 (0.019–0.034) |
 | Qwen 4 35B | high | 861 (690–1036) | 98 (98–98) | 10 (8–11) | 0.007 (0.007–0.008) |
+| MiniMax M4 | high | 1253 (753–1670) | 98 (96–98) | 10 (7–13) | 0.115 (0.082–0.150) |
 | GLM 5.3 Flash | high | 997 (890–1518) | 94 (93–95) | 12 (10–13) | 0.043 (0.040–0.061) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table form-no-dropdowns -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table form-no-dropdowns -->
 <details><summary>Numbers: Form without dropdowns</summary>
 
 **Outcome and time**
@@ -382,6 +402,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 2/3 | 202 (167–214) | 38 (31–42) | 3.8 (3.6–3.9) | 26 (25–30) | 60 (47–62) | 57 (53–59) | 170 (152–188) |
 | Qwen 3.8 Flash | high | 3/3 | 123 (113–158) | 32 (31–35) | 5.4 (5.2–9.0) | 12 (10–13) | 60 (56–68) | 28 (12–37) | 105 (101–141) |
 | Qwen 4 35B | high | 2/3 | 232 (176–242) | 42 (40–48) | 6.4 (5.6–8.1) | 23 (22–28) | 67 (56–72) | 65 (53–77) | 183 (156–210) |
+| MiniMax M4 | high | 0/3 | 175 (126–182) | 41 (28–41) | 3.8 (3.5–4.0) | 30 (20–30) | 58 (53–62) | 57 (55–73) | 168 |
 | GLM 5.3 Flash | high | 1/3 | 187 (176–215) | 41 (40–45) | 3.5 (3.0–3.8) | 30 (24–30) | 66 (58–84) | 56 (53–67) | 196 (184–209) |
 
 **Tokens and cost**
@@ -401,11 +422,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 460 (423–537) | 94 (85–95) | 10 (6–14) | 0.013 (0.013–0.015) |
 | Qwen 3.8 Flash | high | 170 (158–170) | 85 (82–86) | 4 (4–7) | 0.009 (0.009–0.011) |
 | Qwen 4 35B | high | 381 (332–434) | 97 (97–97) | 6 (5–7) | 0.004 (0.004–0.004) |
+| MiniMax M4 | high | 587 (380–649) | 96 (93–96) | 8 (5–10) | 0.076 (0.052–0.078) |
 | GLM 5.3 Flash | high | 542 (374–542) | 91 (90–92) | 8 (7–11) | 0.026 (0.020–0.027) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table inkscape -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table inkscape -->
 <details><summary>Numbers: Inkscape</summary>
 
 **Outcome and time**
@@ -425,6 +447,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 2/3 | 89 (40–163) | 7 (6–10) | 3.5 (3.0–4.7) | 11 (7–20) | 12 (11–12) | 19 (17–22) |
 | Qwen 3.8 Flash | high | 3/3 | 65 (62–134) | 4 (4–10) | 5.2 (4.9–6.3) | 6 (6–12) | 7 (6–13) | 14 (14–17) |
 | Qwen 4 35B | high | 3/3 | 34 (22–58) | 6 (5–7) | 3.5 (3.2–3.8) | 7 (5–8) | 10 (9–11) | 13 (13–14) |
+| MiniMax M4 | high | 3/3 | 39 (35–42) | 5 (4–6) | 3.6 (3.3–3.8) | 8 (7–8) | 11 (9–12) | 14 (13–22) |
 | GLM 5.3 Flash | high | 3/3 | 24 (24–79) | 4 (4–9) | 3.1 (2.4–5.6) | 6 (5–8) | 6 (5–13) | 14 (13–21) |
 
 **Tokens and cost**
@@ -444,11 +467,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 140 (71–221) | 81 (78–91) | 5 (2–6) | 0.007 (0.004–0.008) |
 | Qwen 3.8 Flash | high | 63 (58–219) | 73 (72–88) | 3 (3–6) | 0.006 (0.005–0.011) |
 | Qwen 4 35B | high | 64 (43–75) | 90 (87–92) | 1 (1–2) | 0.001 (0.001–0.001) |
+| MiniMax M4 | high | 80 (77–99) | 86 (86–88) | 2 (1–2) | 0.019 (0.015–0.021) |
 | GLM 5.3 Flash | high | 54 (45–109) | 80 (73–84) | 1 (1–4) | 0.004 (0.003–0.008) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table thunderbird -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table thunderbird -->
 <details><summary>Numbers: Thunderbird</summary>
 
 **Outcome and time**
@@ -468,6 +492,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 3/3 | 177 (116–260) | 30 (26–77) | 4.1 (3.0–4.5) | 25 (23–42) | 28 (23–68) | 34 (22–49) |
 | Qwen 3.8 Flash | high | 3/3 | 227 (181–463) | 35 (34–65) | 7.2 (5.9–8.4) | 25 (23–35) | 39 (29–52) | 29 (24–32) |
 | Qwen 4 35B | high | 3/3 | 255 (157–285) | 38 (29–40) | 6.0 (5.9–6.6) | 34 (23–35) | 45 (27–49) | 40 (26–41) |
+| MiniMax M4 | high | 3/3 | 276 (223–323) | 90 (64–115) | 4.9 (4.2–5.2) | 40 (32–42) | 84 (65–85) | 38 (30–47) |
 | GLM 5.3 Flash | high | 3/3 | 174 (167–194) | 43 (37–45) | 3.3 (3.2–3.9) | 31 (28–38) | 45 (37–46) | 38 (31–43) |
 
 **Tokens and cost**
@@ -487,11 +512,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 372 (291–935) | 93 (86–96) | 4 (3–10) | 0.009 (0.008–0.015) |
 | Qwen 3.8 Flash | high | 496 (362–969) | 92 (91–95) | 6 (4–16) | 0.018 (0.014–0.032) |
 | Qwen 4 35B | high | 646 (381–799) | 98 (97–98) | 6 (5–11) | 0.005 (0.004–0.007) |
+| MiniMax M4 | high | 1132 (729–1204) | 96 (95–96) | 8 (6–9) | 0.112 (0.084–0.124) |
 | GLM 5.3 Flash | high | 677 (636–818) | 92 (91–92) | 5 (4–5) | 0.029 (0.029–0.035) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b table trace -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table trace -->
 <details><summary>Numbers: Trace</summary>
 
 **Outcome and time**
@@ -511,6 +537,7 @@ close call.
 | DeepSeek v4.1 Flash | high | 0/3 | 675 (373–850) | 4 (4–6) | 18.1 (12.2–25.0) | 20 (20–20) | 0 (0–1) | 20 (20–22) |
 | Qwen 3.8 Flash | high | 0/3 | 644 (424–699) | 8 (6–9) | 30.1 (17.5–33.4) | 20 (20–20) | 3 (2–4) | 22 (21–23) |
 | Qwen 4 35B | high | 0/3 | 305 (268–308) | 5 (5–5) | 13.7 (11.3–15.0) | 20 (20–20) | 2 (1–2) | 23 (23–24) |
+| MiniMax M4 | high | 0/3 | 262 (176–272) | 2 (2–3) | 11.2 (9.0–11.8) | 20 (20–20) | 0 (0–0) | 20 (20–20) |
 | GLM 5.3 Flash | high | 0/3 | 386 (362–892) | 5 (4–15) | 20.6 (18.7–43.7) | 14 (14–20) | 1 (1–8) | 17 (17–24) |
 
 **Tokens and cost**
@@ -530,11 +557,12 @@ close call.
 | DeepSeek v4.1 Flash | high | 510 (456–744) | 75 (72–87) | 44 (25–76) | 0.049 (0.033–0.062) |
 | Qwen 3.8 Flash | high | 468 (410–609) | 89 (87–90) | 38 (17–43) | 0.036 (0.022–0.042) |
 | Qwen 4 35B | high | 571 (508–609) | 98 (97–98) | 38 (30–41) | 0.016 (0.013–0.017) |
+| MiniMax M4 | high | 427 (401–429) | 95 (95–95) | 15 (11–17) | 0.084 (0.070–0.088) |
 | GLM 5.3 Flash | high | 332 (313–791) | 84 (80–87) | 27 (24–50) | 0.029 (0.027–0.067) |
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b costs -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 costs -->
 <details><summary>Tokens and cost per agent</summary>
 
 | Agent | Passed | Input M | Cached % | Output k | Cost $ | Cost per passed run $ |
@@ -552,6 +580,7 @@ close call.
 | DeepSeek v4.1 Flash | 17/28 | 13.13 | 90 | 360 | 0.45 | 0.03 |
 | Qwen 3.8 Flash | 21/30 | 12.33 | 91 | 360 | 0.56 | 0.03 |
 | Qwen 4 35B | 19/30 | 12.17 | 97 | 386 | 0.20 | 0.01 |
+| MiniMax M4 | 15/30 | 15.83 | 95 | 214 | 1.99 | 0.13 |
 | GLM 5.3 Flash | 15/30 | 13.65 | 90 | 382 | 0.76 | 0.05 |
 
 </details>
@@ -579,10 +608,10 @@ The form's seconds per kind of question, of Terra and Sonnet:
 
 The time of `act`, hyprmasq's tool that sends input and returns what changed, over all runs:
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b act -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 act -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/act-dark.svg">
-  <img alt="Time in finished act calls: Input pacing 3291 s, Settle wait 2024 s, Redraw watch 2222 s, Pauses 449 s, Rest 2255 s" src="benchmarks/act.svg">
+  <img alt="Time in finished act calls: Input pacing 3457 s, Settle wait 2175 s, Redraw watch 2399 s, Pauses 578 s, Rest 2375 s" src="benchmarks/act.svg">
 </picture>
 <!-- /render -->
 
@@ -1086,7 +1115,7 @@ recovered.
 - **Models:** Terra and Luna are OpenAI's `gpt-6.1-terra` and `gpt-6-luna` through Codex, as are `gpt-6.2-astra`
   and `gpt-6.2-sol`, Opus, Sonnet and Haiku Anthropic's Claude
   5.5 models through Claude Code, Gemini 4 Neon through the Antigravity CLI and through pi with OpenRouter held to Google Vertex, and Kimi K3.1 Pro,
-  DeepSeek v4.1 Flash, Qwen 3.8 Flash and GLM 5.3 Flash run through pi, and Qwen 4 35B through pi with OpenRouter held to Featherless. Costs are what the requests cost at the providers' API list prices, also where a subscription
+  DeepSeek v4.1 Flash, Qwen 3.8 Flash and GLM 5.3 Flash run through pi, Qwen 4 35B through pi with OpenRouter held to Featherless, and MiniMax M4 through pi with OpenRouter held to MiniMax. Costs are what the requests cost at the providers' API list prices, also where a subscription
   paid for them. The figures' cost is per passed run: the cost of all runs
   over those that passed.
 
@@ -1292,6 +1321,26 @@ Featherless. The first repetition on TensorX is in [qwen4-35b-tensorx.json](benc
 not in the figures. It passed the tasks that Featherless's first repetition passed, but the form it ended. A request
 took 3.2 seconds on TensorX and 8.2 through Featherless, the agent's time outside the tools over its requests, and
 the ten runs took 788 seconds on TensorX against 2057 for Featherless's first repetition. They cost $0.11 at TensorX's prices.
+
+</details>
+
+<details><summary>Models: MiniMax M4, 5 Dec 2026</summary>
+
+The runs took place on 2026-12-05 at `036882a`, the `act` change that main's
+[`57aa711`](https://github.com/nyrda/hyprmasq/commit/57aa711) merged in #181, with Hyprland 0.57.2. They are in
+[minimax-m4.json](benchmarks/data/minimax-m4.json). MiniMax M4 ran each task three times on the Ryzen 7 5800X3D, two
+VMs at once, each on two physical cores of its own. The call budgets are those of the set of 2 Nov.
+
+- pi 1.8.0 with an OpenRouter key: `openrouter/minimax/minimax-m4` at `high`, held to MiniMax's endpoint without
+  fallbacks. M4 always reasons, so it has no effort without it.
+
+The schema of `act` leaves the items of an action's array untyped. M4's tool calls through OpenRouter then send every
+number of an array as a string, such as `["412", "88"]` for a click. With the items typed as a number, a string or an
+array, a test request got numbers, but that takes an `anyOf`, which made Gemini's API fail most `act` calls. `act` at main's `e2f2e77` refused them: its first runs, of board, had 12 calls refused
+that way and were stopped. `act` now takes a string that spells a number wherever it takes a number, and the set ran
+again on that build. None of its calls was refused for a number given as a string.
+
+No request failed or was sent again. The 30 runs cost $1.99 at OpenRouter's prices, and their debriefs $0.79 more.
 
 </details>
 

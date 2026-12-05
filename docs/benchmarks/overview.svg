@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="2145" viewBox="0 0 880 2145" role="img" aria-label="Runs passed and wall time per run of each agent, a panel per task. Each bar is the median wall time with the median time in hyprmasq&#x27;s tools inside it, and each dot one run. Each row also gives its runs passed.">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="2265" viewBox="0 0 880 2265" role="img" aria-label="Runs passed and wall time per run of each agent, a panel per task. Each bar is the median wall time with the median time in hyprmasq&#x27;s tools inside it, and each dot one run. Each row also gives its runs passed.">
 <title>Runs passed and wall time per run of each agent, a panel per task. Each bar is the median wall time with the median time in hyprmasq&#x27;s tools inside it, and each dot one run. Each row also gives its runs passed.</title>
 <style>text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;font-variant-numeric:tabular-nums}.t{fill:#1f2328}.t2{fill:#59636e}.m{fill:#818b98}.bg{fill:#ffffff;stroke:#d1d9e0}.grid{stroke:#eff2f5;stroke-width:1}.axis{stroke:#d1d9e0;stroke-width:1}.tools{fill:#2a78d6}.out{fill:#c8d1da}.dot{fill:#424a53;stroke:#ffffff;stroke-width:1.5}.miss{fill:#ffffff;stroke:#d1242f;stroke-width:1.75}.pass{fill:#1a7f37}.fail{fill:#ffffff;stroke:#d1242f;stroke-width:1.75}.cut{stroke:#ffffff;stroke-width:2}.s0{fill:#2a78d6}.s1{fill:#eb6834}.s2{fill:#1baf7a}.s3{fill:#eda100}.s4{fill:#e87ba4}.s5{fill:#008300}.s6{fill:#6250d6}.s7{fill:#e34948}</style>
-<rect x="0.5" y="0.5" width="879" height="2144" rx="6" class="bg"/>
+<rect x="0.5" y="0.5" width="879" height="2264" rx="6" class="bg"/>
 <text x="24" y="34" class="t" font-size="15" font-weight="600">Runs passed and wall time</text>
 <text x="24" y="53" class="t2" font-size="12.5">Each row gives the runs passed and the median wall time. In its bar, the blue part is the median time</text>
 <text x="24" y="72" class="t2" font-size="12.5">in hyprmasq&#x27;s MCP tools, and the grey part fills it up to the median wall time. Each dot is one run.</text>
@@ -16,117 +16,113 @@
 <circle cx="477.8" cy="132" r="4.5" class="miss"/>
 <text x="487.8" y="136" class="t2" font-size="12">failed run</text>
 <text x="229.3" y="170" class="t" font-size="13" font-weight="600">Board-dnd</text>
-<text x="524.7" y="170" class="m" font-size="12" text-anchor="end">37/61 passed</text>
-<line x1="229.3" y1="182" x2="229.3" y2="518" class="axis"/>
-<text x="229.3" y="533" class="m" font-size="11">0</text>
-<line x1="288.5" y1="182" x2="288.5" y2="518" class="grid"/>
-<text x="288.5" y="533" class="m" font-size="11" text-anchor="middle">50</text>
-<line x1="347.6" y1="182" x2="347.6" y2="518" class="grid"/>
-<text x="347.6" y="533" class="m" font-size="11" text-anchor="middle">100</text>
-<line x1="406.7" y1="182" x2="406.7" y2="518" class="grid"/>
-<text x="406.7" y="533" class="m" font-size="11" text-anchor="middle">150 s</text>
-<rect x="229.3" y="188" width="14.5" height="12" class="tools"/>
-<path d="M245.8 188H282.5Q285.5 188 285.5 191V197Q285.5 200 282.5 200H245.8Z" class="out"/>
-<circle cx="275.3" cy="194" r="3" class="miss"/>
-<circle cx="279" cy="194" r="3.5" class="dot"/>
-<circle cx="292" cy="194" r="3" class="miss"/>
-<circle cx="334.1" cy="194" r="3.5" class="dot"/>
+<text x="524.7" y="170" class="m" font-size="12" text-anchor="end">37/64 passed</text>
+<line x1="229.3" y1="182" x2="229.3" y2="542" class="axis"/>
+<text x="229.3" y="557" class="m" font-size="11">0</text>
+<line x1="292.4" y1="182" x2="292.4" y2="542" class="grid"/>
+<text x="292.4" y="557" class="m" font-size="11" text-anchor="middle">100</text>
+<line x1="355.5" y1="182" x2="355.5" y2="542" class="grid"/>
+<text x="355.5" y="557" class="m" font-size="11" text-anchor="middle">200 s</text>
+<rect x="229.3" y="188" width="7.7" height="12" class="tools"/>
+<path d="M239.1 188H256.3Q259.3 188 259.3 191V197Q259.3 200 256.3 200H239.1Z" class="out"/>
+<circle cx="253.9" cy="194" r="3" class="miss"/>
+<circle cx="255.8" cy="194" r="3.5" class="dot"/>
+<circle cx="262.8" cy="194" r="3" class="miss"/>
+<circle cx="285.2" cy="194" r="3.5" class="dot"/>
 <text x="524.7" y="198.5" class="t2" font-size="12" text-anchor="end">48 s</text>
 <text x="480.7" y="198.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/4</text>
-<rect x="229.3" y="212" width="15.4" height="12" class="tools"/>
-<path d="M246.8 212H281.5Q284.5 212 284.5 215V221Q284.5 224 281.5 224H246.8Z" class="out"/>
-<circle cx="280.1" cy="218" r="3.5" class="dot"/>
-<circle cx="282.7" cy="218" r="3.5" class="dot"/>
-<circle cx="286.3" cy="218" r="3.5" class="dot"/>
-<circle cx="293.4" cy="218" r="3.5" class="dot"/>
+<rect x="229.3" y="212" width="8.2" height="12" class="tools"/>
+<path d="M239.6 212H255.8Q258.8 212 258.8 215V221Q258.8 224 255.8 224H239.6Z" class="out"/>
+<circle cx="256.4" cy="218" r="3.5" class="dot"/>
+<circle cx="257.8" cy="218" r="3.5" class="dot"/>
+<circle cx="259.7" cy="218" r="3.5" class="dot"/>
+<circle cx="263.5" cy="218" r="3.5" class="dot"/>
 <text x="524.7" y="222.5" class="t2" font-size="12" text-anchor="end">47 s</text>
 <text x="480.7" y="222.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="236" width="13.9" height="12" class="tools"/>
-<path d="M245.3 236H261.1Q264.1 236 264.1 239V245Q264.1 248 261.1 248H245.3Z" class="out"/>
-<circle cx="258.8" cy="242" r="3.5" class="dot"/>
-<circle cx="259" cy="242" r="3.5" class="dot"/>
-<circle cx="259.6" cy="242" r="3" class="miss"/>
-<circle cx="260.4" cy="242" r="3" class="miss"/>
-<circle cx="260.7" cy="242" r="3" class="miss"/>
-<circle cx="261.1" cy="242" r="3.5" class="dot"/>
-<circle cx="261.4" cy="242" r="3" class="miss"/>
-<circle cx="262.4" cy="242" r="3.5" class="dot"/>
-<circle cx="264" cy="242" r="3" class="miss"/>
-<circle cx="264.2" cy="242" r="3" class="miss"/>
-<circle cx="264.6" cy="242" r="3.5" class="dot"/>
-<circle cx="265.2" cy="242" r="3.5" class="dot"/>
-<circle cx="265.3" cy="242" r="3" class="miss"/>
-<circle cx="268.2" cy="242" r="3.5" class="dot"/>
-<circle cx="269.9" cy="242" r="3.5" class="dot"/>
-<circle cx="270.1" cy="242" r="3.5" class="dot"/>
-<circle cx="276.6" cy="242" r="3" class="miss"/>
-<circle cx="281.2" cy="242" r="3.5" class="dot"/>
+<rect x="229.3" y="236" width="7.4" height="12" class="tools"/>
+<path d="M238.8 236H244.9Q247.9 236 247.9 239V245Q247.9 248 244.9 248H238.8Z" class="out"/>
+<circle cx="245" cy="242" r="3.5" class="dot"/>
+<circle cx="245.2" cy="242" r="3.5" class="dot"/>
+<circle cx="245.5" cy="242" r="3" class="miss"/>
+<circle cx="245.9" cy="242" r="3" class="miss"/>
+<circle cx="246.1" cy="242" r="3" class="miss"/>
+<circle cx="246.3" cy="242" r="3.5" class="dot"/>
+<circle cx="246.4" cy="242" r="3" class="miss"/>
+<circle cx="247" cy="242" r="3.5" class="dot"/>
+<circle cx="247.8" cy="242" r="3" class="miss"/>
+<circle cx="247.9" cy="242" r="3" class="miss"/>
+<circle cx="248.1" cy="242" r="3.5" class="dot"/>
+<circle cx="248.4" cy="242" r="3.5" class="dot"/>
+<circle cx="248.5" cy="242" r="3" class="miss"/>
+<circle cx="250.1" cy="242" r="3.5" class="dot"/>
+<circle cx="251" cy="242" r="3.5" class="dot"/>
+<circle cx="251.1" cy="242" r="3.5" class="dot"/>
+<circle cx="254.6" cy="242" r="3" class="miss"/>
+<circle cx="257" cy="242" r="3.5" class="dot"/>
 <text x="524.7" y="246.5" class="t2" font-size="12" text-anchor="end">29 s</text>
 <text x="480.7" y="246.5" class="t2" font-size="12" text-anchor="end" font-weight="600">10/18</text>
-<rect x="229.3" y="260" width="17.8" height="12" class="tools"/>
-<path d="M249.1 260H288.1Q291.1 260 291.1 263V269Q291.1 272 288.1 272H249.1Z" class="out"/>
-<circle cx="282.3" cy="266" r="3.5" class="dot"/>
-<circle cx="285.7" cy="266" r="3.5" class="dot"/>
-<circle cx="296.5" cy="266" r="3.5" class="dot"/>
-<circle cx="304.2" cy="266" r="3.5" class="dot"/>
+<rect x="229.3" y="260" width="9.5" height="12" class="tools"/>
+<path d="M240.8 260H259.3Q262.3 260 262.3 263V269Q262.3 272 259.3 272H240.8Z" class="out"/>
+<circle cx="257.6" cy="266" r="3.5" class="dot"/>
+<circle cx="259.4" cy="266" r="3.5" class="dot"/>
+<circle cx="265.2" cy="266" r="3.5" class="dot"/>
+<circle cx="269.3" cy="266" r="3.5" class="dot"/>
 <text x="524.7" y="270.5" class="t2" font-size="12" text-anchor="end">52 s</text>
 <text x="480.7" y="270.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="284" width="15.1" height="12" class="tools"/>
-<path d="M246.4 284H264.3Q267.3 284 267.3 287V293Q267.3 296 264.3 296H246.4Z" class="out"/>
-<circle cx="264.1" cy="290" r="3.5" class="dot"/>
-<circle cx="264.9" cy="290" r="3.5" class="dot"/>
-<circle cx="265.2" cy="290" r="3.5" class="dot"/>
-<circle cx="269.5" cy="290" r="3.5" class="dot"/>
-<circle cx="272.6" cy="290" r="3.5" class="dot"/>
-<circle cx="281.6" cy="290" r="3.5" class="dot"/>
+<rect x="229.3" y="284" width="8" height="12" class="tools"/>
+<path d="M239.4 284H246.6Q249.6 284 249.6 287V293Q249.6 296 246.6 296H239.4Z" class="out"/>
+<circle cx="247.9" cy="290" r="3.5" class="dot"/>
+<circle cx="248.3" cy="290" r="3.5" class="dot"/>
+<circle cx="248.4" cy="290" r="3.5" class="dot"/>
+<circle cx="250.8" cy="290" r="3.5" class="dot"/>
+<circle cx="252.4" cy="290" r="3.5" class="dot"/>
+<circle cx="257.2" cy="290" r="3.5" class="dot"/>
 <text x="524.7" y="294.5" class="t2" font-size="12" text-anchor="end">32 s</text>
 <text x="480.7" y="294.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="308" width="16.6" height="12" class="tools"/>
-<path d="M247.9 308H282.8Q285.8 308 285.8 311V317Q285.8 320 282.8 320H247.9Z" class="out"/>
-<circle cx="279.5" cy="314" r="3.5" class="dot"/>
-<circle cx="282.1" cy="314" r="3.5" class="dot"/>
-<circle cx="289.5" cy="314" r="3.5" class="dot"/>
-<circle cx="294.8" cy="314" r="3.5" class="dot"/>
+<rect x="229.3" y="308" width="8.8" height="12" class="tools"/>
+<path d="M240.2 308H256.5Q259.5 308 259.5 311V317Q259.5 320 256.5 320H240.2Z" class="out"/>
+<circle cx="256.1" cy="314" r="3.5" class="dot"/>
+<circle cx="257.5" cy="314" r="3.5" class="dot"/>
+<circle cx="261.4" cy="314" r="3.5" class="dot"/>
+<circle cx="264.3" cy="314" r="3.5" class="dot"/>
 <text x="524.7" y="318.5" class="t2" font-size="12" text-anchor="end">48 s</text>
 <text x="480.7" y="318.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="332" width="15.5" height="12" class="tools"/>
-<path d="M246.9 332H294.7Q297.7 332 297.7 335V341Q297.7 344 294.7 344H246.9Z" class="out"/>
-<circle cx="281" cy="338" r="3" class="miss"/>
-<circle cx="285.6" cy="338" r="3" class="miss"/>
-<circle cx="309.7" cy="338" r="3" class="miss"/>
-<circle cx="316.4" cy="338" r="3" class="miss"/>
+<rect x="229.3" y="332" width="8.3" height="12" class="tools"/>
+<path d="M239.6 332H262.8Q265.8 332 265.8 335V341Q265.8 344 262.8 344H239.6Z" class="out"/>
+<circle cx="256.9" cy="338" r="3" class="miss"/>
+<circle cx="259.4" cy="338" r="3" class="miss"/>
+<circle cx="272.2" cy="338" r="3" class="miss"/>
+<circle cx="275.8" cy="338" r="3" class="miss"/>
 <text x="524.7" y="342.5" class="t2" font-size="12" text-anchor="end">58 s</text>
 <text x="480.7" y="342.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/4</text>
-<rect x="229.3" y="356" width="15.8" height="12" class="tools"/>
-<path d="M247.2 356H394Q397 356 397 359V365Q397 368 394 368H247.2Z" class="out"/>
-<circle cx="387.6" cy="362" r="3.5" class="dot"/>
-<circle cx="397" cy="362" r="3.5" class="dot"/>
-<circle cx="401.4" cy="362" r="3.5" class="dot"/>
+<rect x="229.3" y="356" width="8.4" height="12" class="tools"/>
+<path d="M239.8 356H315.8Q318.8 356 318.8 359V365Q318.8 368 315.8 368H239.8Z" class="out"/>
+<circle cx="313.8" cy="362" r="3.5" class="dot"/>
+<circle cx="318.8" cy="362" r="3.5" class="dot"/>
+<circle cx="321.1" cy="362" r="3.5" class="dot"/>
 <text x="524.7" y="366.5" class="t2" font-size="12" text-anchor="end">142 s</text>
 <text x="480.7" y="366.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="380" width="15.7" height="12" class="tools"/>
-<path d="M247.1 380H357Q360 380 360 383V389Q360 392 357 392H247.1Z" class="out"/>
-<circle cx="344.4" cy="386" r="3.5" class="dot"/>
-<circle cx="360" cy="386" r="3.5" class="dot"/>
-<circle cx="367.4" cy="386" r="3.5" class="dot"/>
+<rect x="229.3" y="380" width="8.4" height="12" class="tools"/>
+<path d="M239.7 380H296Q299 380 299 383V389Q299 392 296 392H239.7Z" class="out"/>
+<circle cx="290.7" cy="386" r="3.5" class="dot"/>
+<circle cx="299" cy="386" r="3.5" class="dot"/>
+<circle cx="303" cy="386" r="3.5" class="dot"/>
 <text x="524.7" y="390.5" class="t2" font-size="12" text-anchor="end">110 s</text>
 <text x="480.7" y="390.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="404" width="18.3" height="12" class="tools"/>
-<rect x="249.7" y="404" width="157" height="12" class="out"/>
-<line x1="394.7" y1="418" x2="398.7" y2="402" class="cut"/>
-<line x1="399.7" y1="418" x2="403.7" y2="402" class="cut"/>
-<circle cx="412.7" cy="410" r="3.5" class="dot"/>
+<rect x="229.3" y="404" width="9.8" height="12" class="tools"/>
+<path d="M241.1 404H396.9Q399.9 404 399.9 407V413Q399.9 416 396.9 416H241.1Z" class="out"/>
+<circle cx="399.9" cy="410" r="3.5" class="dot"/>
 <text x="524.7" y="414.5" class="t2" font-size="12" text-anchor="end">270 s</text>
 <text x="480.7" y="414.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="229.3" y="428" width="6.3" height="12" class="tools"/>
-<rect x="237.6" y="428" width="169.1" height="12" class="out"/>
+<rect x="229.3" y="428" width="3.3" height="12" class="tools"/>
+<rect x="234.7" y="428" width="172" height="12" class="out"/>
 <line x1="394.7" y1="442" x2="398.7" y2="426" class="cut"/>
 <line x1="399.7" y1="442" x2="403.7" y2="426" class="cut"/>
 <circle cx="412.7" cy="434" r="3" class="miss"/>
 <text x="524.7" y="438.5" class="t2" font-size="12" text-anchor="end">427 s</text>
 <text x="480.7" y="438.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/1</text>
-<rect x="229.3" y="452" width="12.4" height="12" class="tools"/>
-<rect x="243.8" y="452" width="162.9" height="12" class="out"/>
+<rect x="229.3" y="452" width="6.6" height="12" class="tools"/>
+<rect x="238" y="452" width="168.7" height="12" class="out"/>
 <line x1="394.7" y1="466" x2="398.7" y2="450" class="cut"/>
 <line x1="399.7" y1="466" x2="403.7" y2="450" class="cut"/>
 <circle cx="412.7" cy="458" r="3" class="miss"/>
@@ -134,24 +130,29 @@
 <circle cx="426.7" cy="458" r="3" class="miss"/>
 <text x="524.7" y="462.5" class="t2" font-size="12" text-anchor="end">465 s</text>
 <text x="480.7" y="462.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<rect x="229.3" y="476" width="1.9" height="12" class="tools"/>
-<rect x="233.2" y="476" width="173.4" height="12" class="out"/>
-<line x1="394.7" y1="490" x2="398.7" y2="474" class="cut"/>
-<line x1="399.7" y1="490" x2="403.7" y2="474" class="cut"/>
-<circle cx="412.7" cy="482" r="3" class="miss"/>
-<circle cx="419.7" cy="482" r="3" class="miss"/>
-<circle cx="426.7" cy="482" r="3" class="miss"/>
+<rect x="229.3" y="476" width="1" height="12" class="tools"/>
+<path d="M232.4 476H368.6Q371.6 476 371.6 479V485Q371.6 488 368.6 488H232.4Z" class="out"/>
+<circle cx="334.4" cy="482" r="3" class="miss"/>
+<circle cx="371.6" cy="482" r="3" class="miss"/>
+<circle cx="380.4" cy="482" r="3" class="miss"/>
 <text x="524.7" y="486.5" class="t2" font-size="12" text-anchor="end">226 s</text>
 <text x="480.7" y="486.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<rect x="229.3" y="500" width="17.5" height="12" class="tools"/>
-<rect x="248.8" y="500" width="157.8" height="12" class="out"/>
-<line x1="394.7" y1="514" x2="398.7" y2="498" class="cut"/>
-<line x1="399.7" y1="514" x2="403.7" y2="498" class="cut"/>
-<circle cx="412.7" cy="506" r="3" class="miss"/>
-<circle cx="419.7" cy="506" r="3" class="miss"/>
-<circle cx="426.7" cy="506" r="3" class="miss"/>
-<text x="524.7" y="510.5" class="t2" font-size="12" text-anchor="end">466 s</text>
+<rect x="229.3" y="500" width="1.4" height="12" class="tools"/>
+<path d="M232.7 500H330.1Q333.1 500 333.1 503V509Q333.1 512 330.1 512H232.7Z" class="out"/>
+<circle cx="324.3" cy="506" r="3" class="miss"/>
+<circle cx="333.1" cy="506" r="3" class="miss"/>
+<circle cx="347.3" cy="506" r="3" class="miss"/>
+<text x="524.7" y="510.5" class="t2" font-size="12" text-anchor="end">165 s</text>
 <text x="480.7" y="510.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<rect x="229.3" y="524" width="9.3" height="12" class="tools"/>
+<rect x="240.7" y="524" width="166" height="12" class="out"/>
+<line x1="394.7" y1="538" x2="398.7" y2="522" class="cut"/>
+<line x1="399.7" y1="538" x2="403.7" y2="522" class="cut"/>
+<circle cx="412.7" cy="530" r="3" class="miss"/>
+<circle cx="419.7" cy="530" r="3" class="miss"/>
+<circle cx="426.7" cy="530" r="3" class="miss"/>
+<text x="524.7" y="534.5" class="t2" font-size="12" text-anchor="end">466 s</text>
+<text x="480.7" y="534.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
 <text x="24" y="198.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
 <text x="213.3" y="198.5" class="t2" font-size="12" text-anchor="end">medium</text>
 <text x="24" y="222.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
@@ -178,18 +179,20 @@
 <text x="213.3" y="462.5" class="t2" font-size="12" text-anchor="end">high</text>
 <text x="24" y="486.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
 <text x="213.3" y="486.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="510.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="24" y="510.5" class="t" font-size="12.5" font-weight="600">MiniMax M4</text>
 <text x="213.3" y="510.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="534.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="213.3" y="534.5" class="t2" font-size="12" text-anchor="end">high</text>
 <text x="560.7" y="170" class="t" font-size="13" font-weight="600">Board-pointer</text>
-<text x="856" y="170" class="m" font-size="12" text-anchor="end">42/63 passed</text>
-<line x1="560.7" y1="182" x2="560.7" y2="518" class="axis"/>
-<text x="560.7" y="533" class="m" font-size="11">0</text>
-<line x1="619.8" y1="182" x2="619.8" y2="518" class="grid"/>
-<text x="619.8" y="533" class="m" font-size="11" text-anchor="middle">100</text>
-<line x1="678.9" y1="182" x2="678.9" y2="518" class="grid"/>
-<text x="678.9" y="533" class="m" font-size="11" text-anchor="middle">200</text>
-<line x1="738" y1="182" x2="738" y2="518" class="grid"/>
-<text x="738" y="533" class="m" font-size="11" text-anchor="middle">300 s</text>
+<text x="856" y="170" class="m" font-size="12" text-anchor="end">42/66 passed</text>
+<line x1="560.7" y1="182" x2="560.7" y2="542" class="axis"/>
+<text x="560.7" y="557" class="m" font-size="11">0</text>
+<line x1="619.8" y1="182" x2="619.8" y2="542" class="grid"/>
+<text x="619.8" y="557" class="m" font-size="11" text-anchor="middle">100</text>
+<line x1="678.9" y1="182" x2="678.9" y2="542" class="grid"/>
+<text x="678.9" y="557" class="m" font-size="11" text-anchor="middle">200</text>
+<line x1="738" y1="182" x2="738" y2="542" class="grid"/>
+<text x="738" y="557" class="m" font-size="11" text-anchor="middle">300 s</text>
 <rect x="560.7" y="188" width="7.3" height="12" class="tools"/>
 <path d="M569.9 188H606.4Q609.4 188 609.4 191V197Q609.4 200 606.4 200H569.9Z" class="out"/>
 <circle cx="604.5" cy="194" r="3.5" class="dot"/>
@@ -306,1063 +309,1134 @@
 <circle cx="705.3" cy="482" r="3" class="miss"/>
 <text x="856" y="486.5" class="t2" font-size="12" text-anchor="end">192 s</text>
 <text x="812" y="486.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<rect x="560.7" y="500" width="3.1" height="12" class="tools"/>
-<rect x="565.7" y="500" width="172.3" height="12" class="out"/>
-<line x1="726" y1="514" x2="730" y2="498" class="cut"/>
-<line x1="731" y1="514" x2="735" y2="498" class="cut"/>
-<circle cx="744" cy="506" r="3" class="miss"/>
-<circle cx="751" cy="506" r="3" class="miss"/>
-<circle cx="758" cy="506" r="3" class="miss"/>
-<text x="856" y="510.5" class="t2" font-size="12" text-anchor="end">318 s</text>
+<rect x="560.7" y="500" width="1.4" height="12" class="tools"/>
+<path d="M564.1 500H660.9Q663.9 500 663.9 503V509Q663.9 512 660.9 512H564.1Z" class="out"/>
+<circle cx="655.6" cy="506" r="3" class="miss"/>
+<circle cx="663.9" cy="506" r="3" class="miss"/>
+<circle cx="671" cy="506" r="3" class="miss"/>
+<text x="856" y="510.5" class="t2" font-size="12" text-anchor="end">175 s</text>
 <text x="812" y="510.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<text x="229.3" y="567" class="t" font-size="13" font-weight="600">Calc</text>
-<text x="524.7" y="567" class="m" font-size="12" text-anchor="end">44/51 passed</text>
-<line x1="229.3" y1="579" x2="229.3" y2="915" class="axis"/>
-<text x="229.3" y="930" class="m" font-size="11">0</text>
-<line x1="297" y1="579" x2="297" y2="915" class="grid"/>
-<text x="297" y="930" class="m" font-size="11" text-anchor="middle">200</text>
-<line x1="364.7" y1="579" x2="364.7" y2="915" class="grid"/>
-<text x="364.7" y="930" class="m" font-size="11" text-anchor="middle">400 s</text>
-<rect x="229.3" y="585" width="5.3" height="12" class="tools"/>
-<path d="M236.6 585H286.3Q289.3 585 289.3 588V594Q289.3 597 286.3 597H236.6Z" class="out"/>
-<circle cx="266.1" cy="591" r="3.5" class="dot"/>
-<circle cx="281.5" cy="591" r="3.5" class="dot"/>
-<circle cx="297.1" cy="591" r="3.5" class="dot"/>
-<circle cx="301.9" cy="591" r="3.5" class="dot"/>
-<text x="524.7" y="595.5" class="t2" font-size="12" text-anchor="end">177 s</text>
-<text x="480.7" y="595.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="609" width="5.5" height="12" class="tools"/>
-<path d="M236.8 609H250.2Q253.2 609 253.2 612V618Q253.2 621 250.2 621H236.8Z" class="out"/>
-<circle cx="251.6" cy="615" r="3.5" class="dot"/>
-<circle cx="252.1" cy="615" r="3.5" class="dot"/>
-<circle cx="254.4" cy="615" r="3.5" class="dot"/>
-<circle cx="257.7" cy="615" r="3.5" class="dot"/>
-<text x="524.7" y="619.5" class="t2" font-size="12" text-anchor="end">71 s</text>
+<rect x="560.7" y="524" width="3.1" height="12" class="tools"/>
+<rect x="565.7" y="524" width="172.3" height="12" class="out"/>
+<line x1="726" y1="538" x2="730" y2="522" class="cut"/>
+<line x1="731" y1="538" x2="735" y2="522" class="cut"/>
+<circle cx="744" cy="530" r="3" class="miss"/>
+<circle cx="751" cy="530" r="3" class="miss"/>
+<circle cx="758" cy="530" r="3" class="miss"/>
+<text x="856" y="534.5" class="t2" font-size="12" text-anchor="end">318 s</text>
+<text x="812" y="534.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<text x="229.3" y="591" class="t" font-size="13" font-weight="600">Calc</text>
+<text x="524.7" y="591" class="m" font-size="12" text-anchor="end">46/54 passed</text>
+<line x1="229.3" y1="603" x2="229.3" y2="963" class="axis"/>
+<text x="229.3" y="978" class="m" font-size="11">0</text>
+<line x1="297" y1="603" x2="297" y2="963" class="grid"/>
+<text x="297" y="978" class="m" font-size="11" text-anchor="middle">200</text>
+<line x1="364.7" y1="603" x2="364.7" y2="963" class="grid"/>
+<text x="364.7" y="978" class="m" font-size="11" text-anchor="middle">400 s</text>
+<rect x="229.3" y="609" width="5.3" height="12" class="tools"/>
+<path d="M236.6 609H286.3Q289.3 609 289.3 612V618Q289.3 621 286.3 621H236.6Z" class="out"/>
+<circle cx="266.1" cy="615" r="3.5" class="dot"/>
+<circle cx="281.5" cy="615" r="3.5" class="dot"/>
+<circle cx="297.1" cy="615" r="3.5" class="dot"/>
+<circle cx="301.9" cy="615" r="3.5" class="dot"/>
+<text x="524.7" y="619.5" class="t2" font-size="12" text-anchor="end">177 s</text>
 <text x="480.7" y="619.5" class="t" font-size="12" text-anchor="end">4/4</text>
 <rect x="229.3" y="633" width="5.5" height="12" class="tools"/>
-<path d="M236.8 633H243.5Q246.5 633 246.5 636V642Q246.5 645 243.5 645H236.8Z" class="out"/>
-<circle cx="243.9" cy="639" r="3.5" class="dot"/>
-<circle cx="245.4" cy="639" r="3.5" class="dot"/>
-<circle cx="246.3" cy="639" r="3.5" class="dot"/>
-<circle cx="246.6" cy="639" r="3.5" class="dot"/>
-<circle cx="249.2" cy="639" r="3.5" class="dot"/>
-<circle cx="250.4" cy="639" r="3.5" class="dot"/>
-<text x="524.7" y="643.5" class="t2" font-size="12" text-anchor="end">51 s</text>
-<text x="480.7" y="643.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="657" width="6.5" height="12" class="tools"/>
-<path d="M237.9 657H248.4Q251.4 657 251.4 660V666Q251.4 669 248.4 669H237.9Z" class="out"/>
-<circle cx="249.9" cy="663" r="3.5" class="dot"/>
-<circle cx="250.9" cy="663" r="3.5" class="dot"/>
-<circle cx="251.9" cy="663" r="3.5" class="dot"/>
-<circle cx="252" cy="663" r="3.5" class="dot"/>
-<text x="524.7" y="667.5" class="t2" font-size="12" text-anchor="end">65 s</text>
-<text x="480.7" y="667.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="681" width="5.4" height="12" class="tools"/>
-<path d="M236.8 681H243.2Q246.2 681 246.2 684V690Q246.2 693 243.2 693H236.8Z" class="out"/>
-<circle cx="245.1" cy="687" r="3.5" class="dot"/>
-<circle cx="245.4" cy="687" r="3.5" class="dot"/>
-<circle cx="246.1" cy="687" r="3.5" class="dot"/>
-<circle cx="246.4" cy="687" r="3.5" class="dot"/>
-<circle cx="249.6" cy="687" r="3.5" class="dot"/>
-<circle cx="259.1" cy="687" r="3.5" class="dot"/>
-<text x="524.7" y="691.5" class="t2" font-size="12" text-anchor="end">50 s</text>
-<text x="480.7" y="691.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="705" width="7.5" height="12" class="tools"/>
-<path d="M238.8 705H256.1Q259.1 705 259.1 708V714Q259.1 717 256.1 717H238.8Z" class="out"/>
-<circle cx="249.4" cy="711" r="3.5" class="dot"/>
-<circle cx="255.9" cy="711" r="3.5" class="dot"/>
-<circle cx="262.2" cy="711" r="3.5" class="dot"/>
-<circle cx="266.8" cy="711" r="3" class="miss"/>
-<text x="524.7" y="715.5" class="t2" font-size="12" text-anchor="end">88 s</text>
-<text x="480.7" y="715.5" class="t2" font-size="12" text-anchor="end" font-weight="600">3/4</text>
-<rect x="229.3" y="729" width="9.4" height="12" class="tools"/>
-<path d="M240.7 729H263.5Q266.5 729 266.5 732V738Q266.5 741 263.5 741H240.7Z" class="out"/>
-<circle cx="265.2" cy="735" r="3.5" class="dot"/>
-<circle cx="265.2" cy="735" r="3.5" class="dot"/>
-<circle cx="267.8" cy="735" r="3.5" class="dot"/>
-<circle cx="272.1" cy="735" r="3.5" class="dot"/>
-<text x="524.7" y="739.5" class="t2" font-size="12" text-anchor="end">110 s</text>
-<text x="480.7" y="739.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="753" width="7.6" height="12" class="tools"/>
-<path d="M238.9 753H313.3Q316.3 753 316.3 756V762Q316.3 765 313.3 765H238.9Z" class="out"/>
-<circle cx="304.3" cy="759" r="3.5" class="dot"/>
-<circle cx="316.3" cy="759" r="3.5" class="dot"/>
-<circle cx="316.3" cy="759" r="3.5" class="dot"/>
-<text x="524.7" y="763.5" class="t2" font-size="12" text-anchor="end">257 s</text>
-<text x="480.7" y="763.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="777" width="9.2" height="12" class="tools"/>
-<path d="M240.5 777H340.9Q343.9 777 343.9 780V786Q343.9 789 340.9 789H240.5Z" class="out"/>
-<circle cx="281.7" cy="783" r="3.5" class="dot"/>
-<circle cx="343.9" cy="783" r="3.5" class="dot"/>
-<circle cx="399.9" cy="783" r="3.5" class="dot"/>
-<text x="524.7" y="787.5" class="t2" font-size="12" text-anchor="end">338 s</text>
+<path d="M236.8 633H250.2Q253.2 633 253.2 636V642Q253.2 645 250.2 645H236.8Z" class="out"/>
+<circle cx="251.6" cy="639" r="3.5" class="dot"/>
+<circle cx="252.1" cy="639" r="3.5" class="dot"/>
+<circle cx="254.4" cy="639" r="3.5" class="dot"/>
+<circle cx="257.7" cy="639" r="3.5" class="dot"/>
+<text x="524.7" y="643.5" class="t2" font-size="12" text-anchor="end">71 s</text>
+<text x="480.7" y="643.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="657" width="5.5" height="12" class="tools"/>
+<path d="M236.8 657H243.5Q246.5 657 246.5 660V666Q246.5 669 243.5 669H236.8Z" class="out"/>
+<circle cx="243.9" cy="663" r="3.5" class="dot"/>
+<circle cx="245.4" cy="663" r="3.5" class="dot"/>
+<circle cx="246.3" cy="663" r="3.5" class="dot"/>
+<circle cx="246.6" cy="663" r="3.5" class="dot"/>
+<circle cx="249.2" cy="663" r="3.5" class="dot"/>
+<circle cx="250.4" cy="663" r="3.5" class="dot"/>
+<text x="524.7" y="667.5" class="t2" font-size="12" text-anchor="end">51 s</text>
+<text x="480.7" y="667.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="229.3" y="681" width="6.5" height="12" class="tools"/>
+<path d="M237.9 681H248.4Q251.4 681 251.4 684V690Q251.4 693 248.4 693H237.9Z" class="out"/>
+<circle cx="249.9" cy="687" r="3.5" class="dot"/>
+<circle cx="250.9" cy="687" r="3.5" class="dot"/>
+<circle cx="251.9" cy="687" r="3.5" class="dot"/>
+<circle cx="252" cy="687" r="3.5" class="dot"/>
+<text x="524.7" y="691.5" class="t2" font-size="12" text-anchor="end">65 s</text>
+<text x="480.7" y="691.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="705" width="5.4" height="12" class="tools"/>
+<path d="M236.8 705H243.2Q246.2 705 246.2 708V714Q246.2 717 243.2 717H236.8Z" class="out"/>
+<circle cx="245.1" cy="711" r="3.5" class="dot"/>
+<circle cx="245.4" cy="711" r="3.5" class="dot"/>
+<circle cx="246.1" cy="711" r="3.5" class="dot"/>
+<circle cx="246.4" cy="711" r="3.5" class="dot"/>
+<circle cx="249.6" cy="711" r="3.5" class="dot"/>
+<circle cx="259.1" cy="711" r="3.5" class="dot"/>
+<text x="524.7" y="715.5" class="t2" font-size="12" text-anchor="end">50 s</text>
+<text x="480.7" y="715.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="229.3" y="729" width="7.5" height="12" class="tools"/>
+<path d="M238.8 729H256.1Q259.1 729 259.1 732V738Q259.1 741 256.1 741H238.8Z" class="out"/>
+<circle cx="249.4" cy="735" r="3.5" class="dot"/>
+<circle cx="255.9" cy="735" r="3.5" class="dot"/>
+<circle cx="262.2" cy="735" r="3.5" class="dot"/>
+<circle cx="266.8" cy="735" r="3" class="miss"/>
+<text x="524.7" y="739.5" class="t2" font-size="12" text-anchor="end">88 s</text>
+<text x="480.7" y="739.5" class="t2" font-size="12" text-anchor="end" font-weight="600">3/4</text>
+<rect x="229.3" y="753" width="9.4" height="12" class="tools"/>
+<path d="M240.7 753H263.5Q266.5 753 266.5 756V762Q266.5 765 263.5 765H240.7Z" class="out"/>
+<circle cx="265.2" cy="759" r="3.5" class="dot"/>
+<circle cx="265.2" cy="759" r="3.5" class="dot"/>
+<circle cx="267.8" cy="759" r="3.5" class="dot"/>
+<circle cx="272.1" cy="759" r="3.5" class="dot"/>
+<text x="524.7" y="763.5" class="t2" font-size="12" text-anchor="end">110 s</text>
+<text x="480.7" y="763.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="777" width="7.6" height="12" class="tools"/>
+<path d="M238.9 777H313.3Q316.3 777 316.3 780V786Q316.3 789 313.3 789H238.9Z" class="out"/>
+<circle cx="304.3" cy="783" r="3.5" class="dot"/>
+<circle cx="316.3" cy="783" r="3.5" class="dot"/>
+<circle cx="316.3" cy="783" r="3.5" class="dot"/>
+<text x="524.7" y="787.5" class="t2" font-size="12" text-anchor="end">257 s</text>
 <text x="480.7" y="787.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="801" width="9.8" height="12" class="tools"/>
-<path d="M241.2 801H347Q350 801 350 804V810Q350 813 347 813H241.2Z" class="out"/>
-<circle cx="350" cy="807" r="3" class="miss"/>
-<text x="524.7" y="811.5" class="t2" font-size="12" text-anchor="end">356 s</text>
-<text x="480.7" y="811.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/1</text>
-<rect x="229.3" y="825" width="10.5" height="12" class="tools"/>
-<path d="M241.8 825H277.7Q280.7 825 280.7 828V834Q280.7 837 277.7 837H241.8Z" class="out"/>
-<circle cx="278.9" cy="831" r="3.5" class="dot"/>
-<circle cx="280.7" cy="831" r="3.5" class="dot"/>
-<circle cx="327.9" cy="831" r="3" class="miss"/>
-<text x="524.7" y="835.5" class="t2" font-size="12" text-anchor="end">152 s</text>
-<text x="480.7" y="835.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="229.3" y="849" width="10.7" height="12" class="tools"/>
-<path d="M242.1 849H341.2Q344.2 849 344.2 852V858Q344.2 861 341.2 861H242.1Z" class="out"/>
-<circle cx="317.8" cy="855" r="3.5" class="dot"/>
-<circle cx="344.2" cy="855" r="3" class="miss"/>
-<circle cx="349.8" cy="855" r="3.5" class="dot"/>
-<text x="524.7" y="859.5" class="t2" font-size="12" text-anchor="end">339 s</text>
+<rect x="229.3" y="801" width="9.2" height="12" class="tools"/>
+<path d="M240.5 801H340.9Q343.9 801 343.9 804V810Q343.9 813 340.9 813H240.5Z" class="out"/>
+<circle cx="281.7" cy="807" r="3.5" class="dot"/>
+<circle cx="343.9" cy="807" r="3.5" class="dot"/>
+<circle cx="399.9" cy="807" r="3.5" class="dot"/>
+<text x="524.7" y="811.5" class="t2" font-size="12" text-anchor="end">338 s</text>
+<text x="480.7" y="811.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="825" width="9.8" height="12" class="tools"/>
+<path d="M241.2 825H347Q350 825 350 828V834Q350 837 347 837H241.2Z" class="out"/>
+<circle cx="350" cy="831" r="3" class="miss"/>
+<text x="524.7" y="835.5" class="t2" font-size="12" text-anchor="end">356 s</text>
+<text x="480.7" y="835.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/1</text>
+<rect x="229.3" y="849" width="10.5" height="12" class="tools"/>
+<path d="M241.8 849H277.7Q280.7 849 280.7 852V858Q280.7 861 277.7 861H241.8Z" class="out"/>
+<circle cx="278.9" cy="855" r="3.5" class="dot"/>
+<circle cx="280.7" cy="855" r="3.5" class="dot"/>
+<circle cx="327.9" cy="855" r="3" class="miss"/>
+<text x="524.7" y="859.5" class="t2" font-size="12" text-anchor="end">152 s</text>
 <text x="480.7" y="859.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="229.3" y="873" width="10.5" height="12" class="tools"/>
-<path d="M241.8 873H315.5Q318.5 873 318.5 876V882Q318.5 885 315.5 885H241.8Z" class="out"/>
-<circle cx="288.6" cy="879" r="3.5" class="dot"/>
-<circle cx="318.5" cy="879" r="3.5" class="dot"/>
-<circle cx="327.9" cy="879" r="3" class="miss"/>
-<text x="524.7" y="883.5" class="t2" font-size="12" text-anchor="end">263 s</text>
+<rect x="229.3" y="873" width="10.7" height="12" class="tools"/>
+<path d="M242.1 873H341.2Q344.2 873 344.2 876V882Q344.2 885 341.2 885H242.1Z" class="out"/>
+<circle cx="317.8" cy="879" r="3.5" class="dot"/>
+<circle cx="344.2" cy="879" r="3" class="miss"/>
+<circle cx="349.8" cy="879" r="3.5" class="dot"/>
+<text x="524.7" y="883.5" class="t2" font-size="12" text-anchor="end">339 s</text>
 <text x="480.7" y="883.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="229.3" y="897" width="10.3" height="12" class="tools"/>
-<path d="M241.6 897H316.1Q319.1 897 319.1 900V906Q319.1 909 316.1 909H241.6Z" class="out"/>
-<circle cx="312.9" cy="903" r="3" class="miss"/>
-<circle cx="319.1" cy="903" r="3" class="miss"/>
-<circle cx="321.1" cy="903" r="3.5" class="dot"/>
-<text x="524.7" y="907.5" class="t2" font-size="12" text-anchor="end">265 s</text>
-<text x="480.7" y="907.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
-<text x="24" y="595.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
-<text x="213.3" y="595.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="619.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
+<rect x="229.3" y="897" width="10.5" height="12" class="tools"/>
+<path d="M241.8 897H315.5Q318.5 897 318.5 900V906Q318.5 909 315.5 909H241.8Z" class="out"/>
+<circle cx="288.6" cy="903" r="3.5" class="dot"/>
+<circle cx="318.5" cy="903" r="3.5" class="dot"/>
+<circle cx="327.9" cy="903" r="3" class="miss"/>
+<text x="524.7" y="907.5" class="t2" font-size="12" text-anchor="end">263 s</text>
+<text x="480.7" y="907.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
+<rect x="229.3" y="921" width="9.6" height="12" class="tools"/>
+<path d="M241 921H286.2Q289.2 921 289.2 924V930Q289.2 933 286.2 933H241Z" class="out"/>
+<circle cx="274.3" cy="927" r="3.5" class="dot"/>
+<circle cx="289.2" cy="927" r="3.5" class="dot"/>
+<circle cx="296.9" cy="927" r="3" class="miss"/>
+<text x="524.7" y="931.5" class="t2" font-size="12" text-anchor="end">177 s</text>
+<text x="480.7" y="931.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
+<rect x="229.3" y="945" width="10.3" height="12" class="tools"/>
+<path d="M241.6 945H316.1Q319.1 945 319.1 948V954Q319.1 957 316.1 957H241.6Z" class="out"/>
+<circle cx="312.9" cy="951" r="3" class="miss"/>
+<circle cx="319.1" cy="951" r="3" class="miss"/>
+<circle cx="321.1" cy="951" r="3.5" class="dot"/>
+<text x="524.7" y="955.5" class="t2" font-size="12" text-anchor="end">265 s</text>
+<text x="480.7" y="955.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
+<text x="24" y="619.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
 <text x="213.3" y="619.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="643.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
+<text x="24" y="643.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
 <text x="213.3" y="643.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="667.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
+<text x="24" y="667.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
 <text x="213.3" y="667.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="691.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
+<text x="24" y="691.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
 <text x="213.3" y="691.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="715.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
-<text x="213.3" y="715.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="739.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
+<text x="24" y="715.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
+<text x="213.3" y="715.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="739.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
 <text x="213.3" y="739.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="763.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
-<text x="213.3" y="763.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="787.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
+<text x="24" y="763.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
+<text x="213.3" y="763.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="787.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
 <text x="213.3" y="787.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="811.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
-<text x="213.3" y="811.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="835.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
+<text x="24" y="811.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
+<text x="213.3" y="811.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="835.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
 <text x="213.3" y="835.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="859.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
+<text x="24" y="859.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
 <text x="213.3" y="859.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="883.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
+<text x="24" y="883.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
 <text x="213.3" y="883.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="907.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="24" y="907.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
 <text x="213.3" y="907.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="560.7" y="567" class="t" font-size="13" font-weight="600">File manager</text>
-<text x="856" y="567" class="m" font-size="12" text-anchor="end">51/51 passed</text>
-<line x1="560.7" y1="579" x2="560.7" y2="915" class="axis"/>
-<text x="560.7" y="930" class="m" font-size="11">0</text>
-<line x1="605" y1="579" x2="605" y2="915" class="grid"/>
-<text x="605" y="930" class="m" font-size="11" text-anchor="middle">25</text>
-<line x1="649.3" y1="579" x2="649.3" y2="915" class="grid"/>
-<text x="649.3" y="930" class="m" font-size="11" text-anchor="middle">50</text>
-<line x1="693.7" y1="579" x2="693.7" y2="915" class="grid"/>
-<text x="693.7" y="930" class="m" font-size="11" text-anchor="middle">75</text>
-<line x1="738" y1="579" x2="738" y2="915" class="grid"/>
-<text x="738" y="930" class="m" font-size="11" text-anchor="middle">100 s</text>
-<rect x="560.7" y="585" width="7.9" height="12" class="tools"/>
-<path d="M570.6 585H620.7Q623.7 585 623.7 588V594Q623.7 597 620.7 597H570.6Z" class="out"/>
-<circle cx="615.1" cy="591" r="3.5" class="dot"/>
-<circle cx="623.6" cy="591" r="3.5" class="dot"/>
-<circle cx="623.8" cy="591" r="3.5" class="dot"/>
-<circle cx="705.4" cy="591" r="3.5" class="dot"/>
-<text x="856" y="595.5" class="t2" font-size="12" text-anchor="end">36 s</text>
-<text x="812" y="595.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="609" width="9" height="12" class="tools"/>
-<path d="M571.6 609H609.5Q612.5 609 612.5 612V618Q612.5 621 609.5 621H571.6Z" class="out"/>
-<circle cx="607" cy="615" r="3.5" class="dot"/>
-<circle cx="612.3" cy="615" r="3.5" class="dot"/>
-<circle cx="612.6" cy="615" r="3.5" class="dot"/>
-<circle cx="616.7" cy="615" r="3.5" class="dot"/>
-<text x="856" y="619.5" class="t2" font-size="12" text-anchor="end">29 s</text>
+<text x="24" y="931.5" class="t" font-size="12.5" font-weight="600">MiniMax M4</text>
+<text x="213.3" y="931.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="955.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="213.3" y="955.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="560.7" y="591" class="t" font-size="13" font-weight="600">File manager</text>
+<text x="856" y="591" class="m" font-size="12" text-anchor="end">54/54 passed</text>
+<line x1="560.7" y1="603" x2="560.7" y2="963" class="axis"/>
+<text x="560.7" y="978" class="m" font-size="11">0</text>
+<line x1="605" y1="603" x2="605" y2="963" class="grid"/>
+<text x="605" y="978" class="m" font-size="11" text-anchor="middle">25</text>
+<line x1="649.3" y1="603" x2="649.3" y2="963" class="grid"/>
+<text x="649.3" y="978" class="m" font-size="11" text-anchor="middle">50</text>
+<line x1="693.7" y1="603" x2="693.7" y2="963" class="grid"/>
+<text x="693.7" y="978" class="m" font-size="11" text-anchor="middle">75</text>
+<line x1="738" y1="603" x2="738" y2="963" class="grid"/>
+<text x="738" y="978" class="m" font-size="11" text-anchor="middle">100 s</text>
+<rect x="560.7" y="609" width="7.9" height="12" class="tools"/>
+<path d="M570.6 609H620.7Q623.7 609 623.7 612V618Q623.7 621 620.7 621H570.6Z" class="out"/>
+<circle cx="615.1" cy="615" r="3.5" class="dot"/>
+<circle cx="623.6" cy="615" r="3.5" class="dot"/>
+<circle cx="623.8" cy="615" r="3.5" class="dot"/>
+<circle cx="705.4" cy="615" r="3.5" class="dot"/>
+<text x="856" y="619.5" class="t2" font-size="12" text-anchor="end">36 s</text>
 <text x="812" y="619.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="633" width="10.3" height="12" class="tools"/>
-<path d="M573 633H597.7Q600.7 633 600.7 636V642Q600.7 645 597.7 645H573Z" class="out"/>
-<circle cx="596.3" cy="639" r="3.5" class="dot"/>
-<circle cx="599.3" cy="639" r="3.5" class="dot"/>
-<circle cx="599.3" cy="639" r="3.5" class="dot"/>
-<circle cx="602.2" cy="639" r="3.5" class="dot"/>
-<circle cx="615.1" cy="639" r="3.5" class="dot"/>
-<circle cx="621.7" cy="639" r="3.5" class="dot"/>
-<text x="856" y="643.5" class="t2" font-size="12" text-anchor="end">23 s</text>
-<text x="812" y="643.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="657" width="14" height="12" class="tools"/>
-<path d="M576.7 657H616.7Q619.7 657 619.7 660V666Q619.7 669 616.7 669H576.7Z" class="out"/>
-<circle cx="603.9" cy="663" r="3.5" class="dot"/>
-<circle cx="609.4" cy="663" r="3.5" class="dot"/>
-<circle cx="630" cy="663" r="3.5" class="dot"/>
-<circle cx="631.1" cy="663" r="3.5" class="dot"/>
-<text x="856" y="667.5" class="t2" font-size="12" text-anchor="end">33 s</text>
-<text x="812" y="667.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="681" width="9.3" height="12" class="tools"/>
-<path d="M572 681H590.1Q593.1 681 593.1 684V690Q593.1 693 590.1 693H572Z" class="out"/>
-<circle cx="586.9" cy="687" r="3.5" class="dot"/>
-<circle cx="587.6" cy="687" r="3.5" class="dot"/>
-<circle cx="592.9" cy="687" r="3.5" class="dot"/>
-<circle cx="593.3" cy="687" r="3.5" class="dot"/>
-<circle cx="593.7" cy="687" r="3.5" class="dot"/>
-<circle cx="594.5" cy="687" r="3.5" class="dot"/>
-<text x="856" y="691.5" class="t2" font-size="12" text-anchor="end">18 s</text>
-<text x="812" y="691.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="705" width="22.1" height="12" class="tools"/>
-<path d="M584.7 705H603.2Q606.2 705 606.2 708V714Q606.2 717 603.2 717H584.7Z" class="out"/>
-<circle cx="594" cy="711" r="3.5" class="dot"/>
-<circle cx="606.1" cy="711" r="3.5" class="dot"/>
-<circle cx="606.4" cy="711" r="3.5" class="dot"/>
-<circle cx="621.8" cy="711" r="3.5" class="dot"/>
-<text x="856" y="715.5" class="t2" font-size="12" text-anchor="end">26 s</text>
-<text x="812" y="715.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="729" width="11.3" height="12" class="tools"/>
-<path d="M573.9 729H605.5Q608.5 729 608.5 732V738Q608.5 741 605.5 741H573.9Z" class="out"/>
-<circle cx="603.2" cy="735" r="3.5" class="dot"/>
-<circle cx="605" cy="735" r="3.5" class="dot"/>
-<circle cx="611.9" cy="735" r="3.5" class="dot"/>
-<circle cx="624.7" cy="735" r="3.5" class="dot"/>
-<text x="856" y="739.5" class="t2" font-size="12" text-anchor="end">27 s</text>
+<rect x="560.7" y="633" width="9" height="12" class="tools"/>
+<path d="M571.6 633H609.5Q612.5 633 612.5 636V642Q612.5 645 609.5 645H571.6Z" class="out"/>
+<circle cx="607" cy="639" r="3.5" class="dot"/>
+<circle cx="612.3" cy="639" r="3.5" class="dot"/>
+<circle cx="612.6" cy="639" r="3.5" class="dot"/>
+<circle cx="616.7" cy="639" r="3.5" class="dot"/>
+<text x="856" y="643.5" class="t2" font-size="12" text-anchor="end">29 s</text>
+<text x="812" y="643.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="657" width="10.3" height="12" class="tools"/>
+<path d="M573 657H597.7Q600.7 657 600.7 660V666Q600.7 669 597.7 669H573Z" class="out"/>
+<circle cx="596.3" cy="663" r="3.5" class="dot"/>
+<circle cx="599.3" cy="663" r="3.5" class="dot"/>
+<circle cx="599.3" cy="663" r="3.5" class="dot"/>
+<circle cx="602.2" cy="663" r="3.5" class="dot"/>
+<circle cx="615.1" cy="663" r="3.5" class="dot"/>
+<circle cx="621.7" cy="663" r="3.5" class="dot"/>
+<text x="856" y="667.5" class="t2" font-size="12" text-anchor="end">23 s</text>
+<text x="812" y="667.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="681" width="14" height="12" class="tools"/>
+<path d="M576.7 681H616.7Q619.7 681 619.7 684V690Q619.7 693 616.7 693H576.7Z" class="out"/>
+<circle cx="603.9" cy="687" r="3.5" class="dot"/>
+<circle cx="609.4" cy="687" r="3.5" class="dot"/>
+<circle cx="630" cy="687" r="3.5" class="dot"/>
+<circle cx="631.1" cy="687" r="3.5" class="dot"/>
+<text x="856" y="691.5" class="t2" font-size="12" text-anchor="end">33 s</text>
+<text x="812" y="691.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="705" width="9.3" height="12" class="tools"/>
+<path d="M572 705H590.1Q593.1 705 593.1 708V714Q593.1 717 590.1 717H572Z" class="out"/>
+<circle cx="586.9" cy="711" r="3.5" class="dot"/>
+<circle cx="587.6" cy="711" r="3.5" class="dot"/>
+<circle cx="592.9" cy="711" r="3.5" class="dot"/>
+<circle cx="593.3" cy="711" r="3.5" class="dot"/>
+<circle cx="593.7" cy="711" r="3.5" class="dot"/>
+<circle cx="594.5" cy="711" r="3.5" class="dot"/>
+<text x="856" y="715.5" class="t2" font-size="12" text-anchor="end">18 s</text>
+<text x="812" y="715.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="729" width="22.1" height="12" class="tools"/>
+<path d="M584.7 729H603.2Q606.2 729 606.2 732V738Q606.2 741 603.2 741H584.7Z" class="out"/>
+<circle cx="594" cy="735" r="3.5" class="dot"/>
+<circle cx="606.1" cy="735" r="3.5" class="dot"/>
+<circle cx="606.4" cy="735" r="3.5" class="dot"/>
+<circle cx="621.8" cy="735" r="3.5" class="dot"/>
+<text x="856" y="739.5" class="t2" font-size="12" text-anchor="end">26 s</text>
 <text x="812" y="739.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="753" width="11.7" height="12" class="tools"/>
-<path d="M574.4 753H709.1Q712.1 753 712.1 756V762Q712.1 765 709.1 765H574.4Z" class="out"/>
-<circle cx="701.1" cy="759" r="3.5" class="dot"/>
-<circle cx="712.1" cy="759" r="3.5" class="dot"/>
-<circle cx="733" cy="759" r="3.5" class="dot"/>
-<text x="856" y="763.5" class="t2" font-size="12" text-anchor="end">85 s</text>
-<text x="812" y="763.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="777" width="8.7" height="12" class="tools"/>
-<path d="M571.4 777H641Q644 777 644 780V786Q644 789 641 789H571.4Z" class="out"/>
-<circle cx="638.2" cy="783" r="3.5" class="dot"/>
-<circle cx="644" cy="783" r="3.5" class="dot"/>
-<circle cx="655.7" cy="783" r="3.5" class="dot"/>
-<text x="856" y="787.5" class="t2" font-size="12" text-anchor="end">47 s</text>
+<rect x="560.7" y="753" width="11.3" height="12" class="tools"/>
+<path d="M573.9 753H605.5Q608.5 753 608.5 756V762Q608.5 765 605.5 765H573.9Z" class="out"/>
+<circle cx="603.2" cy="759" r="3.5" class="dot"/>
+<circle cx="605" cy="759" r="3.5" class="dot"/>
+<circle cx="611.9" cy="759" r="3.5" class="dot"/>
+<circle cx="624.7" cy="759" r="3.5" class="dot"/>
+<text x="856" y="763.5" class="t2" font-size="12" text-anchor="end">27 s</text>
+<text x="812" y="763.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="777" width="11.7" height="12" class="tools"/>
+<path d="M574.4 777H709.1Q712.1 777 712.1 780V786Q712.1 789 709.1 789H574.4Z" class="out"/>
+<circle cx="701.1" cy="783" r="3.5" class="dot"/>
+<circle cx="712.1" cy="783" r="3.5" class="dot"/>
+<circle cx="733" cy="783" r="3.5" class="dot"/>
+<text x="856" y="787.5" class="t2" font-size="12" text-anchor="end">85 s</text>
 <text x="812" y="787.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="801" width="11.5" height="12" class="tools"/>
-<rect x="574.2" y="801" width="163.8" height="12" class="out"/>
-<line x1="726" y1="815" x2="730" y2="799" class="cut"/>
-<line x1="731" y1="815" x2="735" y2="799" class="cut"/>
-<circle cx="744" cy="807" r="3.5" class="dot"/>
-<text x="856" y="811.5" class="t2" font-size="12" text-anchor="end">111 s</text>
-<text x="812" y="811.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="560.7" y="825" width="17.6" height="12" class="tools"/>
-<path d="M580.2 825H718.2Q721.2 825 721.2 828V834Q721.2 837 718.2 837H580.2Z" class="out"/>
-<circle cx="638.2" cy="831" r="3.5" class="dot"/>
-<circle cx="721.2" cy="831" r="3.5" class="dot"/>
+<rect x="560.7" y="801" width="8.7" height="12" class="tools"/>
+<path d="M571.4 801H641Q644 801 644 804V810Q644 813 641 813H571.4Z" class="out"/>
+<circle cx="638.2" cy="807" r="3.5" class="dot"/>
+<circle cx="644" cy="807" r="3.5" class="dot"/>
+<circle cx="655.7" cy="807" r="3.5" class="dot"/>
+<text x="856" y="811.5" class="t2" font-size="12" text-anchor="end">47 s</text>
+<text x="812" y="811.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="825" width="11.5" height="12" class="tools"/>
+<rect x="574.2" y="825" width="163.8" height="12" class="out"/>
+<line x1="726" y1="839" x2="730" y2="823" class="cut"/>
+<line x1="731" y1="839" x2="735" y2="823" class="cut"/>
 <circle cx="744" cy="831" r="3.5" class="dot"/>
-<text x="856" y="835.5" class="t2" font-size="12" text-anchor="end">90 s</text>
-<text x="812" y="835.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="849" width="16" height="12" class="tools"/>
-<path d="M578.6 849H707.7Q710.7 849 710.7 852V858Q710.7 861 707.7 861H578.6Z" class="out"/>
-<circle cx="690.8" cy="855" r="3.5" class="dot"/>
-<circle cx="710.7" cy="855" r="3.5" class="dot"/>
-<circle cx="713.2" cy="855" r="3.5" class="dot"/>
-<text x="856" y="859.5" class="t2" font-size="12" text-anchor="end">85 s</text>
+<text x="856" y="835.5" class="t2" font-size="12" text-anchor="end">111 s</text>
+<text x="812" y="835.5" class="t" font-size="12" text-anchor="end">1/1</text>
+<rect x="560.7" y="849" width="17.6" height="12" class="tools"/>
+<path d="M580.2 849H718.2Q721.2 849 721.2 852V858Q721.2 861 718.2 861H580.2Z" class="out"/>
+<circle cx="638.2" cy="855" r="3.5" class="dot"/>
+<circle cx="721.2" cy="855" r="3.5" class="dot"/>
+<circle cx="744" cy="855" r="3.5" class="dot"/>
+<text x="856" y="859.5" class="t2" font-size="12" text-anchor="end">90 s</text>
 <text x="812" y="859.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="873" width="13.5" height="12" class="tools"/>
-<path d="M576.1 873H631.8Q634.8 873 634.8 876V882Q634.8 885 631.8 885H576.1Z" class="out"/>
-<circle cx="628.8" cy="879" r="3.5" class="dot"/>
-<circle cx="634.8" cy="879" r="3.5" class="dot"/>
-<circle cx="655.4" cy="879" r="3.5" class="dot"/>
-<text x="856" y="883.5" class="t2" font-size="12" text-anchor="end">42 s</text>
+<rect x="560.7" y="873" width="16" height="12" class="tools"/>
+<path d="M578.6 873H707.7Q710.7 873 710.7 876V882Q710.7 885 707.7 885H578.6Z" class="out"/>
+<circle cx="690.8" cy="879" r="3.5" class="dot"/>
+<circle cx="710.7" cy="879" r="3.5" class="dot"/>
+<circle cx="713.2" cy="879" r="3.5" class="dot"/>
+<text x="856" y="883.5" class="t2" font-size="12" text-anchor="end">85 s</text>
 <text x="812" y="883.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="897" width="12.8" height="12" class="tools"/>
-<path d="M575.4 897H610.5Q613.5 897 613.5 900V906Q613.5 909 610.5 909H575.4Z" class="out"/>
-<circle cx="601.8" cy="903" r="3.5" class="dot"/>
-<circle cx="613.5" cy="903" r="3.5" class="dot"/>
-<circle cx="632.1" cy="903" r="3.5" class="dot"/>
-<text x="856" y="907.5" class="t2" font-size="12" text-anchor="end">30 s</text>
+<rect x="560.7" y="897" width="13.5" height="12" class="tools"/>
+<path d="M576.1 897H631.8Q634.8 897 634.8 900V906Q634.8 909 631.8 909H576.1Z" class="out"/>
+<circle cx="628.8" cy="903" r="3.5" class="dot"/>
+<circle cx="634.8" cy="903" r="3.5" class="dot"/>
+<circle cx="655.4" cy="903" r="3.5" class="dot"/>
+<text x="856" y="907.5" class="t2" font-size="12" text-anchor="end">42 s</text>
 <text x="812" y="907.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<text x="229.3" y="964" class="t" font-size="13" font-weight="600">Forgejo</text>
-<text x="524.7" y="964" class="m" font-size="12" text-anchor="end">50/51 passed</text>
-<line x1="229.3" y1="976" x2="229.3" y2="1312" class="axis"/>
-<text x="229.3" y="1327" class="m" font-size="11">0</text>
-<line x1="293.6" y1="976" x2="293.6" y2="1312" class="grid"/>
-<text x="293.6" y="1327" class="m" font-size="11" text-anchor="middle">100</text>
-<line x1="357.8" y1="976" x2="357.8" y2="1312" class="grid"/>
-<text x="357.8" y="1327" class="m" font-size="11" text-anchor="middle">200 s</text>
-<rect x="229.3" y="982" width="13.1" height="12" class="tools"/>
-<path d="M244.4 982H294.3Q297.3 982 297.3 985V991Q297.3 994 294.3 994H244.4Z" class="out"/>
-<circle cx="287.6" cy="988" r="3.5" class="dot"/>
-<circle cx="290.8" cy="988" r="3.5" class="dot"/>
-<circle cx="303.9" cy="988" r="3.5" class="dot"/>
-<circle cx="354.9" cy="988" r="3.5" class="dot"/>
-<text x="524.7" y="992.5" class="t2" font-size="12" text-anchor="end">106 s</text>
-<text x="480.7" y="992.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1006" width="13.9" height="12" class="tools"/>
-<path d="M245.2 1006H291.5Q294.5 1006 294.5 1009V1015Q294.5 1018 291.5 1018H245.2Z" class="out"/>
-<circle cx="293.1" cy="1012" r="3.5" class="dot"/>
-<circle cx="293.6" cy="1012" r="3.5" class="dot"/>
-<circle cx="295.3" cy="1012" r="3.5" class="dot"/>
-<circle cx="343.7" cy="1012" r="3.5" class="dot"/>
-<text x="524.7" y="1016.5" class="t2" font-size="12" text-anchor="end">101 s</text>
-<text x="480.7" y="1016.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1030" width="12.7" height="12" class="tools"/>
-<path d="M244 1030H261.3Q264.3 1030 264.3 1033V1039Q264.3 1042 261.3 1042H244Z" class="out"/>
-<circle cx="262.4" cy="1036" r="3.5" class="dot"/>
-<circle cx="263.5" cy="1036" r="3.5" class="dot"/>
-<circle cx="263.7" cy="1036" r="3.5" class="dot"/>
-<circle cx="264.8" cy="1036" r="3.5" class="dot"/>
-<circle cx="267.8" cy="1036" r="3.5" class="dot"/>
-<circle cx="268.1" cy="1036" r="3.5" class="dot"/>
-<text x="524.7" y="1040.5" class="t2" font-size="12" text-anchor="end">54 s</text>
-<text x="480.7" y="1040.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="1054" width="14.5" height="12" class="tools"/>
-<path d="M245.8 1054H265.7Q268.7 1054 268.7 1057V1063Q268.7 1066 265.7 1066H245.8Z" class="out"/>
-<circle cx="258.4" cy="1060" r="3.5" class="dot"/>
-<circle cx="265.2" cy="1060" r="3.5" class="dot"/>
-<circle cx="272.3" cy="1060" r="3.5" class="dot"/>
-<circle cx="276.3" cy="1060" r="3.5" class="dot"/>
-<text x="524.7" y="1064.5" class="t2" font-size="12" text-anchor="end">61 s</text>
+<rect x="560.7" y="921" width="14.7" height="12" class="tools"/>
+<path d="M577.4 921H632.9Q635.9 921 635.9 924V930Q635.9 933 632.9 933H577.4Z" class="out"/>
+<circle cx="633.9" cy="927" r="3.5" class="dot"/>
+<circle cx="635.9" cy="927" r="3.5" class="dot"/>
+<circle cx="650.9" cy="927" r="3.5" class="dot"/>
+<text x="856" y="931.5" class="t2" font-size="12" text-anchor="end">42 s</text>
+<text x="812" y="931.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="945" width="12.8" height="12" class="tools"/>
+<path d="M575.4 945H610.5Q613.5 945 613.5 948V954Q613.5 957 610.5 957H575.4Z" class="out"/>
+<circle cx="601.8" cy="951" r="3.5" class="dot"/>
+<circle cx="613.5" cy="951" r="3.5" class="dot"/>
+<circle cx="632.1" cy="951" r="3.5" class="dot"/>
+<text x="856" y="955.5" class="t2" font-size="12" text-anchor="end">30 s</text>
+<text x="812" y="955.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<text x="229.3" y="1012" class="t" font-size="13" font-weight="600">Forgejo</text>
+<text x="524.7" y="1012" class="m" font-size="12" text-anchor="end">53/54 passed</text>
+<line x1="229.3" y1="1024" x2="229.3" y2="1384" class="axis"/>
+<text x="229.3" y="1399" class="m" font-size="11">0</text>
+<line x1="292.3" y1="1024" x2="292.3" y2="1384" class="grid"/>
+<text x="292.3" y="1399" class="m" font-size="11" text-anchor="middle">100</text>
+<line x1="355.3" y1="1024" x2="355.3" y2="1384" class="grid"/>
+<text x="355.3" y="1399" class="m" font-size="11" text-anchor="middle">200 s</text>
+<rect x="229.3" y="1030" width="12.8" height="12" class="tools"/>
+<path d="M244.2 1030H293Q296 1030 296 1033V1039Q296 1042 293 1042H244.2Z" class="out"/>
+<circle cx="286.5" cy="1036" r="3.5" class="dot"/>
+<circle cx="289.6" cy="1036" r="3.5" class="dot"/>
+<circle cx="302.5" cy="1036" r="3.5" class="dot"/>
+<circle cx="352.4" cy="1036" r="3.5" class="dot"/>
+<text x="524.7" y="1040.5" class="t2" font-size="12" text-anchor="end">106 s</text>
+<text x="480.7" y="1040.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1054" width="13.6" height="12" class="tools"/>
+<path d="M244.9 1054H290.2Q293.2 1054 293.2 1057V1063Q293.2 1066 290.2 1066H244.9Z" class="out"/>
+<circle cx="291.8" cy="1060" r="3.5" class="dot"/>
+<circle cx="292.3" cy="1060" r="3.5" class="dot"/>
+<circle cx="294" cy="1060" r="3.5" class="dot"/>
+<circle cx="341.5" cy="1060" r="3.5" class="dot"/>
+<text x="524.7" y="1064.5" class="t2" font-size="12" text-anchor="end">101 s</text>
 <text x="480.7" y="1064.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1078" width="17.2" height="12" class="tools"/>
-<path d="M248.6 1078H262.7Q265.7 1078 265.7 1081V1087Q265.7 1090 262.7 1090H248.6Z" class="out"/>
-<circle cx="261.5" cy="1084" r="3.5" class="dot"/>
-<circle cx="263.1" cy="1084" r="3.5" class="dot"/>
-<circle cx="265.1" cy="1084" r="3.5" class="dot"/>
-<circle cx="266.3" cy="1084" r="3.5" class="dot"/>
-<circle cx="268.7" cy="1084" r="3.5" class="dot"/>
-<circle cx="270.3" cy="1084" r="3.5" class="dot"/>
-<text x="524.7" y="1088.5" class="t2" font-size="12" text-anchor="end">57 s</text>
+<rect x="229.3" y="1078" width="12.4" height="12" class="tools"/>
+<path d="M243.8 1078H260.6Q263.6 1078 263.6 1081V1087Q263.6 1090 260.6 1090H243.8Z" class="out"/>
+<circle cx="261.7" cy="1084" r="3.5" class="dot"/>
+<circle cx="262.8" cy="1084" r="3.5" class="dot"/>
+<circle cx="263" cy="1084" r="3.5" class="dot"/>
+<circle cx="264.1" cy="1084" r="3.5" class="dot"/>
+<circle cx="267.1" cy="1084" r="3.5" class="dot"/>
+<circle cx="267.3" cy="1084" r="3.5" class="dot"/>
+<text x="524.7" y="1088.5" class="t2" font-size="12" text-anchor="end">54 s</text>
 <text x="480.7" y="1088.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="1102" width="17.9" height="12" class="tools"/>
-<path d="M249.3 1102H260.9Q263.9 1102 263.9 1105V1111Q263.9 1114 260.9 1114H249.3Z" class="out"/>
-<circle cx="257.2" cy="1108" r="3.5" class="dot"/>
-<circle cx="260.6" cy="1108" r="3.5" class="dot"/>
-<circle cx="267.2" cy="1108" r="3.5" class="dot"/>
-<circle cx="273.2" cy="1108" r="3.5" class="dot"/>
-<text x="524.7" y="1112.5" class="t2" font-size="12" text-anchor="end">54 s</text>
+<rect x="229.3" y="1102" width="14.2" height="12" class="tools"/>
+<path d="M245.5 1102H265Q268 1102 268 1105V1111Q268 1114 265 1114H245.5Z" class="out"/>
+<circle cx="257.9" cy="1108" r="3.5" class="dot"/>
+<circle cx="264.5" cy="1108" r="3.5" class="dot"/>
+<circle cx="271.4" cy="1108" r="3.5" class="dot"/>
+<circle cx="275.4" cy="1108" r="3.5" class="dot"/>
+<text x="524.7" y="1112.5" class="t2" font-size="12" text-anchor="end">61 s</text>
 <text x="480.7" y="1112.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1126" width="14" height="12" class="tools"/>
-<path d="M245.3 1126H278.1Q281.1 1126 281.1 1129V1135Q281.1 1138 278.1 1138H245.3Z" class="out"/>
-<circle cx="272" cy="1132" r="3.5" class="dot"/>
-<circle cx="275.8" cy="1132" r="3.5" class="dot"/>
-<circle cx="286.4" cy="1132" r="3.5" class="dot"/>
-<circle cx="318.1" cy="1132" r="3" class="miss"/>
-<text x="524.7" y="1136.5" class="t2" font-size="12" text-anchor="end">81 s</text>
-<text x="480.7" y="1136.5" class="t2" font-size="12" text-anchor="end" font-weight="600">3/4</text>
-<rect x="229.3" y="1150" width="14.7" height="12" class="tools"/>
-<path d="M246.1 1150H381.3Q384.3 1150 384.3 1153V1159Q384.3 1162 381.3 1162H246.1Z" class="out"/>
-<circle cx="382.5" cy="1156" r="3.5" class="dot"/>
-<circle cx="384.3" cy="1156" r="3.5" class="dot"/>
-<circle cx="403.3" cy="1156" r="3.5" class="dot"/>
-<text x="524.7" y="1160.5" class="t2" font-size="12" text-anchor="end">241 s</text>
-<text x="480.7" y="1160.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1174" width="13.6" height="12" class="tools"/>
-<path d="M245 1174H307Q310 1174 310 1177V1183Q310 1186 307 1186H245Z" class="out"/>
-<circle cx="304.4" cy="1180" r="3.5" class="dot"/>
-<circle cx="310" cy="1180" r="3.5" class="dot"/>
-<circle cx="337.4" cy="1180" r="3.5" class="dot"/>
-<text x="524.7" y="1184.5" class="t2" font-size="12" text-anchor="end">126 s</text>
-<text x="480.7" y="1184.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1198" width="20.7" height="12" class="tools"/>
-<rect x="252" y="1198" width="154.6" height="12" class="out"/>
-<line x1="394.7" y1="1212" x2="398.7" y2="1196" class="cut"/>
-<line x1="399.7" y1="1212" x2="403.7" y2="1196" class="cut"/>
-<circle cx="412.7" cy="1204" r="3.5" class="dot"/>
-<text x="524.7" y="1208.5" class="t2" font-size="12" text-anchor="end">312 s</text>
-<text x="480.7" y="1208.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="229.3" y="1222" width="13.9" height="12" class="tools"/>
-<path d="M245.3 1222H280.1Q283.1 1222 283.1 1225V1231Q283.1 1234 280.1 1234H245.3Z" class="out"/>
-<circle cx="277.7" cy="1228" r="3.5" class="dot"/>
-<circle cx="283.1" cy="1228" r="3.5" class="dot"/>
-<circle cx="297.7" cy="1228" r="3.5" class="dot"/>
-<text x="524.7" y="1232.5" class="t2" font-size="12" text-anchor="end">84 s</text>
+<rect x="229.3" y="1126" width="16.9" height="12" class="tools"/>
+<path d="M248.2 1126H262Q265 1126 265 1129V1135Q265 1138 262 1138H248.2Z" class="out"/>
+<circle cx="260.9" cy="1132" r="3.5" class="dot"/>
+<circle cx="262.5" cy="1132" r="3.5" class="dot"/>
+<circle cx="264.4" cy="1132" r="3.5" class="dot"/>
+<circle cx="265.6" cy="1132" r="3.5" class="dot"/>
+<circle cx="267.9" cy="1132" r="3.5" class="dot"/>
+<circle cx="269.5" cy="1132" r="3.5" class="dot"/>
+<text x="524.7" y="1136.5" class="t2" font-size="12" text-anchor="end">57 s</text>
+<text x="480.7" y="1136.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="229.3" y="1150" width="17.6" height="12" class="tools"/>
+<path d="M248.9 1150H260.2Q263.2 1150 263.2 1153V1159Q263.2 1162 260.2 1162H248.9Z" class="out"/>
+<circle cx="256.7" cy="1156" r="3.5" class="dot"/>
+<circle cx="260" cy="1156" r="3.5" class="dot"/>
+<circle cx="266.5" cy="1156" r="3.5" class="dot"/>
+<circle cx="272.4" cy="1156" r="3.5" class="dot"/>
+<text x="524.7" y="1160.5" class="t2" font-size="12" text-anchor="end">54 s</text>
+<text x="480.7" y="1160.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1174" width="13.7" height="12" class="tools"/>
+<path d="M245.1 1174H277.1Q280.1 1174 280.1 1177V1183Q280.1 1186 277.1 1186H245.1Z" class="out"/>
+<circle cx="271.2" cy="1180" r="3.5" class="dot"/>
+<circle cx="274.9" cy="1180" r="3.5" class="dot"/>
+<circle cx="285.3" cy="1180" r="3.5" class="dot"/>
+<circle cx="316.4" cy="1180" r="3" class="miss"/>
+<text x="524.7" y="1184.5" class="t2" font-size="12" text-anchor="end">81 s</text>
+<text x="480.7" y="1184.5" class="t2" font-size="12" text-anchor="end" font-weight="600">3/4</text>
+<rect x="229.3" y="1198" width="14.4" height="12" class="tools"/>
+<path d="M245.8 1198H378.3Q381.3 1198 381.3 1201V1207Q381.3 1210 378.3 1210H245.8Z" class="out"/>
+<circle cx="379.5" cy="1204" r="3.5" class="dot"/>
+<circle cx="381.3" cy="1204" r="3.5" class="dot"/>
+<circle cx="399.9" cy="1204" r="3.5" class="dot"/>
+<text x="524.7" y="1208.5" class="t2" font-size="12" text-anchor="end">241 s</text>
+<text x="480.7" y="1208.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="1222" width="13.4" height="12" class="tools"/>
+<path d="M244.7 1222H305.4Q308.4 1222 308.4 1225V1231Q308.4 1234 305.4 1234H244.7Z" class="out"/>
+<circle cx="302.9" cy="1228" r="3.5" class="dot"/>
+<circle cx="308.4" cy="1228" r="3.5" class="dot"/>
+<circle cx="335.3" cy="1228" r="3.5" class="dot"/>
+<text x="524.7" y="1232.5" class="t2" font-size="12" text-anchor="end">126 s</text>
 <text x="480.7" y="1232.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1246" width="20" height="12" class="tools"/>
-<path d="M251.3 1246H369.4Q372.4 1246 372.4 1249V1255Q372.4 1258 369.4 1258H251.3Z" class="out"/>
-<circle cx="337.9" cy="1252" r="3.5" class="dot"/>
-<circle cx="372.4" cy="1252" r="3.5" class="dot"/>
-<circle cx="399.9" cy="1252" r="3.5" class="dot"/>
-<text x="524.7" y="1256.5" class="t2" font-size="12" text-anchor="end">223 s</text>
-<text x="480.7" y="1256.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1270" width="16" height="12" class="tools"/>
-<path d="M247.3 1270H315.1Q318.1 1270 318.1 1273V1279Q318.1 1282 315.1 1282H247.3Z" class="out"/>
-<circle cx="300.6" cy="1276" r="3.5" class="dot"/>
-<circle cx="318.1" cy="1276" r="3.5" class="dot"/>
-<circle cx="321.1" cy="1276" r="3.5" class="dot"/>
-<text x="524.7" y="1280.5" class="t2" font-size="12" text-anchor="end">138 s</text>
+<rect x="229.3" y="1246" width="20.3" height="12" class="tools"/>
+<rect x="251.6" y="1246" width="155" height="12" class="out"/>
+<line x1="394.7" y1="1260" x2="398.7" y2="1244" class="cut"/>
+<line x1="399.7" y1="1260" x2="403.7" y2="1244" class="cut"/>
+<circle cx="412.7" cy="1252" r="3.5" class="dot"/>
+<text x="524.7" y="1256.5" class="t2" font-size="12" text-anchor="end">312 s</text>
+<text x="480.7" y="1256.5" class="t" font-size="12" text-anchor="end">1/1</text>
+<rect x="229.3" y="1270" width="13.7" height="12" class="tools"/>
+<path d="M245 1270H279Q282 1270 282 1273V1279Q282 1282 279 1282H245Z" class="out"/>
+<circle cx="276.7" cy="1276" r="3.5" class="dot"/>
+<circle cx="282" cy="1276" r="3.5" class="dot"/>
+<circle cx="296.4" cy="1276" r="3.5" class="dot"/>
+<text x="524.7" y="1280.5" class="t2" font-size="12" text-anchor="end">84 s</text>
 <text x="480.7" y="1280.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1294" width="17.3" height="12" class="tools"/>
-<path d="M248.6 1294H282Q285 1294 285 1297V1303Q285 1306 282 1306H248.6Z" class="out"/>
-<circle cx="278.8" cy="1300" r="3.5" class="dot"/>
-<circle cx="285" cy="1300" r="3.5" class="dot"/>
-<circle cx="285.3" cy="1300" r="3.5" class="dot"/>
-<text x="524.7" y="1304.5" class="t2" font-size="12" text-anchor="end">87 s</text>
+<rect x="229.3" y="1294" width="19.6" height="12" class="tools"/>
+<path d="M250.9 1294H366.6Q369.6 1294 369.6 1297V1303Q369.6 1306 366.6 1306H250.9Z" class="out"/>
+<circle cx="335.7" cy="1300" r="3.5" class="dot"/>
+<circle cx="369.6" cy="1300" r="3.5" class="dot"/>
+<circle cx="396.5" cy="1300" r="3.5" class="dot"/>
+<text x="524.7" y="1304.5" class="t2" font-size="12" text-anchor="end">223 s</text>
 <text x="480.7" y="1304.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<text x="24" y="992.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
-<text x="213.3" y="992.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1016.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
-<text x="213.3" y="1016.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1040.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
+<rect x="229.3" y="1318" width="15.7" height="12" class="tools"/>
+<path d="M247 1318H313.3Q316.3 1318 316.3 1321V1327Q316.3 1330 313.3 1330H247Z" class="out"/>
+<circle cx="299.2" cy="1324" r="3.5" class="dot"/>
+<circle cx="316.3" cy="1324" r="3.5" class="dot"/>
+<circle cx="319.4" cy="1324" r="3.5" class="dot"/>
+<text x="524.7" y="1328.5" class="t2" font-size="12" text-anchor="end">138 s</text>
+<text x="480.7" y="1328.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="1342" width="16.3" height="12" class="tools"/>
+<path d="M247.6 1342H303.6Q306.6 1342 306.6 1345V1351Q306.6 1354 303.6 1354H247.6Z" class="out"/>
+<circle cx="291.5" cy="1348" r="3.5" class="dot"/>
+<circle cx="306.6" cy="1348" r="3.5" class="dot"/>
+<circle cx="315.5" cy="1348" r="3.5" class="dot"/>
+<text x="524.7" y="1352.5" class="t2" font-size="12" text-anchor="end">123 s</text>
+<text x="480.7" y="1352.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="1366" width="16.9" height="12" class="tools"/>
+<path d="M248.3 1366H280.9Q283.9 1366 283.9 1369V1375Q283.9 1378 280.9 1378H248.3Z" class="out"/>
+<circle cx="277.8" cy="1372" r="3.5" class="dot"/>
+<circle cx="283.9" cy="1372" r="3.5" class="dot"/>
+<circle cx="284.2" cy="1372" r="3.5" class="dot"/>
+<text x="524.7" y="1376.5" class="t2" font-size="12" text-anchor="end">87 s</text>
+<text x="480.7" y="1376.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<text x="24" y="1040.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
 <text x="213.3" y="1040.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1064.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
+<text x="24" y="1064.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
 <text x="213.3" y="1064.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1088.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
+<text x="24" y="1088.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
 <text x="213.3" y="1088.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1112.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
-<text x="213.3" y="1112.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1136.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
-<text x="213.3" y="1136.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1160.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
-<text x="213.3" y="1160.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1184.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
-<text x="213.3" y="1184.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1208.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
-<text x="213.3" y="1208.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1232.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
-<text x="213.3" y="1232.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1256.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
+<text x="24" y="1112.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
+<text x="213.3" y="1112.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1136.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
+<text x="213.3" y="1136.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1160.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
+<text x="213.3" y="1160.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1184.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
+<text x="213.3" y="1184.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1208.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
+<text x="213.3" y="1208.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1232.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
+<text x="213.3" y="1232.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1256.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
 <text x="213.3" y="1256.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1280.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
+<text x="24" y="1280.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
 <text x="213.3" y="1280.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1304.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="24" y="1304.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
 <text x="213.3" y="1304.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="560.7" y="964" class="t" font-size="13" font-weight="600">Form with dropdowns</text>
-<text x="856" y="964" class="m" font-size="12" text-anchor="end">47/51 passed</text>
-<line x1="560.7" y1="976" x2="560.7" y2="1312" class="axis"/>
-<text x="560.7" y="1327" class="m" font-size="11">0</text>
-<line x1="628.4" y1="976" x2="628.4" y2="1312" class="grid"/>
-<text x="628.4" y="1327" class="m" font-size="11" text-anchor="middle">200</text>
-<line x1="696.1" y1="976" x2="696.1" y2="1312" class="grid"/>
-<text x="696.1" y="1327" class="m" font-size="11" text-anchor="middle">400 s</text>
-<rect x="560.7" y="982" width="10.9" height="12" class="tools"/>
-<path d="M573.6 982H597.4Q600.4 982 600.4 985V991Q600.4 994 597.4 994H573.6Z" class="out"/>
-<circle cx="588.5" cy="988" r="3.5" class="dot"/>
-<circle cx="600.4" cy="988" r="3.5" class="dot"/>
-<circle cx="600.5" cy="988" r="3.5" class="dot"/>
-<circle cx="648.7" cy="988" r="3.5" class="dot"/>
-<text x="856" y="992.5" class="t2" font-size="12" text-anchor="end">117 s</text>
-<text x="812" y="992.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1006" width="13.9" height="12" class="tools"/>
-<path d="M576.6 1006H586.2Q589.2 1006 589.2 1009V1015Q589.2 1018 586.2 1018H576.6Z" class="out"/>
-<circle cx="586.8" cy="1012" r="3.5" class="dot"/>
-<circle cx="589.1" cy="1012" r="3.5" class="dot"/>
-<circle cx="589.3" cy="1012" r="3.5" class="dot"/>
-<circle cx="589.7" cy="1012" r="3.5" class="dot"/>
-<text x="856" y="1016.5" class="t2" font-size="12" text-anchor="end">84 s</text>
-<text x="812" y="1016.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1030" width="11.4" height="12" class="tools"/>
-<path d="M574 1030H584.3Q587.3 1030 587.3 1033V1039Q587.3 1042 584.3 1042H574Z" class="out"/>
-<circle cx="583.5" cy="1036" r="3.5" class="dot"/>
-<circle cx="584.4" cy="1036" r="3.5" class="dot"/>
-<circle cx="587.3" cy="1036" r="3.5" class="dot"/>
-<circle cx="587.4" cy="1036" r="3.5" class="dot"/>
-<circle cx="590.9" cy="1036" r="3.5" class="dot"/>
-<circle cx="591.2" cy="1036" r="3.5" class="dot"/>
-<text x="856" y="1040.5" class="t2" font-size="12" text-anchor="end">79 s</text>
-<text x="812" y="1040.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="1054" width="13.6" height="12" class="tools"/>
-<path d="M576.3 1054H584.7Q587.7 1054 587.7 1057V1063Q587.7 1066 584.7 1066H576.3Z" class="out"/>
-<circle cx="587.1" cy="1060" r="3.5" class="dot"/>
-<circle cx="587.3" cy="1060" r="3.5" class="dot"/>
-<circle cx="588" cy="1060" r="3.5" class="dot"/>
-<circle cx="590.5" cy="1060" r="3.5" class="dot"/>
-<text x="856" y="1064.5" class="t2" font-size="12" text-anchor="end">80 s</text>
+<text x="24" y="1328.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
+<text x="213.3" y="1328.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1352.5" class="t" font-size="12.5" font-weight="600">MiniMax M4</text>
+<text x="213.3" y="1352.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1376.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="213.3" y="1376.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="560.7" y="1012" class="t" font-size="13" font-weight="600">Form with dropdowns</text>
+<text x="856" y="1012" class="m" font-size="12" text-anchor="end">48/54 passed</text>
+<line x1="560.7" y1="1024" x2="560.7" y2="1384" class="axis"/>
+<text x="560.7" y="1399" class="m" font-size="11">0</text>
+<line x1="628.4" y1="1024" x2="628.4" y2="1384" class="grid"/>
+<text x="628.4" y="1399" class="m" font-size="11" text-anchor="middle">200</text>
+<line x1="696.1" y1="1024" x2="696.1" y2="1384" class="grid"/>
+<text x="696.1" y="1399" class="m" font-size="11" text-anchor="middle">400 s</text>
+<rect x="560.7" y="1030" width="10.9" height="12" class="tools"/>
+<path d="M573.6 1030H597.4Q600.4 1030 600.4 1033V1039Q600.4 1042 597.4 1042H573.6Z" class="out"/>
+<circle cx="588.5" cy="1036" r="3.5" class="dot"/>
+<circle cx="600.4" cy="1036" r="3.5" class="dot"/>
+<circle cx="600.5" cy="1036" r="3.5" class="dot"/>
+<circle cx="648.7" cy="1036" r="3.5" class="dot"/>
+<text x="856" y="1040.5" class="t2" font-size="12" text-anchor="end">117 s</text>
+<text x="812" y="1040.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1054" width="13.9" height="12" class="tools"/>
+<path d="M576.6 1054H586.2Q589.2 1054 589.2 1057V1063Q589.2 1066 586.2 1066H576.6Z" class="out"/>
+<circle cx="586.8" cy="1060" r="3.5" class="dot"/>
+<circle cx="589.1" cy="1060" r="3.5" class="dot"/>
+<circle cx="589.3" cy="1060" r="3.5" class="dot"/>
+<circle cx="589.7" cy="1060" r="3.5" class="dot"/>
+<text x="856" y="1064.5" class="t2" font-size="12" text-anchor="end">84 s</text>
 <text x="812" y="1064.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1078" width="11.9" height="12" class="tools"/>
-<path d="M574.6 1078H583.3Q586.3 1078 586.3 1081V1087Q586.3 1090 583.3 1090H574.6Z" class="out"/>
-<circle cx="584.7" cy="1084" r="3" class="miss"/>
-<circle cx="585.7" cy="1084" r="3.5" class="dot"/>
-<circle cx="586.1" cy="1084" r="3.5" class="dot"/>
-<circle cx="586.5" cy="1084" r="3.5" class="dot"/>
-<circle cx="587.9" cy="1084" r="3.5" class="dot"/>
-<circle cx="608.6" cy="1084" r="3.5" class="dot"/>
-<text x="856" y="1088.5" class="t2" font-size="12" text-anchor="end">76 s</text>
-<text x="812" y="1088.5" class="t2" font-size="12" text-anchor="end" font-weight="600">5/6</text>
-<rect x="560.7" y="1102" width="13.8" height="12" class="tools"/>
-<path d="M576.5 1102H583.3Q586.3 1102 586.3 1105V1111Q586.3 1114 583.3 1114H576.5Z" class="out"/>
-<circle cx="584.3" cy="1108" r="3.5" class="dot"/>
-<circle cx="585.7" cy="1108" r="3.5" class="dot"/>
-<circle cx="586.9" cy="1108" r="3.5" class="dot"/>
-<circle cx="591.3" cy="1108" r="3.5" class="dot"/>
-<text x="856" y="1112.5" class="t2" font-size="12" text-anchor="end">76 s</text>
+<rect x="560.7" y="1078" width="11.4" height="12" class="tools"/>
+<path d="M574 1078H584.3Q587.3 1078 587.3 1081V1087Q587.3 1090 584.3 1090H574Z" class="out"/>
+<circle cx="583.5" cy="1084" r="3.5" class="dot"/>
+<circle cx="584.4" cy="1084" r="3.5" class="dot"/>
+<circle cx="587.3" cy="1084" r="3.5" class="dot"/>
+<circle cx="587.4" cy="1084" r="3.5" class="dot"/>
+<circle cx="590.9" cy="1084" r="3.5" class="dot"/>
+<circle cx="591.2" cy="1084" r="3.5" class="dot"/>
+<text x="856" y="1088.5" class="t2" font-size="12" text-anchor="end">79 s</text>
+<text x="812" y="1088.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="1102" width="13.6" height="12" class="tools"/>
+<path d="M576.3 1102H584.7Q587.7 1102 587.7 1105V1111Q587.7 1114 584.7 1114H576.3Z" class="out"/>
+<circle cx="587.1" cy="1108" r="3.5" class="dot"/>
+<circle cx="587.3" cy="1108" r="3.5" class="dot"/>
+<circle cx="588" cy="1108" r="3.5" class="dot"/>
+<circle cx="590.5" cy="1108" r="3.5" class="dot"/>
+<text x="856" y="1112.5" class="t2" font-size="12" text-anchor="end">80 s</text>
 <text x="812" y="1112.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1126" width="13.7" height="12" class="tools"/>
-<path d="M576.3 1126H601.8Q604.8 1126 604.8 1129V1135Q604.8 1138 601.8 1138H576.3Z" class="out"/>
-<circle cx="596.4" cy="1132" r="3.5" class="dot"/>
-<circle cx="603.4" cy="1132" r="3.5" class="dot"/>
-<circle cx="606.2" cy="1132" r="3.5" class="dot"/>
-<circle cx="606.4" cy="1132" r="3.5" class="dot"/>
-<text x="856" y="1136.5" class="t2" font-size="12" text-anchor="end">130 s</text>
-<text x="812" y="1136.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1150" width="13" height="12" class="tools"/>
-<path d="M575.7 1150H651.4Q654.4 1150 654.4 1153V1159Q654.4 1162 651.4 1162H575.7Z" class="out"/>
-<circle cx="648.1" cy="1156" r="3.5" class="dot"/>
-<circle cx="654.4" cy="1156" r="3.5" class="dot"/>
-<circle cx="665.6" cy="1156" r="3.5" class="dot"/>
-<text x="856" y="1160.5" class="t2" font-size="12" text-anchor="end">277 s</text>
-<text x="812" y="1160.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1174" width="13.2" height="12" class="tools"/>
-<path d="M575.8 1174H610Q613 1174 613 1177V1183Q613 1186 610 1186H575.8Z" class="out"/>
-<circle cx="612.1" cy="1180" r="3.5" class="dot"/>
-<circle cx="613" cy="1180" r="3.5" class="dot"/>
-<circle cx="621.4" cy="1180" r="3.5" class="dot"/>
-<text x="856" y="1184.5" class="t2" font-size="12" text-anchor="end">155 s</text>
-<text x="812" y="1184.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1198" width="14.8" height="12" class="tools"/>
-<path d="M577.5 1198H654.7Q657.7 1198 657.7 1201V1207Q657.7 1210 654.7 1210H577.5Z" class="out"/>
-<circle cx="657.7" cy="1204" r="3.5" class="dot"/>
-<text x="856" y="1208.5" class="t2" font-size="12" text-anchor="end">287 s</text>
-<text x="812" y="1208.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="560.7" y="1222" width="18" height="12" class="tools"/>
-<path d="M580.7 1222H628.9Q631.9 1222 631.9 1225V1231Q631.9 1234 628.9 1234H580.7Z" class="out"/>
-<circle cx="614.1" cy="1228" r="3.5" class="dot"/>
-<circle cx="631.9" cy="1228" r="3" class="miss"/>
-<circle cx="731.2" cy="1228" r="3.5" class="dot"/>
-<text x="856" y="1232.5" class="t2" font-size="12" text-anchor="end">210 s</text>
-<text x="812" y="1232.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="560.7" y="1246" width="17.9" height="12" class="tools"/>
-<path d="M580.6 1246H690.3Q693.3 1246 693.3 1249V1255Q693.3 1258 690.3 1258H580.6Z" class="out"/>
-<circle cx="644.4" cy="1252" r="3.5" class="dot"/>
-<circle cx="693.3" cy="1252" r="3.5" class="dot"/>
-<circle cx="697.4" cy="1252" r="3.5" class="dot"/>
-<text x="856" y="1256.5" class="t2" font-size="12" text-anchor="end">392 s</text>
-<text x="812" y="1256.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1270" width="16.4" height="12" class="tools"/>
-<path d="M579.1 1270H704.2Q707.2 1270 707.2 1273V1279Q707.2 1282 704.2 1282H579.1Z" class="out"/>
-<circle cx="656.7" cy="1276" r="3.5" class="dot"/>
-<circle cx="707.2" cy="1276" r="3.5" class="dot"/>
-<circle cx="725.4" cy="1276" r="3.5" class="dot"/>
-<text x="856" y="1280.5" class="t2" font-size="12" text-anchor="end">433 s</text>
-<text x="812" y="1280.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1294" width="17.6" height="12" class="tools"/>
-<path d="M580.3 1294H648Q651 1294 651 1297V1303Q651 1306 648 1306H580.3Z" class="out"/>
-<circle cx="643.1" cy="1300" r="3" class="miss"/>
-<circle cx="651" cy="1300" r="3" class="miss"/>
-<circle cx="673.6" cy="1300" r="3.5" class="dot"/>
-<text x="856" y="1304.5" class="t2" font-size="12" text-anchor="end">267 s</text>
-<text x="812" y="1304.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
-<text x="229.3" y="1361" class="t" font-size="13" font-weight="600">Form without dropdowns</text>
-<text x="524.7" y="1361" class="m" font-size="12" text-anchor="end">44/51 passed</text>
-<line x1="229.3" y1="1373" x2="229.3" y2="1709" class="axis"/>
-<text x="229.3" y="1724" class="m" font-size="11">0</text>
-<line x1="299.7" y1="1373" x2="299.7" y2="1709" class="grid"/>
-<text x="299.7" y="1724" class="m" font-size="11" text-anchor="middle">100</text>
-<line x1="370.1" y1="1373" x2="370.1" y2="1709" class="grid"/>
-<text x="370.1" y="1724" class="m" font-size="11" text-anchor="middle">200 s</text>
-<rect x="229.3" y="1379" width="23.3" height="12" class="tools"/>
-<path d="M254.6 1379H312.2Q315.2 1379 315.2 1382V1388Q315.2 1391 312.2 1391H254.6Z" class="out"/>
-<circle cx="287.5" cy="1385" r="3.5" class="dot"/>
-<circle cx="312" cy="1385" r="3.5" class="dot"/>
-<circle cx="318.4" cy="1385" r="3.5" class="dot"/>
-<circle cx="351.9" cy="1385" r="3.5" class="dot"/>
-<text x="524.7" y="1389.5" class="t2" font-size="12" text-anchor="end">122 s</text>
-<text x="480.7" y="1389.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1403" width="27.1" height="12" class="tools"/>
-<path d="M258.5 1403H280.9Q283.9 1403 283.9 1406V1412Q283.9 1415 280.9 1415H258.5Z" class="out"/>
-<circle cx="275.9" cy="1409" r="3.5" class="dot"/>
-<circle cx="283" cy="1409" r="3.5" class="dot"/>
-<circle cx="284.8" cy="1409" r="3.5" class="dot"/>
-<circle cx="285.1" cy="1409" r="3.5" class="dot"/>
-<text x="524.7" y="1413.5" class="t2" font-size="12" text-anchor="end">78 s</text>
-<text x="480.7" y="1413.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1427" width="22.6" height="12" class="tools"/>
-<path d="M254 1427H265.8Q268.8 1427 268.8 1430V1436Q268.8 1439 265.8 1439H254Z" class="out"/>
-<circle cx="266.6" cy="1433" r="3.5" class="dot"/>
-<circle cx="268" cy="1433" r="3.5" class="dot"/>
-<circle cx="268.5" cy="1433" r="3.5" class="dot"/>
-<circle cx="269.1" cy="1433" r="3.5" class="dot"/>
-<circle cx="269.4" cy="1433" r="3.5" class="dot"/>
-<circle cx="270.9" cy="1433" r="3.5" class="dot"/>
-<text x="524.7" y="1437.5" class="t2" font-size="12" text-anchor="end">56 s</text>
-<text x="480.7" y="1437.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="1451" width="21.7" height="12" class="tools"/>
-<path d="M253.1 1451H271.9Q274.9 1451 274.9 1454V1460Q274.9 1463 271.9 1463H253.1Z" class="out"/>
-<circle cx="269.9" cy="1457" r="3.5" class="dot"/>
-<circle cx="271" cy="1457" r="3.5" class="dot"/>
-<circle cx="278.7" cy="1457" r="3.5" class="dot"/>
-<circle cx="279" cy="1457" r="3.5" class="dot"/>
-<text x="524.7" y="1461.5" class="t2" font-size="12" text-anchor="end">65 s</text>
+<rect x="560.7" y="1126" width="11.9" height="12" class="tools"/>
+<path d="M574.6 1126H583.3Q586.3 1126 586.3 1129V1135Q586.3 1138 583.3 1138H574.6Z" class="out"/>
+<circle cx="584.7" cy="1132" r="3" class="miss"/>
+<circle cx="585.7" cy="1132" r="3.5" class="dot"/>
+<circle cx="586.1" cy="1132" r="3.5" class="dot"/>
+<circle cx="586.5" cy="1132" r="3.5" class="dot"/>
+<circle cx="587.9" cy="1132" r="3.5" class="dot"/>
+<circle cx="608.6" cy="1132" r="3.5" class="dot"/>
+<text x="856" y="1136.5" class="t2" font-size="12" text-anchor="end">76 s</text>
+<text x="812" y="1136.5" class="t2" font-size="12" text-anchor="end" font-weight="600">5/6</text>
+<rect x="560.7" y="1150" width="13.8" height="12" class="tools"/>
+<path d="M576.5 1150H583.3Q586.3 1150 586.3 1153V1159Q586.3 1162 583.3 1162H576.5Z" class="out"/>
+<circle cx="584.3" cy="1156" r="3.5" class="dot"/>
+<circle cx="585.7" cy="1156" r="3.5" class="dot"/>
+<circle cx="586.9" cy="1156" r="3.5" class="dot"/>
+<circle cx="591.3" cy="1156" r="3.5" class="dot"/>
+<text x="856" y="1160.5" class="t2" font-size="12" text-anchor="end">76 s</text>
+<text x="812" y="1160.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1174" width="13.7" height="12" class="tools"/>
+<path d="M576.3 1174H601.8Q604.8 1174 604.8 1177V1183Q604.8 1186 601.8 1186H576.3Z" class="out"/>
+<circle cx="596.4" cy="1180" r="3.5" class="dot"/>
+<circle cx="603.4" cy="1180" r="3.5" class="dot"/>
+<circle cx="606.2" cy="1180" r="3.5" class="dot"/>
+<circle cx="606.4" cy="1180" r="3.5" class="dot"/>
+<text x="856" y="1184.5" class="t2" font-size="12" text-anchor="end">130 s</text>
+<text x="812" y="1184.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1198" width="13" height="12" class="tools"/>
+<path d="M575.7 1198H651.4Q654.4 1198 654.4 1201V1207Q654.4 1210 651.4 1210H575.7Z" class="out"/>
+<circle cx="648.1" cy="1204" r="3.5" class="dot"/>
+<circle cx="654.4" cy="1204" r="3.5" class="dot"/>
+<circle cx="665.6" cy="1204" r="3.5" class="dot"/>
+<text x="856" y="1208.5" class="t2" font-size="12" text-anchor="end">277 s</text>
+<text x="812" y="1208.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1222" width="13.2" height="12" class="tools"/>
+<path d="M575.8 1222H610Q613 1222 613 1225V1231Q613 1234 610 1234H575.8Z" class="out"/>
+<circle cx="612.1" cy="1228" r="3.5" class="dot"/>
+<circle cx="613" cy="1228" r="3.5" class="dot"/>
+<circle cx="621.4" cy="1228" r="3.5" class="dot"/>
+<text x="856" y="1232.5" class="t2" font-size="12" text-anchor="end">155 s</text>
+<text x="812" y="1232.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1246" width="14.8" height="12" class="tools"/>
+<path d="M577.5 1246H654.7Q657.7 1246 657.7 1249V1255Q657.7 1258 654.7 1258H577.5Z" class="out"/>
+<circle cx="657.7" cy="1252" r="3.5" class="dot"/>
+<text x="856" y="1256.5" class="t2" font-size="12" text-anchor="end">287 s</text>
+<text x="812" y="1256.5" class="t" font-size="12" text-anchor="end">1/1</text>
+<rect x="560.7" y="1270" width="18" height="12" class="tools"/>
+<path d="M580.7 1270H628.9Q631.9 1270 631.9 1273V1279Q631.9 1282 628.9 1282H580.7Z" class="out"/>
+<circle cx="614.1" cy="1276" r="3.5" class="dot"/>
+<circle cx="631.9" cy="1276" r="3" class="miss"/>
+<circle cx="731.2" cy="1276" r="3.5" class="dot"/>
+<text x="856" y="1280.5" class="t2" font-size="12" text-anchor="end">210 s</text>
+<text x="812" y="1280.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
+<rect x="560.7" y="1294" width="17.9" height="12" class="tools"/>
+<path d="M580.6 1294H690.3Q693.3 1294 693.3 1297V1303Q693.3 1306 690.3 1306H580.6Z" class="out"/>
+<circle cx="644.4" cy="1300" r="3.5" class="dot"/>
+<circle cx="693.3" cy="1300" r="3.5" class="dot"/>
+<circle cx="697.4" cy="1300" r="3.5" class="dot"/>
+<text x="856" y="1304.5" class="t2" font-size="12" text-anchor="end">392 s</text>
+<text x="812" y="1304.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1318" width="16.4" height="12" class="tools"/>
+<path d="M579.1 1318H704.2Q707.2 1318 707.2 1321V1327Q707.2 1330 704.2 1330H579.1Z" class="out"/>
+<circle cx="656.7" cy="1324" r="3.5" class="dot"/>
+<circle cx="707.2" cy="1324" r="3.5" class="dot"/>
+<circle cx="725.4" cy="1324" r="3.5" class="dot"/>
+<text x="856" y="1328.5" class="t2" font-size="12" text-anchor="end">433 s</text>
+<text x="812" y="1328.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1342" width="20.4" height="12" class="tools"/>
+<path d="M583.1 1342H646.4Q649.4 1342 649.4 1345V1351Q649.4 1354 646.4 1354H583.1Z" class="out"/>
+<circle cx="620.3" cy="1348" r="3" class="miss"/>
+<circle cx="649.4" cy="1348" r="3.5" class="dot"/>
+<circle cx="674" cy="1348" r="3" class="miss"/>
+<text x="856" y="1352.5" class="t2" font-size="12" text-anchor="end">262 s</text>
+<text x="812" y="1352.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
+<rect x="560.7" y="1366" width="17.6" height="12" class="tools"/>
+<path d="M580.3 1366H648Q651 1366 651 1369V1375Q651 1378 648 1378H580.3Z" class="out"/>
+<circle cx="643.1" cy="1372" r="3" class="miss"/>
+<circle cx="651" cy="1372" r="3" class="miss"/>
+<circle cx="673.6" cy="1372" r="3.5" class="dot"/>
+<text x="856" y="1376.5" class="t2" font-size="12" text-anchor="end">267 s</text>
+<text x="812" y="1376.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
+<text x="229.3" y="1433" class="t" font-size="13" font-weight="600">Form without dropdowns</text>
+<text x="524.7" y="1433" class="m" font-size="12" text-anchor="end">44/54 passed</text>
+<line x1="229.3" y1="1445" x2="229.3" y2="1805" class="axis"/>
+<text x="229.3" y="1820" class="m" font-size="11">0</text>
+<line x1="299.7" y1="1445" x2="299.7" y2="1805" class="grid"/>
+<text x="299.7" y="1820" class="m" font-size="11" text-anchor="middle">100</text>
+<line x1="370.1" y1="1445" x2="370.1" y2="1805" class="grid"/>
+<text x="370.1" y="1820" class="m" font-size="11" text-anchor="middle">200 s</text>
+<rect x="229.3" y="1451" width="23.3" height="12" class="tools"/>
+<path d="M254.6 1451H312.2Q315.2 1451 315.2 1454V1460Q315.2 1463 312.2 1463H254.6Z" class="out"/>
+<circle cx="287.5" cy="1457" r="3.5" class="dot"/>
+<circle cx="312" cy="1457" r="3.5" class="dot"/>
+<circle cx="318.4" cy="1457" r="3.5" class="dot"/>
+<circle cx="351.9" cy="1457" r="3.5" class="dot"/>
+<text x="524.7" y="1461.5" class="t2" font-size="12" text-anchor="end">122 s</text>
 <text x="480.7" y="1461.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1475" width="20.3" height="12" class="tools"/>
-<path d="M251.6 1475H268.5Q271.5 1475 271.5 1478V1484Q271.5 1487 268.5 1487H251.6Z" class="out"/>
-<circle cx="269.1" cy="1481" r="3.5" class="dot"/>
-<circle cx="270.2" cy="1481" r="3.5" class="dot"/>
-<circle cx="271.3" cy="1481" r="3.5" class="dot"/>
-<circle cx="271.8" cy="1481" r="3.5" class="dot"/>
-<circle cx="274.9" cy="1481" r="3.5" class="dot"/>
-<circle cx="279.3" cy="1481" r="3.5" class="dot"/>
-<text x="524.7" y="1485.5" class="t2" font-size="12" text-anchor="end">60 s</text>
-<text x="480.7" y="1485.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="1499" width="25.4" height="12" class="tools"/>
-<path d="M256.8 1499H272.8Q275.8 1499 275.8 1502V1508Q275.8 1511 272.8 1511H256.8Z" class="out"/>
-<circle cx="272.2" cy="1505" r="3.5" class="dot"/>
-<circle cx="275.7" cy="1505" r="3.5" class="dot"/>
-<circle cx="275.9" cy="1505" r="3.5" class="dot"/>
-<circle cx="315" cy="1505" r="3.5" class="dot"/>
-<text x="524.7" y="1509.5" class="t2" font-size="12" text-anchor="end">66 s</text>
-<text x="480.7" y="1509.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1523" width="27.2" height="12" class="tools"/>
-<path d="M258.5 1523H286.4Q289.4 1523 289.4 1526V1532Q289.4 1535 286.4 1535H258.5Z" class="out"/>
-<circle cx="273.7" cy="1529" r="3" class="miss"/>
-<circle cx="288.3" cy="1529" r="3" class="miss"/>
-<circle cx="290.5" cy="1529" r="3" class="miss"/>
-<circle cx="323.6" cy="1529" r="3.5" class="dot"/>
-<text x="524.7" y="1533.5" class="t2" font-size="12" text-anchor="end">85 s</text>
-<text x="480.7" y="1533.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/4</text>
-<rect x="229.3" y="1547" width="26.4" height="12" class="tools"/>
-<path d="M257.7 1547H381.9Q384.9 1547 384.9 1550V1556Q384.9 1559 381.9 1559H257.7Z" class="out"/>
-<circle cx="384.3" cy="1553" r="3.5" class="dot"/>
-<circle cx="384.9" cy="1553" r="3.5" class="dot"/>
-<circle cx="394.3" cy="1553" r="3.5" class="dot"/>
-<text x="524.7" y="1557.5" class="t2" font-size="12" text-anchor="end">221 s</text>
-<text x="480.7" y="1557.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1571" width="23.4" height="12" class="tools"/>
-<path d="M254.7 1571H325.5Q328.5 1571 328.5 1574V1580Q328.5 1583 325.5 1583H254.7Z" class="out"/>
-<circle cx="326.9" cy="1577" r="3.5" class="dot"/>
-<circle cx="328.5" cy="1577" r="3.5" class="dot"/>
-<circle cx="333.1" cy="1577" r="3.5" class="dot"/>
-<text x="524.7" y="1581.5" class="t2" font-size="12" text-anchor="end">141 s</text>
-<text x="480.7" y="1581.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1595" width="27" height="12" class="tools"/>
-<path d="M258.4 1595H382.1Q385.1 1595 385.1 1598V1604Q385.1 1607 382.1 1607H258.4Z" class="out"/>
-<circle cx="385.1" cy="1601" r="3.5" class="dot"/>
-<text x="524.7" y="1605.5" class="t2" font-size="12" text-anchor="end">221 s</text>
-<text x="480.7" y="1605.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="229.3" y="1619" width="27" height="12" class="tools"/>
-<path d="M258.3 1619H368.8Q371.8 1619 371.8 1622V1628Q371.8 1631 368.8 1631H258.3Z" class="out"/>
-<circle cx="346.8" cy="1625" r="3.5" class="dot"/>
-<circle cx="371.8" cy="1625" r="3.5" class="dot"/>
-<circle cx="380" cy="1625" r="3" class="miss"/>
-<text x="524.7" y="1629.5" class="t2" font-size="12" text-anchor="end">202 s</text>
-<text x="480.7" y="1629.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="229.3" y="1643" width="22.9" height="12" class="tools"/>
-<path d="M254.2 1643H312.9Q315.9 1643 315.9 1646V1652Q315.9 1655 312.9 1655H254.2Z" class="out"/>
-<circle cx="308.7" cy="1649" r="3.5" class="dot"/>
-<circle cx="315.9" cy="1649" r="3.5" class="dot"/>
-<circle cx="340.8" cy="1649" r="3.5" class="dot"/>
-<text x="524.7" y="1653.5" class="t2" font-size="12" text-anchor="end">123 s</text>
+<rect x="229.3" y="1475" width="27.1" height="12" class="tools"/>
+<path d="M258.5 1475H280.9Q283.9 1475 283.9 1478V1484Q283.9 1487 280.9 1487H258.5Z" class="out"/>
+<circle cx="275.9" cy="1481" r="3.5" class="dot"/>
+<circle cx="283" cy="1481" r="3.5" class="dot"/>
+<circle cx="284.8" cy="1481" r="3.5" class="dot"/>
+<circle cx="285.1" cy="1481" r="3.5" class="dot"/>
+<text x="524.7" y="1485.5" class="t2" font-size="12" text-anchor="end">78 s</text>
+<text x="480.7" y="1485.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1499" width="22.6" height="12" class="tools"/>
+<path d="M254 1499H265.8Q268.8 1499 268.8 1502V1508Q268.8 1511 265.8 1511H254Z" class="out"/>
+<circle cx="266.6" cy="1505" r="3.5" class="dot"/>
+<circle cx="268" cy="1505" r="3.5" class="dot"/>
+<circle cx="268.5" cy="1505" r="3.5" class="dot"/>
+<circle cx="269.1" cy="1505" r="3.5" class="dot"/>
+<circle cx="269.4" cy="1505" r="3.5" class="dot"/>
+<circle cx="270.9" cy="1505" r="3.5" class="dot"/>
+<text x="524.7" y="1509.5" class="t2" font-size="12" text-anchor="end">56 s</text>
+<text x="480.7" y="1509.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="229.3" y="1523" width="21.7" height="12" class="tools"/>
+<path d="M253.1 1523H271.9Q274.9 1523 274.9 1526V1532Q274.9 1535 271.9 1535H253.1Z" class="out"/>
+<circle cx="269.9" cy="1529" r="3.5" class="dot"/>
+<circle cx="271" cy="1529" r="3.5" class="dot"/>
+<circle cx="278.7" cy="1529" r="3.5" class="dot"/>
+<circle cx="279" cy="1529" r="3.5" class="dot"/>
+<text x="524.7" y="1533.5" class="t2" font-size="12" text-anchor="end">65 s</text>
+<text x="480.7" y="1533.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1547" width="20.3" height="12" class="tools"/>
+<path d="M251.6 1547H268.5Q271.5 1547 271.5 1550V1556Q271.5 1559 268.5 1559H251.6Z" class="out"/>
+<circle cx="269.1" cy="1553" r="3.5" class="dot"/>
+<circle cx="270.2" cy="1553" r="3.5" class="dot"/>
+<circle cx="271.3" cy="1553" r="3.5" class="dot"/>
+<circle cx="271.8" cy="1553" r="3.5" class="dot"/>
+<circle cx="274.9" cy="1553" r="3.5" class="dot"/>
+<circle cx="279.3" cy="1553" r="3.5" class="dot"/>
+<text x="524.7" y="1557.5" class="t2" font-size="12" text-anchor="end">60 s</text>
+<text x="480.7" y="1557.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="229.3" y="1571" width="25.4" height="12" class="tools"/>
+<path d="M256.8 1571H272.8Q275.8 1571 275.8 1574V1580Q275.8 1583 272.8 1583H256.8Z" class="out"/>
+<circle cx="272.2" cy="1577" r="3.5" class="dot"/>
+<circle cx="275.7" cy="1577" r="3.5" class="dot"/>
+<circle cx="275.9" cy="1577" r="3.5" class="dot"/>
+<circle cx="315" cy="1577" r="3.5" class="dot"/>
+<text x="524.7" y="1581.5" class="t2" font-size="12" text-anchor="end">66 s</text>
+<text x="480.7" y="1581.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1595" width="27.2" height="12" class="tools"/>
+<path d="M258.5 1595H286.4Q289.4 1595 289.4 1598V1604Q289.4 1607 286.4 1607H258.5Z" class="out"/>
+<circle cx="273.7" cy="1601" r="3" class="miss"/>
+<circle cx="288.3" cy="1601" r="3" class="miss"/>
+<circle cx="290.5" cy="1601" r="3" class="miss"/>
+<circle cx="323.6" cy="1601" r="3.5" class="dot"/>
+<text x="524.7" y="1605.5" class="t2" font-size="12" text-anchor="end">85 s</text>
+<text x="480.7" y="1605.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/4</text>
+<rect x="229.3" y="1619" width="26.4" height="12" class="tools"/>
+<path d="M257.7 1619H381.9Q384.9 1619 384.9 1622V1628Q384.9 1631 381.9 1631H257.7Z" class="out"/>
+<circle cx="384.3" cy="1625" r="3.5" class="dot"/>
+<circle cx="384.9" cy="1625" r="3.5" class="dot"/>
+<circle cx="394.3" cy="1625" r="3.5" class="dot"/>
+<text x="524.7" y="1629.5" class="t2" font-size="12" text-anchor="end">221 s</text>
+<text x="480.7" y="1629.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="1643" width="23.4" height="12" class="tools"/>
+<path d="M254.7 1643H325.5Q328.5 1643 328.5 1646V1652Q328.5 1655 325.5 1655H254.7Z" class="out"/>
+<circle cx="326.9" cy="1649" r="3.5" class="dot"/>
+<circle cx="328.5" cy="1649" r="3.5" class="dot"/>
+<circle cx="333.1" cy="1649" r="3.5" class="dot"/>
+<text x="524.7" y="1653.5" class="t2" font-size="12" text-anchor="end">141 s</text>
 <text x="480.7" y="1653.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1667" width="29.8" height="12" class="tools"/>
-<path d="M261.1 1667H389.5Q392.5 1667 392.5 1670V1676Q392.5 1679 389.5 1679H261.1Z" class="out"/>
-<circle cx="353" cy="1673" r="3.5" class="dot"/>
-<circle cx="392.5" cy="1673" r="3.5" class="dot"/>
-<circle cx="399.9" cy="1673" r="3" class="miss"/>
-<text x="524.7" y="1677.5" class="t2" font-size="12" text-anchor="end">232 s</text>
-<text x="480.7" y="1677.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="229.3" y="1691" width="29.1" height="12" class="tools"/>
-<path d="M260.5 1691H357.7Q360.7 1691 360.7 1694V1700Q360.7 1703 357.7 1703H260.5Z" class="out"/>
-<circle cx="352.9" cy="1697" r="3" class="miss"/>
-<circle cx="360.7" cy="1697" r="3" class="miss"/>
-<circle cx="380.6" cy="1697" r="3.5" class="dot"/>
-<text x="524.7" y="1701.5" class="t2" font-size="12" text-anchor="end">187 s</text>
-<text x="480.7" y="1701.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
-<text x="24" y="1389.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
-<text x="213.3" y="1389.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1413.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
-<text x="213.3" y="1413.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1437.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
-<text x="213.3" y="1437.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1461.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
+<rect x="229.3" y="1667" width="27" height="12" class="tools"/>
+<path d="M258.4 1667H382.1Q385.1 1667 385.1 1670V1676Q385.1 1679 382.1 1679H258.4Z" class="out"/>
+<circle cx="385.1" cy="1673" r="3.5" class="dot"/>
+<text x="524.7" y="1677.5" class="t2" font-size="12" text-anchor="end">221 s</text>
+<text x="480.7" y="1677.5" class="t" font-size="12" text-anchor="end">1/1</text>
+<rect x="229.3" y="1691" width="27" height="12" class="tools"/>
+<path d="M258.3 1691H368.8Q371.8 1691 371.8 1694V1700Q371.8 1703 368.8 1703H258.3Z" class="out"/>
+<circle cx="346.8" cy="1697" r="3.5" class="dot"/>
+<circle cx="371.8" cy="1697" r="3.5" class="dot"/>
+<circle cx="380" cy="1697" r="3" class="miss"/>
+<text x="524.7" y="1701.5" class="t2" font-size="12" text-anchor="end">202 s</text>
+<text x="480.7" y="1701.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
+<rect x="229.3" y="1715" width="22.9" height="12" class="tools"/>
+<path d="M254.2 1715H312.9Q315.9 1715 315.9 1718V1724Q315.9 1727 312.9 1727H254.2Z" class="out"/>
+<circle cx="308.7" cy="1721" r="3.5" class="dot"/>
+<circle cx="315.9" cy="1721" r="3.5" class="dot"/>
+<circle cx="340.8" cy="1721" r="3.5" class="dot"/>
+<text x="524.7" y="1725.5" class="t2" font-size="12" text-anchor="end">123 s</text>
+<text x="480.7" y="1725.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="1739" width="29.8" height="12" class="tools"/>
+<path d="M261.1 1739H389.5Q392.5 1739 392.5 1742V1748Q392.5 1751 389.5 1751H261.1Z" class="out"/>
+<circle cx="353" cy="1745" r="3.5" class="dot"/>
+<circle cx="392.5" cy="1745" r="3.5" class="dot"/>
+<circle cx="399.9" cy="1745" r="3" class="miss"/>
+<text x="524.7" y="1749.5" class="t2" font-size="12" text-anchor="end">232 s</text>
+<text x="480.7" y="1749.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
+<rect x="229.3" y="1763" width="28.6" height="12" class="tools"/>
+<path d="M260 1763H349.2Q352.2 1763 352.2 1766V1772Q352.2 1775 349.2 1775H260Z" class="out"/>
+<circle cx="317.7" cy="1769" r="3" class="miss"/>
+<circle cx="352.2" cy="1769" r="3" class="miss"/>
+<circle cx="357.5" cy="1769" r="3" class="miss"/>
+<text x="524.7" y="1773.5" class="t2" font-size="12" text-anchor="end">175 s</text>
+<text x="480.7" y="1773.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<rect x="229.3" y="1787" width="29.1" height="12" class="tools"/>
+<path d="M260.5 1787H357.7Q360.7 1787 360.7 1790V1796Q360.7 1799 357.7 1799H260.5Z" class="out"/>
+<circle cx="352.9" cy="1793" r="3" class="miss"/>
+<circle cx="360.7" cy="1793" r="3" class="miss"/>
+<circle cx="380.6" cy="1793" r="3.5" class="dot"/>
+<text x="524.7" y="1797.5" class="t2" font-size="12" text-anchor="end">187 s</text>
+<text x="480.7" y="1797.5" class="t2" font-size="12" text-anchor="end" font-weight="600">1/3</text>
+<text x="24" y="1461.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
 <text x="213.3" y="1461.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1485.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
+<text x="24" y="1485.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
 <text x="213.3" y="1485.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1509.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
-<text x="213.3" y="1509.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1533.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
-<text x="213.3" y="1533.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1557.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
+<text x="24" y="1509.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
+<text x="213.3" y="1509.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1533.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
+<text x="213.3" y="1533.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1557.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
 <text x="213.3" y="1557.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1581.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
-<text x="213.3" y="1581.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1605.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
+<text x="24" y="1581.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
+<text x="213.3" y="1581.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1605.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
 <text x="213.3" y="1605.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1629.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
-<text x="213.3" y="1629.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1653.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
-<text x="213.3" y="1653.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1677.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
+<text x="24" y="1629.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
+<text x="213.3" y="1629.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1653.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
+<text x="213.3" y="1653.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1677.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
 <text x="213.3" y="1677.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1701.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="24" y="1701.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
 <text x="213.3" y="1701.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="560.7" y="1361" class="t" font-size="13" font-weight="600">Inkscape</text>
-<text x="856" y="1361" class="m" font-size="12" text-anchor="end">50/51 passed</text>
-<line x1="560.7" y1="1373" x2="560.7" y2="1709" class="axis"/>
-<text x="560.7" y="1724" class="m" font-size="11">0</text>
-<line x1="624.3" y1="1373" x2="624.3" y2="1709" class="grid"/>
-<text x="624.3" y="1724" class="m" font-size="11" text-anchor="middle">50</text>
-<line x1="688" y1="1373" x2="688" y2="1709" class="grid"/>
-<text x="688" y="1724" class="m" font-size="11" text-anchor="middle">100 s</text>
-<rect x="560.7" y="1379" width="4.1" height="12" class="tools"/>
-<path d="M566.8 1379H620.1Q623.1 1379 623.1 1382V1388Q623.1 1391 620.1 1391H566.8Z" class="out"/>
-<circle cx="596.7" cy="1385" r="3.5" class="dot"/>
-<circle cx="608.8" cy="1385" r="3.5" class="dot"/>
-<circle cx="637.5" cy="1385" r="3.5" class="dot"/>
-<circle cx="638.6" cy="1385" r="3.5" class="dot"/>
-<text x="856" y="1389.5" class="t2" font-size="12" text-anchor="end">49 s</text>
-<text x="812" y="1389.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1403" width="5.6" height="12" class="tools"/>
-<path d="M568.3 1403H589.5Q592.5 1403 592.5 1406V1412Q592.5 1415 589.5 1415H568.3Z" class="out"/>
-<circle cx="586.4" cy="1409" r="3.5" class="dot"/>
-<circle cx="590.5" cy="1409" r="3.5" class="dot"/>
-<circle cx="594.5" cy="1409" r="3.5" class="dot"/>
-<circle cx="594.8" cy="1409" r="3.5" class="dot"/>
-<text x="856" y="1413.5" class="t2" font-size="12" text-anchor="end">25 s</text>
-<text x="812" y="1413.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1427" width="4.1" height="12" class="tools"/>
-<path d="M566.7 1427H578.4Q581.4 1427 581.4 1430V1436Q581.4 1439 578.4 1439H566.7Z" class="out"/>
-<circle cx="580.2" cy="1433" r="3.5" class="dot"/>
-<circle cx="580.8" cy="1433" r="3.5" class="dot"/>
-<circle cx="581.2" cy="1433" r="3.5" class="dot"/>
-<circle cx="581.6" cy="1433" r="3.5" class="dot"/>
-<circle cx="581.7" cy="1433" r="3.5" class="dot"/>
-<circle cx="581.8" cy="1433" r="3.5" class="dot"/>
-<text x="856" y="1437.5" class="t2" font-size="12" text-anchor="end">16 s</text>
-<text x="812" y="1437.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="1451" width="8.1" height="12" class="tools"/>
-<path d="M570.8 1451H590.3Q593.3 1451 593.3 1454V1460Q593.3 1463 590.3 1463H570.8Z" class="out"/>
-<circle cx="584.7" cy="1457" r="3.5" class="dot"/>
-<circle cx="592.1" cy="1457" r="3.5" class="dot"/>
-<circle cx="594.5" cy="1457" r="3.5" class="dot"/>
-<circle cx="597.6" cy="1457" r="3.5" class="dot"/>
-<text x="856" y="1461.5" class="t2" font-size="12" text-anchor="end">26 s</text>
+<text x="24" y="1725.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
+<text x="213.3" y="1725.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1749.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
+<text x="213.3" y="1749.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1773.5" class="t" font-size="12.5" font-weight="600">MiniMax M4</text>
+<text x="213.3" y="1773.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="1797.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="213.3" y="1797.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="560.7" y="1433" class="t" font-size="13" font-weight="600">Inkscape</text>
+<text x="856" y="1433" class="m" font-size="12" text-anchor="end">53/54 passed</text>
+<line x1="560.7" y1="1445" x2="560.7" y2="1805" class="axis"/>
+<text x="560.7" y="1820" class="m" font-size="11">0</text>
+<line x1="624.3" y1="1445" x2="624.3" y2="1805" class="grid"/>
+<text x="624.3" y="1820" class="m" font-size="11" text-anchor="middle">50</text>
+<line x1="688" y1="1445" x2="688" y2="1805" class="grid"/>
+<text x="688" y="1820" class="m" font-size="11" text-anchor="middle">100 s</text>
+<rect x="560.7" y="1451" width="4.1" height="12" class="tools"/>
+<path d="M566.8 1451H620.1Q623.1 1451 623.1 1454V1460Q623.1 1463 620.1 1463H566.8Z" class="out"/>
+<circle cx="596.7" cy="1457" r="3.5" class="dot"/>
+<circle cx="608.8" cy="1457" r="3.5" class="dot"/>
+<circle cx="637.5" cy="1457" r="3.5" class="dot"/>
+<circle cx="638.6" cy="1457" r="3.5" class="dot"/>
+<text x="856" y="1461.5" class="t2" font-size="12" text-anchor="end">49 s</text>
 <text x="812" y="1461.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1475" width="4.1" height="12" class="tools"/>
-<path d="M566.8 1475H574.8Q577.8 1475 577.8 1478V1484Q577.8 1487 574.8 1487H566.8Z" class="out"/>
-<circle cx="574.4" cy="1481" r="3.5" class="dot"/>
-<circle cx="575.1" cy="1481" r="3.5" class="dot"/>
-<circle cx="576.5" cy="1481" r="3.5" class="dot"/>
-<circle cx="579.1" cy="1481" r="3.5" class="dot"/>
-<circle cx="580.3" cy="1481" r="3.5" class="dot"/>
-<circle cx="584" cy="1481" r="3.5" class="dot"/>
-<text x="856" y="1485.5" class="t2" font-size="12" text-anchor="end">13 s</text>
-<text x="812" y="1485.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="1499" width="9" height="12" class="tools"/>
-<path d="M571.7 1499H589.6Q592.6 1499 592.6 1502V1508Q592.6 1511 589.6 1511H571.7Z" class="out"/>
-<circle cx="586.9" cy="1505" r="3.5" class="dot"/>
-<circle cx="591.9" cy="1505" r="3.5" class="dot"/>
-<circle cx="593.4" cy="1505" r="3.5" class="dot"/>
-<circle cx="599.3" cy="1505" r="3.5" class="dot"/>
-<text x="856" y="1509.5" class="t2" font-size="12" text-anchor="end">25 s</text>
-<text x="812" y="1509.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1523" width="7.3" height="12" class="tools"/>
-<path d="M569.9 1523H589.8Q592.8 1523 592.8 1526V1532Q592.8 1535 589.8 1535H569.9Z" class="out"/>
-<circle cx="588.6" cy="1529" r="3.5" class="dot"/>
-<circle cx="590.7" cy="1529" r="3.5" class="dot"/>
-<circle cx="594.8" cy="1529" r="3.5" class="dot"/>
-<circle cx="604.1" cy="1529" r="3.5" class="dot"/>
-<text x="856" y="1533.5" class="t2" font-size="12" text-anchor="end">25 s</text>
+<rect x="560.7" y="1475" width="5.6" height="12" class="tools"/>
+<path d="M568.3 1475H589.5Q592.5 1475 592.5 1478V1484Q592.5 1487 589.5 1487H568.3Z" class="out"/>
+<circle cx="586.4" cy="1481" r="3.5" class="dot"/>
+<circle cx="590.5" cy="1481" r="3.5" class="dot"/>
+<circle cx="594.5" cy="1481" r="3.5" class="dot"/>
+<circle cx="594.8" cy="1481" r="3.5" class="dot"/>
+<text x="856" y="1485.5" class="t2" font-size="12" text-anchor="end">25 s</text>
+<text x="812" y="1485.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1499" width="4.1" height="12" class="tools"/>
+<path d="M566.7 1499H578.4Q581.4 1499 581.4 1502V1508Q581.4 1511 578.4 1511H566.7Z" class="out"/>
+<circle cx="580.2" cy="1505" r="3.5" class="dot"/>
+<circle cx="580.8" cy="1505" r="3.5" class="dot"/>
+<circle cx="581.2" cy="1505" r="3.5" class="dot"/>
+<circle cx="581.6" cy="1505" r="3.5" class="dot"/>
+<circle cx="581.7" cy="1505" r="3.5" class="dot"/>
+<circle cx="581.8" cy="1505" r="3.5" class="dot"/>
+<text x="856" y="1509.5" class="t2" font-size="12" text-anchor="end">16 s</text>
+<text x="812" y="1509.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="1523" width="8.1" height="12" class="tools"/>
+<path d="M570.8 1523H590.3Q593.3 1523 593.3 1526V1532Q593.3 1535 590.3 1535H570.8Z" class="out"/>
+<circle cx="584.7" cy="1529" r="3.5" class="dot"/>
+<circle cx="592.1" cy="1529" r="3.5" class="dot"/>
+<circle cx="594.5" cy="1529" r="3.5" class="dot"/>
+<circle cx="597.6" cy="1529" r="3.5" class="dot"/>
+<text x="856" y="1533.5" class="t2" font-size="12" text-anchor="end">26 s</text>
 <text x="812" y="1533.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1547" width="5.5" height="12" class="tools"/>
-<path d="M568.1 1547H643.8Q646.8 1547 646.8 1550V1556Q646.8 1559 643.8 1559H568.1Z" class="out"/>
-<circle cx="622.6" cy="1553" r="3.5" class="dot"/>
-<circle cx="646.8" cy="1553" r="3.5" class="dot"/>
-<circle cx="646.9" cy="1553" r="3.5" class="dot"/>
-<text x="856" y="1557.5" class="t2" font-size="12" text-anchor="end">68 s</text>
-<text x="812" y="1557.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1571" width="22" height="12" class="tools"/>
-<path d="M584.7 1571H696.1Q699.1 1571 699.1 1574V1580Q699.1 1583 696.1 1583H584.7Z" class="out"/>
-<circle cx="614.5" cy="1577" r="3.5" class="dot"/>
-<circle cx="699.1" cy="1577" r="3.5" class="dot"/>
-<circle cx="713.2" cy="1577" r="3.5" class="dot"/>
-<text x="856" y="1581.5" class="t2" font-size="12" text-anchor="end">109 s</text>
-<text x="812" y="1581.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1595" width="5.9" height="12" class="tools"/>
-<path d="M568.5 1595H648.1Q651.1 1595 651.1 1598V1604Q651.1 1607 648.1 1607H568.5Z" class="out"/>
-<circle cx="651.1" cy="1601" r="3.5" class="dot"/>
-<text x="856" y="1605.5" class="t2" font-size="12" text-anchor="end">71 s</text>
-<text x="812" y="1605.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="560.7" y="1619" width="9.3" height="12" class="tools"/>
-<path d="M572 1619H671.1Q674.1 1619 674.1 1622V1628Q674.1 1631 671.1 1631H572Z" class="out"/>
-<circle cx="611.1" cy="1625" r="3.5" class="dot"/>
-<circle cx="674.1" cy="1625" r="3" class="miss"/>
-<circle cx="744" cy="1625" r="3.5" class="dot"/>
-<text x="856" y="1629.5" class="t2" font-size="12" text-anchor="end">89 s</text>
-<text x="812" y="1629.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
-<rect x="560.7" y="1643" width="5.5" height="12" class="tools"/>
-<path d="M568.1 1643H640.1Q643.1 1643 643.1 1646V1652Q643.1 1655 640.1 1655H568.1Z" class="out"/>
-<circle cx="640.1" cy="1649" r="3.5" class="dot"/>
-<circle cx="643.1" cy="1649" r="3.5" class="dot"/>
-<circle cx="731.2" cy="1649" r="3.5" class="dot"/>
-<text x="856" y="1653.5" class="t2" font-size="12" text-anchor="end">65 s</text>
+<rect x="560.7" y="1547" width="4.1" height="12" class="tools"/>
+<path d="M566.8 1547H574.8Q577.8 1547 577.8 1550V1556Q577.8 1559 574.8 1559H566.8Z" class="out"/>
+<circle cx="574.4" cy="1553" r="3.5" class="dot"/>
+<circle cx="575.1" cy="1553" r="3.5" class="dot"/>
+<circle cx="576.5" cy="1553" r="3.5" class="dot"/>
+<circle cx="579.1" cy="1553" r="3.5" class="dot"/>
+<circle cx="580.3" cy="1553" r="3.5" class="dot"/>
+<circle cx="584" cy="1553" r="3.5" class="dot"/>
+<text x="856" y="1557.5" class="t2" font-size="12" text-anchor="end">13 s</text>
+<text x="812" y="1557.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="1571" width="9" height="12" class="tools"/>
+<path d="M571.7 1571H589.6Q592.6 1571 592.6 1574V1580Q592.6 1583 589.6 1583H571.7Z" class="out"/>
+<circle cx="586.9" cy="1577" r="3.5" class="dot"/>
+<circle cx="591.9" cy="1577" r="3.5" class="dot"/>
+<circle cx="593.4" cy="1577" r="3.5" class="dot"/>
+<circle cx="599.3" cy="1577" r="3.5" class="dot"/>
+<text x="856" y="1581.5" class="t2" font-size="12" text-anchor="end">25 s</text>
+<text x="812" y="1581.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1595" width="7.3" height="12" class="tools"/>
+<path d="M569.9 1595H589.8Q592.8 1595 592.8 1598V1604Q592.8 1607 589.8 1607H569.9Z" class="out"/>
+<circle cx="588.6" cy="1601" r="3.5" class="dot"/>
+<circle cx="590.7" cy="1601" r="3.5" class="dot"/>
+<circle cx="594.8" cy="1601" r="3.5" class="dot"/>
+<circle cx="604.1" cy="1601" r="3.5" class="dot"/>
+<text x="856" y="1605.5" class="t2" font-size="12" text-anchor="end">25 s</text>
+<text x="812" y="1605.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1619" width="5.5" height="12" class="tools"/>
+<path d="M568.1 1619H643.8Q646.8 1619 646.8 1622V1628Q646.8 1631 643.8 1631H568.1Z" class="out"/>
+<circle cx="622.6" cy="1625" r="3.5" class="dot"/>
+<circle cx="646.8" cy="1625" r="3.5" class="dot"/>
+<circle cx="646.9" cy="1625" r="3.5" class="dot"/>
+<text x="856" y="1629.5" class="t2" font-size="12" text-anchor="end">68 s</text>
+<text x="812" y="1629.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1643" width="22" height="12" class="tools"/>
+<path d="M584.7 1643H696.1Q699.1 1643 699.1 1646V1652Q699.1 1655 696.1 1655H584.7Z" class="out"/>
+<circle cx="614.5" cy="1649" r="3.5" class="dot"/>
+<circle cx="699.1" cy="1649" r="3.5" class="dot"/>
+<circle cx="713.2" cy="1649" r="3.5" class="dot"/>
+<text x="856" y="1653.5" class="t2" font-size="12" text-anchor="end">109 s</text>
 <text x="812" y="1653.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1667" width="8" height="12" class="tools"/>
-<path d="M570.7 1667H600.5Q603.5 1667 603.5 1670V1676Q603.5 1679 600.5 1679H570.7Z" class="out"/>
-<circle cx="588.9" cy="1673" r="3.5" class="dot"/>
-<circle cx="603.5" cy="1673" r="3.5" class="dot"/>
-<circle cx="634.3" cy="1673" r="3.5" class="dot"/>
-<text x="856" y="1677.5" class="t2" font-size="12" text-anchor="end">34 s</text>
-<text x="812" y="1677.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1691" width="5.6" height="12" class="tools"/>
-<path d="M568.3 1691H588.5Q591.5 1691 591.5 1694V1700Q591.5 1703 588.5 1703H568.3Z" class="out"/>
-<circle cx="591.1" cy="1697" r="3.5" class="dot"/>
-<circle cx="591.5" cy="1697" r="3.5" class="dot"/>
-<circle cx="661.7" cy="1697" r="3.5" class="dot"/>
-<text x="856" y="1701.5" class="t2" font-size="12" text-anchor="end">24 s</text>
-<text x="812" y="1701.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<text x="229.3" y="1758" class="t" font-size="13" font-weight="600">Thunderbird</text>
-<text x="524.7" y="1758" class="m" font-size="12" text-anchor="end">51/51 passed</text>
-<line x1="229.3" y1="1770" x2="229.3" y2="2106" class="axis"/>
-<text x="229.3" y="2121" class="m" font-size="11">0</text>
-<line x1="302.9" y1="1770" x2="302.9" y2="2106" class="grid"/>
-<text x="302.9" y="2121" class="m" font-size="11" text-anchor="middle">200</text>
-<line x1="376.6" y1="1770" x2="376.6" y2="2106" class="grid"/>
-<text x="376.6" y="2121" class="m" font-size="11" text-anchor="middle">400 s</text>
-<rect x="229.3" y="1776" width="9.3" height="12" class="tools"/>
-<path d="M240.7 1776H269.4Q272.4 1776 272.4 1779V1785Q272.4 1788 269.4 1788H240.7Z" class="out"/>
-<circle cx="265.3" cy="1782" r="3.5" class="dot"/>
-<circle cx="269" cy="1782" r="3.5" class="dot"/>
-<circle cx="275.8" cy="1782" r="3.5" class="dot"/>
-<circle cx="278" cy="1782" r="3.5" class="dot"/>
-<text x="524.7" y="1786.5" class="t2" font-size="12" text-anchor="end">117 s</text>
-<text x="480.7" y="1786.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1800" width="9.5" height="12" class="tools"/>
-<path d="M240.9 1800H257.3Q260.3 1800 260.3 1803V1809Q260.3 1812 257.3 1812H240.9Z" class="out"/>
-<circle cx="259.6" cy="1806" r="3.5" class="dot"/>
-<circle cx="260.3" cy="1806" r="3.5" class="dot"/>
-<circle cx="260.3" cy="1806" r="3.5" class="dot"/>
-<circle cx="264.1" cy="1806" r="3.5" class="dot"/>
-<text x="524.7" y="1810.5" class="t2" font-size="12" text-anchor="end">84 s</text>
-<text x="480.7" y="1810.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1824" width="12.5" height="12" class="tools"/>
-<path d="M243.8 1824H254.8Q257.8 1824 257.8 1827V1833Q257.8 1836 254.8 1836H243.8Z" class="out"/>
-<circle cx="253.3" cy="1830" r="3.5" class="dot"/>
-<circle cx="254.5" cy="1830" r="3.5" class="dot"/>
-<circle cx="256.8" cy="1830" r="3.5" class="dot"/>
-<circle cx="258.9" cy="1830" r="3.5" class="dot"/>
-<circle cx="260" cy="1830" r="3.5" class="dot"/>
-<circle cx="260.9" cy="1830" r="3.5" class="dot"/>
-<text x="524.7" y="1834.5" class="t2" font-size="12" text-anchor="end">77 s</text>
-<text x="480.7" y="1834.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="1848" width="18.3" height="12" class="tools"/>
-<path d="M249.7 1848H263.4Q266.4 1848 266.4 1851V1857Q266.4 1860 263.4 1860H249.7Z" class="out"/>
-<circle cx="264" cy="1854" r="3.5" class="dot"/>
-<circle cx="266.2" cy="1854" r="3.5" class="dot"/>
-<circle cx="266.7" cy="1854" r="3.5" class="dot"/>
-<circle cx="269.7" cy="1854" r="3.5" class="dot"/>
-<text x="524.7" y="1858.5" class="t2" font-size="12" text-anchor="end">101 s</text>
-<text x="480.7" y="1858.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1872" width="12.1" height="12" class="tools"/>
-<path d="M243.5 1872H259.8Q262.8 1872 262.8 1875V1881Q262.8 1884 259.8 1884H243.5Z" class="out"/>
-<circle cx="256.8" cy="1878" r="3.5" class="dot"/>
-<circle cx="262" cy="1878" r="3.5" class="dot"/>
-<circle cx="262.3" cy="1878" r="3.5" class="dot"/>
-<circle cx="263.2" cy="1878" r="3.5" class="dot"/>
+<rect x="560.7" y="1667" width="5.9" height="12" class="tools"/>
+<path d="M568.5 1667H648.1Q651.1 1667 651.1 1670V1676Q651.1 1679 648.1 1679H568.5Z" class="out"/>
+<circle cx="651.1" cy="1673" r="3.5" class="dot"/>
+<text x="856" y="1677.5" class="t2" font-size="12" text-anchor="end">71 s</text>
+<text x="812" y="1677.5" class="t" font-size="12" text-anchor="end">1/1</text>
+<rect x="560.7" y="1691" width="9.3" height="12" class="tools"/>
+<path d="M572 1691H671.1Q674.1 1691 674.1 1694V1700Q674.1 1703 671.1 1703H572Z" class="out"/>
+<circle cx="611.1" cy="1697" r="3.5" class="dot"/>
+<circle cx="674.1" cy="1697" r="3" class="miss"/>
+<circle cx="744" cy="1697" r="3.5" class="dot"/>
+<text x="856" y="1701.5" class="t2" font-size="12" text-anchor="end">89 s</text>
+<text x="812" y="1701.5" class="t2" font-size="12" text-anchor="end" font-weight="600">2/3</text>
+<rect x="560.7" y="1715" width="5.5" height="12" class="tools"/>
+<path d="M568.1 1715H640.1Q643.1 1715 643.1 1718V1724Q643.1 1727 640.1 1727H568.1Z" class="out"/>
+<circle cx="640.1" cy="1721" r="3.5" class="dot"/>
+<circle cx="643.1" cy="1721" r="3.5" class="dot"/>
+<circle cx="731.2" cy="1721" r="3.5" class="dot"/>
+<text x="856" y="1725.5" class="t2" font-size="12" text-anchor="end">65 s</text>
+<text x="812" y="1725.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1739" width="8" height="12" class="tools"/>
+<path d="M570.7 1739H600.5Q603.5 1739 603.5 1742V1748Q603.5 1751 600.5 1751H570.7Z" class="out"/>
+<circle cx="588.9" cy="1745" r="3.5" class="dot"/>
+<circle cx="603.5" cy="1745" r="3.5" class="dot"/>
+<circle cx="634.3" cy="1745" r="3.5" class="dot"/>
+<text x="856" y="1749.5" class="t2" font-size="12" text-anchor="end">34 s</text>
+<text x="812" y="1749.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1763" width="6.5" height="12" class="tools"/>
+<path d="M569.2 1763H606.8Q609.8 1763 609.8 1766V1772Q609.8 1775 606.8 1775H569.2Z" class="out"/>
+<circle cx="605.6" cy="1769" r="3.5" class="dot"/>
+<circle cx="609.8" cy="1769" r="3.5" class="dot"/>
+<circle cx="613.8" cy="1769" r="3.5" class="dot"/>
+<text x="856" y="1773.5" class="t2" font-size="12" text-anchor="end">39 s</text>
+<text x="812" y="1773.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="1787" width="5.6" height="12" class="tools"/>
+<path d="M568.3 1787H588.5Q591.5 1787 591.5 1790V1796Q591.5 1799 588.5 1799H568.3Z" class="out"/>
+<circle cx="591.1" cy="1793" r="3.5" class="dot"/>
+<circle cx="591.5" cy="1793" r="3.5" class="dot"/>
+<circle cx="661.7" cy="1793" r="3.5" class="dot"/>
+<text x="856" y="1797.5" class="t2" font-size="12" text-anchor="end">24 s</text>
+<text x="812" y="1797.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<text x="229.3" y="1854" class="t" font-size="13" font-weight="600">Thunderbird</text>
+<text x="524.7" y="1854" class="m" font-size="12" text-anchor="end">54/54 passed</text>
+<line x1="229.3" y1="1866" x2="229.3" y2="2226" class="axis"/>
+<text x="229.3" y="2241" class="m" font-size="11">0</text>
+<line x1="302.9" y1="1866" x2="302.9" y2="2226" class="grid"/>
+<text x="302.9" y="2241" class="m" font-size="11" text-anchor="middle">200</text>
+<line x1="376.6" y1="1866" x2="376.6" y2="2226" class="grid"/>
+<text x="376.6" y="2241" class="m" font-size="11" text-anchor="middle">400 s</text>
+<rect x="229.3" y="1872" width="9.3" height="12" class="tools"/>
+<path d="M240.7 1872H269.4Q272.4 1872 272.4 1875V1881Q272.4 1884 269.4 1884H240.7Z" class="out"/>
 <circle cx="265.3" cy="1878" r="3.5" class="dot"/>
-<circle cx="271.4" cy="1878" r="3.5" class="dot"/>
-<text x="524.7" y="1882.5" class="t2" font-size="12" text-anchor="end">91 s</text>
-<text x="480.7" y="1882.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="229.3" y="1896" width="17.1" height="12" class="tools"/>
-<path d="M248.4 1896H257.3Q260.3 1896 260.3 1899V1905Q260.3 1908 257.3 1908H248.4Z" class="out"/>
-<circle cx="255" cy="1902" r="3.5" class="dot"/>
-<circle cx="259.1" cy="1902" r="3.5" class="dot"/>
-<circle cx="261.6" cy="1902" r="3.5" class="dot"/>
-<circle cx="263.4" cy="1902" r="3.5" class="dot"/>
+<circle cx="269" cy="1878" r="3.5" class="dot"/>
+<circle cx="275.8" cy="1878" r="3.5" class="dot"/>
+<circle cx="278" cy="1878" r="3.5" class="dot"/>
+<text x="524.7" y="1882.5" class="t2" font-size="12" text-anchor="end">117 s</text>
+<text x="480.7" y="1882.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1896" width="9.5" height="12" class="tools"/>
+<path d="M240.9 1896H257.3Q260.3 1896 260.3 1899V1905Q260.3 1908 257.3 1908H240.9Z" class="out"/>
+<circle cx="259.6" cy="1902" r="3.5" class="dot"/>
+<circle cx="260.3" cy="1902" r="3.5" class="dot"/>
+<circle cx="260.3" cy="1902" r="3.5" class="dot"/>
+<circle cx="264.1" cy="1902" r="3.5" class="dot"/>
 <text x="524.7" y="1906.5" class="t2" font-size="12" text-anchor="end">84 s</text>
 <text x="480.7" y="1906.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1920" width="11.2" height="12" class="tools"/>
-<path d="M242.5 1920H265.2Q268.2 1920 268.2 1923V1929Q268.2 1932 265.2 1932H242.5Z" class="out"/>
-<circle cx="257.6" cy="1926" r="3.5" class="dot"/>
-<circle cx="267.9" cy="1926" r="3.5" class="dot"/>
-<circle cx="268.5" cy="1926" r="3.5" class="dot"/>
-<circle cx="282.6" cy="1926" r="3.5" class="dot"/>
-<text x="524.7" y="1930.5" class="t2" font-size="12" text-anchor="end">106 s</text>
-<text x="480.7" y="1930.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="229.3" y="1944" width="10" height="12" class="tools"/>
-<path d="M241.4 1944H337.4Q340.4 1944 340.4 1947V1953Q340.4 1956 337.4 1956H241.4Z" class="out"/>
-<circle cx="326.1" cy="1950" r="3.5" class="dot"/>
-<circle cx="340.4" cy="1950" r="3.5" class="dot"/>
-<circle cx="353.1" cy="1950" r="3.5" class="dot"/>
-<text x="524.7" y="1954.5" class="t2" font-size="12" text-anchor="end">302 s</text>
-<text x="480.7" y="1954.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="1968" width="10.2" height="12" class="tools"/>
-<path d="M241.5 1968H291.3Q294.3 1968 294.3 1971V1977Q294.3 1980 291.3 1980H241.5Z" class="out"/>
-<circle cx="293.5" cy="1974" r="3.5" class="dot"/>
-<circle cx="294.3" cy="1974" r="3.5" class="dot"/>
-<circle cx="302.3" cy="1974" r="3.5" class="dot"/>
-<text x="524.7" y="1978.5" class="t2" font-size="12" text-anchor="end">176 s</text>
-<text x="480.7" y="1978.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="1920" width="12.5" height="12" class="tools"/>
+<path d="M243.8 1920H254.8Q257.8 1920 257.8 1923V1929Q257.8 1932 254.8 1932H243.8Z" class="out"/>
+<circle cx="253.3" cy="1926" r="3.5" class="dot"/>
+<circle cx="254.5" cy="1926" r="3.5" class="dot"/>
+<circle cx="256.8" cy="1926" r="3.5" class="dot"/>
+<circle cx="258.9" cy="1926" r="3.5" class="dot"/>
+<circle cx="260" cy="1926" r="3.5" class="dot"/>
+<circle cx="260.9" cy="1926" r="3.5" class="dot"/>
+<text x="524.7" y="1930.5" class="t2" font-size="12" text-anchor="end">77 s</text>
+<text x="480.7" y="1930.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="229.3" y="1944" width="18.3" height="12" class="tools"/>
+<path d="M249.7 1944H263.4Q266.4 1944 266.4 1947V1953Q266.4 1956 263.4 1956H249.7Z" class="out"/>
+<circle cx="264" cy="1950" r="3.5" class="dot"/>
+<circle cx="266.2" cy="1950" r="3.5" class="dot"/>
+<circle cx="266.7" cy="1950" r="3.5" class="dot"/>
+<circle cx="269.7" cy="1950" r="3.5" class="dot"/>
+<text x="524.7" y="1954.5" class="t2" font-size="12" text-anchor="end">101 s</text>
+<text x="480.7" y="1954.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="1968" width="12.1" height="12" class="tools"/>
+<path d="M243.5 1968H259.8Q262.8 1968 262.8 1971V1977Q262.8 1980 259.8 1980H243.5Z" class="out"/>
+<circle cx="256.8" cy="1974" r="3.5" class="dot"/>
+<circle cx="262" cy="1974" r="3.5" class="dot"/>
+<circle cx="262.3" cy="1974" r="3.5" class="dot"/>
+<circle cx="263.2" cy="1974" r="3.5" class="dot"/>
+<circle cx="265.3" cy="1974" r="3.5" class="dot"/>
+<circle cx="271.4" cy="1974" r="3.5" class="dot"/>
+<text x="524.7" y="1978.5" class="t2" font-size="12" text-anchor="end">91 s</text>
+<text x="480.7" y="1978.5" class="t" font-size="12" text-anchor="end">6/6</text>
 <rect x="229.3" y="1992" width="17.1" height="12" class="tools"/>
-<path d="M248.4 1992H322.6Q325.6 1992 325.6 1995V2001Q325.6 2004 322.6 2004H248.4Z" class="out"/>
-<circle cx="325.6" cy="1998" r="3.5" class="dot"/>
-<text x="524.7" y="2002.5" class="t2" font-size="12" text-anchor="end">262 s</text>
-<text x="480.7" y="2002.5" class="t" font-size="12" text-anchor="end">1/1</text>
-<rect x="229.3" y="2016" width="11" height="12" class="tools"/>
-<path d="M242.4 2016H291.4Q294.4 2016 294.4 2019V2025Q294.4 2028 291.4 2028H242.4Z" class="out"/>
-<circle cx="272.1" cy="2022" r="3.5" class="dot"/>
-<circle cx="294.4" cy="2022" r="3.5" class="dot"/>
-<circle cx="325.1" cy="2022" r="3.5" class="dot"/>
-<text x="524.7" y="2026.5" class="t2" font-size="12" text-anchor="end">177 s</text>
-<text x="480.7" y="2026.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="2040" width="12.8" height="12" class="tools"/>
-<path d="M244.2 2040H309.8Q312.8 2040 312.8 2043V2049Q312.8 2052 309.8 2052H244.2Z" class="out"/>
-<circle cx="296" cy="2046" r="3.5" class="dot"/>
-<circle cx="312.8" cy="2046" r="3.5" class="dot"/>
-<circle cx="399.9" cy="2046" r="3.5" class="dot"/>
-<text x="524.7" y="2050.5" class="t2" font-size="12" text-anchor="end">227 s</text>
+<path d="M248.4 1992H257.3Q260.3 1992 260.3 1995V2001Q260.3 2004 257.3 2004H248.4Z" class="out"/>
+<circle cx="255" cy="1998" r="3.5" class="dot"/>
+<circle cx="259.1" cy="1998" r="3.5" class="dot"/>
+<circle cx="261.6" cy="1998" r="3.5" class="dot"/>
+<circle cx="263.4" cy="1998" r="3.5" class="dot"/>
+<text x="524.7" y="2002.5" class="t2" font-size="12" text-anchor="end">84 s</text>
+<text x="480.7" y="2002.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="2016" width="11.2" height="12" class="tools"/>
+<path d="M242.5 2016H265.2Q268.2 2016 268.2 2019V2025Q268.2 2028 265.2 2028H242.5Z" class="out"/>
+<circle cx="257.6" cy="2022" r="3.5" class="dot"/>
+<circle cx="267.9" cy="2022" r="3.5" class="dot"/>
+<circle cx="268.5" cy="2022" r="3.5" class="dot"/>
+<circle cx="282.6" cy="2022" r="3.5" class="dot"/>
+<text x="524.7" y="2026.5" class="t2" font-size="12" text-anchor="end">106 s</text>
+<text x="480.7" y="2026.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="229.3" y="2040" width="10" height="12" class="tools"/>
+<path d="M241.4 2040H337.4Q340.4 2040 340.4 2043V2049Q340.4 2052 337.4 2052H241.4Z" class="out"/>
+<circle cx="326.1" cy="2046" r="3.5" class="dot"/>
+<circle cx="340.4" cy="2046" r="3.5" class="dot"/>
+<circle cx="353.1" cy="2046" r="3.5" class="dot"/>
+<text x="524.7" y="2050.5" class="t2" font-size="12" text-anchor="end">302 s</text>
 <text x="480.7" y="2050.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="2064" width="14.2" height="12" class="tools"/>
-<path d="M245.5 2064H320.3Q323.3 2064 323.3 2067V2073Q323.3 2076 320.3 2076H245.5Z" class="out"/>
-<circle cx="287.3" cy="2070" r="3.5" class="dot"/>
-<circle cx="323.3" cy="2070" r="3.5" class="dot"/>
-<circle cx="334.3" cy="2070" r="3.5" class="dot"/>
-<text x="524.7" y="2074.5" class="t2" font-size="12" text-anchor="end">255 s</text>
+<rect x="229.3" y="2064" width="10.2" height="12" class="tools"/>
+<path d="M241.5 2064H291.3Q294.3 2064 294.3 2067V2073Q294.3 2076 291.3 2076H241.5Z" class="out"/>
+<circle cx="293.5" cy="2070" r="3.5" class="dot"/>
+<circle cx="294.3" cy="2070" r="3.5" class="dot"/>
+<circle cx="302.3" cy="2070" r="3.5" class="dot"/>
+<text x="524.7" y="2074.5" class="t2" font-size="12" text-anchor="end">176 s</text>
 <text x="480.7" y="2074.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="229.3" y="2088" width="15.7" height="12" class="tools"/>
-<path d="M247.1 2088H290.3Q293.3 2088 293.3 2091V2097Q293.3 2100 290.3 2100H247.1Z" class="out"/>
-<circle cx="290.9" cy="2094" r="3.5" class="dot"/>
-<circle cx="293.3" cy="2094" r="3.5" class="dot"/>
-<circle cx="300.7" cy="2094" r="3.5" class="dot"/>
-<text x="524.7" y="2098.5" class="t2" font-size="12" text-anchor="end">174 s</text>
-<text x="480.7" y="2098.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<text x="24" y="1786.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
-<text x="213.3" y="1786.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1810.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
-<text x="213.3" y="1810.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1834.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
-<text x="213.3" y="1834.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1858.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
-<text x="213.3" y="1858.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1882.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
+<rect x="229.3" y="2088" width="17.1" height="12" class="tools"/>
+<path d="M248.4 2088H322.6Q325.6 2088 325.6 2091V2097Q325.6 2100 322.6 2100H248.4Z" class="out"/>
+<circle cx="325.6" cy="2094" r="3.5" class="dot"/>
+<text x="524.7" y="2098.5" class="t2" font-size="12" text-anchor="end">262 s</text>
+<text x="480.7" y="2098.5" class="t" font-size="12" text-anchor="end">1/1</text>
+<rect x="229.3" y="2112" width="11" height="12" class="tools"/>
+<path d="M242.4 2112H291.4Q294.4 2112 294.4 2115V2121Q294.4 2124 291.4 2124H242.4Z" class="out"/>
+<circle cx="272.1" cy="2118" r="3.5" class="dot"/>
+<circle cx="294.4" cy="2118" r="3.5" class="dot"/>
+<circle cx="325.1" cy="2118" r="3.5" class="dot"/>
+<text x="524.7" y="2122.5" class="t2" font-size="12" text-anchor="end">177 s</text>
+<text x="480.7" y="2122.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="2136" width="12.8" height="12" class="tools"/>
+<path d="M244.2 2136H309.8Q312.8 2136 312.8 2139V2145Q312.8 2148 309.8 2148H244.2Z" class="out"/>
+<circle cx="296" cy="2142" r="3.5" class="dot"/>
+<circle cx="312.8" cy="2142" r="3.5" class="dot"/>
+<circle cx="399.9" cy="2142" r="3.5" class="dot"/>
+<text x="524.7" y="2146.5" class="t2" font-size="12" text-anchor="end">227 s</text>
+<text x="480.7" y="2146.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="2160" width="14.2" height="12" class="tools"/>
+<path d="M245.5 2160H320.3Q323.3 2160 323.3 2163V2169Q323.3 2172 320.3 2172H245.5Z" class="out"/>
+<circle cx="287.3" cy="2166" r="3.5" class="dot"/>
+<circle cx="323.3" cy="2166" r="3.5" class="dot"/>
+<circle cx="334.3" cy="2166" r="3.5" class="dot"/>
+<text x="524.7" y="2170.5" class="t2" font-size="12" text-anchor="end">255 s</text>
+<text x="480.7" y="2170.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="2184" width="33.3" height="12" class="tools"/>
+<path d="M264.6 2184H327.9Q330.9 2184 330.9 2187V2193Q330.9 2196 327.9 2196H264.6Z" class="out"/>
+<circle cx="311.3" cy="2190" r="3.5" class="dot"/>
+<circle cx="330.9" cy="2190" r="3.5" class="dot"/>
+<circle cx="348.3" cy="2190" r="3.5" class="dot"/>
+<text x="524.7" y="2194.5" class="t2" font-size="12" text-anchor="end">276 s</text>
+<text x="480.7" y="2194.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="229.3" y="2208" width="15.7" height="12" class="tools"/>
+<path d="M247.1 2208H290.3Q293.3 2208 293.3 2211V2217Q293.3 2220 290.3 2220H247.1Z" class="out"/>
+<circle cx="290.9" cy="2214" r="3.5" class="dot"/>
+<circle cx="293.3" cy="2214" r="3.5" class="dot"/>
+<circle cx="300.7" cy="2214" r="3.5" class="dot"/>
+<text x="524.7" y="2218.5" class="t2" font-size="12" text-anchor="end">174 s</text>
+<text x="480.7" y="2218.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<text x="24" y="1882.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-astra</text>
 <text x="213.3" y="1882.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1906.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
-<text x="213.3" y="1906.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1930.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
-<text x="213.3" y="1930.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="1954.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
+<text x="24" y="1906.5" class="t" font-size="12.5" font-weight="600">gpt-6.2-sol</text>
+<text x="213.3" y="1906.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1930.5" class="t" font-size="12.5" font-weight="600">gpt-6.1-terra</text>
+<text x="213.3" y="1930.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="1954.5" class="t" font-size="12.5" font-weight="600">Opus 5.5</text>
 <text x="213.3" y="1954.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="1978.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
+<text x="24" y="1978.5" class="t" font-size="12.5" font-weight="600">Sonnet 5.5</text>
 <text x="213.3" y="1978.5" class="t2" font-size="12" text-anchor="end">medium</text>
-<text x="24" y="2002.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
+<text x="24" y="2002.5" class="t" font-size="12.5" font-weight="600">Haiku 5.5</text>
 <text x="213.3" y="2002.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="2026.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
+<text x="24" y="2026.5" class="t" font-size="12.5" font-weight="600">gpt-6-luna</text>
 <text x="213.3" y="2026.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="2050.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
-<text x="213.3" y="2050.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="2074.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
-<text x="213.3" y="2074.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="24" y="2098.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="24" y="2050.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (agy)</text>
+<text x="213.3" y="2050.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="2074.5" class="t" font-size="12.5" font-weight="600">Gemini 4 Neon (pi)</text>
+<text x="213.3" y="2074.5" class="t2" font-size="12" text-anchor="end">medium</text>
+<text x="24" y="2098.5" class="t" font-size="12.5" font-weight="600">Kimi K3.1 Pro</text>
 <text x="213.3" y="2098.5" class="t2" font-size="12" text-anchor="end">high</text>
-<text x="560.7" y="1758" class="t" font-size="13" font-weight="600">Trace</text>
-<text x="856" y="1758" class="m" font-size="12" text-anchor="end">33/51 passed</text>
-<line x1="560.7" y1="1770" x2="560.7" y2="2106" class="axis"/>
-<text x="560.7" y="2121" class="m" font-size="11">0</text>
-<line x1="631.8" y1="1770" x2="631.8" y2="2106" class="grid"/>
-<text x="631.8" y="2121" class="m" font-size="11" text-anchor="middle">100</text>
-<line x1="703" y1="1770" x2="703" y2="2106" class="grid"/>
-<text x="703" y="2121" class="m" font-size="11" text-anchor="middle">200 s</text>
-<rect x="560.7" y="1776" width="2.2" height="12" class="tools"/>
-<path d="M564.9 1776H612.5Q615.5 1776 615.5 1779V1785Q615.5 1788 612.5 1788H564.9Z" class="out"/>
-<circle cx="588.8" cy="1782" r="3.5" class="dot"/>
-<circle cx="605.3" cy="1782" r="3.5" class="dot"/>
-<circle cx="625.6" cy="1782" r="3.5" class="dot"/>
-<circle cx="632.3" cy="1782" r="3.5" class="dot"/>
-<text x="856" y="1786.5" class="t2" font-size="12" text-anchor="end">77 s</text>
-<text x="812" y="1786.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1800" width="2.6" height="12" class="tools"/>
-<path d="M565.3 1800H595.6Q598.6 1800 598.6 1803V1809Q598.6 1812 595.6 1812H565.3Z" class="out"/>
-<circle cx="587.4" cy="1806" r="3.5" class="dot"/>
-<circle cx="592.4" cy="1806" r="3.5" class="dot"/>
-<circle cx="604.7" cy="1806" r="3.5" class="dot"/>
-<circle cx="604.9" cy="1806" r="3.5" class="dot"/>
-<text x="856" y="1810.5" class="t2" font-size="12" text-anchor="end">53 s</text>
-<text x="812" y="1810.5" class="t" font-size="12" text-anchor="end">4/4</text>
-<rect x="560.7" y="1824" width="1.8" height="12" class="tools"/>
-<path d="M564.5 1824H572.8Q575.8 1824 575.8 1827V1833Q575.8 1836 572.8 1836H564.5Z" class="out"/>
-<circle cx="574.8" cy="1830" r="3.5" class="dot"/>
-<circle cx="575.3" cy="1830" r="3.5" class="dot"/>
-<circle cx="575.6" cy="1830" r="3.5" class="dot"/>
-<circle cx="576" cy="1830" r="3.5" class="dot"/>
-<circle cx="576.2" cy="1830" r="3.5" class="dot"/>
-<circle cx="582.5" cy="1830" r="3.5" class="dot"/>
-<text x="856" y="1834.5" class="t2" font-size="12" text-anchor="end">21 s</text>
-<text x="812" y="1834.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="1848" width="2.2" height="12" class="tools"/>
-<path d="M564.9 1848H584.2Q587.2 1848 587.2 1851V1857Q587.2 1860 584.2 1860H564.9Z" class="out"/>
-<circle cx="583.1" cy="1854" r="3.5" class="dot"/>
-<circle cx="586.1" cy="1854" r="3.5" class="dot"/>
-<circle cx="588.2" cy="1854" r="3.5" class="dot"/>
-<circle cx="590.5" cy="1854" r="3.5" class="dot"/>
-<text x="856" y="1858.5" class="t2" font-size="12" text-anchor="end">37 s</text>
-<text x="812" y="1858.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<text x="24" y="2122.5" class="t" font-size="12.5" font-weight="600">DeepSeek v4.1 Flash</text>
+<text x="213.3" y="2122.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="2146.5" class="t" font-size="12.5" font-weight="600">Qwen 3.8 Flash</text>
+<text x="213.3" y="2146.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="2170.5" class="t" font-size="12.5" font-weight="600">Qwen 4 35B</text>
+<text x="213.3" y="2170.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="2194.5" class="t" font-size="12.5" font-weight="600">MiniMax M4</text>
+<text x="213.3" y="2194.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="24" y="2218.5" class="t" font-size="12.5" font-weight="600">GLM 5.3 Flash</text>
+<text x="213.3" y="2218.5" class="t2" font-size="12" text-anchor="end">high</text>
+<text x="560.7" y="1854" class="t" font-size="13" font-weight="600">Trace</text>
+<text x="856" y="1854" class="m" font-size="12" text-anchor="end">33/54 passed</text>
+<line x1="560.7" y1="1866" x2="560.7" y2="2226" class="axis"/>
+<text x="560.7" y="2241" class="m" font-size="11">0</text>
+<line x1="616.1" y1="1866" x2="616.1" y2="2226" class="grid"/>
+<text x="616.1" y="2241" class="m" font-size="11" text-anchor="middle">100</text>
+<line x1="671.5" y1="1866" x2="671.5" y2="2226" class="grid"/>
+<text x="671.5" y="2241" class="m" font-size="11" text-anchor="middle">200</text>
+<line x1="727" y1="1866" x2="727" y2="2226" class="grid"/>
+<text x="727" y="2241" class="m" font-size="11" text-anchor="middle">300 s</text>
 <rect x="560.7" y="1872" width="1.7" height="12" class="tools"/>
-<path d="M564.4 1872H569.2Q572.2 1872 572.2 1875V1881Q572.2 1884 569.2 1884H564.4Z" class="out"/>
-<circle cx="570.8" cy="1878" r="3.5" class="dot"/>
-<circle cx="571.8" cy="1878" r="3.5" class="dot"/>
-<circle cx="572" cy="1878" r="3.5" class="dot"/>
-<circle cx="572.5" cy="1878" r="3.5" class="dot"/>
-<circle cx="573.5" cy="1878" r="3.5" class="dot"/>
-<circle cx="574.5" cy="1878" r="3.5" class="dot"/>
-<text x="856" y="1882.5" class="t2" font-size="12" text-anchor="end">16 s</text>
-<text x="812" y="1882.5" class="t" font-size="12" text-anchor="end">6/6</text>
-<rect x="560.7" y="1896" width="3.1" height="12" class="tools"/>
-<path d="M565.8 1896H617Q620 1896 620 1899V1905Q620 1908 617 1908H565.8Z" class="out"/>
-<circle cx="603.2" cy="1902" r="3.5" class="dot"/>
-<circle cx="610.6" cy="1902" r="3.5" class="dot"/>
-<circle cx="629.3" cy="1902" r="3" class="miss"/>
-<circle cx="640.2" cy="1902" r="3.5" class="dot"/>
-<text x="856" y="1906.5" class="t2" font-size="12" text-anchor="end">83 s</text>
-<text x="812" y="1906.5" class="t2" font-size="12" text-anchor="end" font-weight="600">3/4</text>
-<rect x="560.7" y="1920" width="2" height="12" class="tools"/>
-<path d="M564.7 1920H589.2Q592.2 1920 592.2 1923V1929Q592.2 1932 589.2 1932H564.7Z" class="out"/>
-<circle cx="577.3" cy="1926" r="3" class="miss"/>
-<circle cx="584.7" cy="1926" r="3" class="miss"/>
-<circle cx="599.8" cy="1926" r="3" class="miss"/>
-<circle cx="600.9" cy="1926" r="3" class="miss"/>
-<text x="856" y="1930.5" class="t2" font-size="12" text-anchor="end">44 s</text>
-<text x="812" y="1930.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/4</text>
-<rect x="560.7" y="1944" width="4.8" height="12" class="tools"/>
-<path d="M567.4 1944H655.5Q658.5 1944 658.5 1947V1953Q658.5 1956 655.5 1956H567.4Z" class="out"/>
-<circle cx="642" cy="1950" r="3.5" class="dot"/>
-<circle cx="658.5" cy="1950" r="3.5" class="dot"/>
-<circle cx="731.2" cy="1950" r="3.5" class="dot"/>
-<text x="856" y="1954.5" class="t2" font-size="12" text-anchor="end">138 s</text>
-<text x="812" y="1954.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1968" width="4.6" height="12" class="tools"/>
-<path d="M567.2 1968H647.1Q650.1 1968 650.1 1971V1977Q650.1 1980 647.1 1980H567.2Z" class="out"/>
-<circle cx="619.2" cy="1974" r="3.5" class="dot"/>
-<circle cx="650.1" cy="1974" r="3.5" class="dot"/>
-<circle cx="654.3" cy="1974" r="3.5" class="dot"/>
-<text x="856" y="1978.5" class="t2" font-size="12" text-anchor="end">126 s</text>
-<text x="812" y="1978.5" class="t" font-size="12" text-anchor="end">3/3</text>
-<rect x="560.7" y="1992" width="3.8" height="12" class="tools"/>
-<rect x="566.5" y="1992" width="171.5" height="12" class="out"/>
-<line x1="726" y1="2006" x2="730" y2="1990" class="cut"/>
-<line x1="731" y1="2006" x2="735" y2="1990" class="cut"/>
-<circle cx="744" cy="1998" r="3" class="miss"/>
-<text x="856" y="2002.5" class="t2" font-size="12" text-anchor="end">699 s</text>
-<text x="812" y="2002.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/1</text>
-<rect x="560.7" y="2016" width="2.9" height="12" class="tools"/>
-<rect x="565.6" y="2016" width="172.4" height="12" class="out"/>
-<line x1="726" y1="2030" x2="730" y2="2014" class="cut"/>
-<line x1="731" y1="2030" x2="735" y2="2014" class="cut"/>
-<circle cx="744" cy="2022" r="3" class="miss"/>
-<circle cx="751" cy="2022" r="3" class="miss"/>
-<circle cx="758" cy="2022" r="3" class="miss"/>
-<text x="856" y="2026.5" class="t2" font-size="12" text-anchor="end">675 s</text>
-<text x="812" y="2026.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<rect x="560.7" y="2040" width="6" height="12" class="tools"/>
-<rect x="568.7" y="2040" width="169.3" height="12" class="out"/>
-<line x1="726" y1="2054" x2="730" y2="2038" class="cut"/>
-<line x1="731" y1="2054" x2="735" y2="2038" class="cut"/>
-<circle cx="744" cy="2046" r="3" class="miss"/>
-<circle cx="751" cy="2046" r="3" class="miss"/>
-<circle cx="758" cy="2046" r="3" class="miss"/>
-<text x="856" y="2050.5" class="t2" font-size="12" text-anchor="end">644 s</text>
-<text x="812" y="2050.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<rect x="560.7" y="2064" width="3.8" height="12" class="tools"/>
-<rect x="566.4" y="2064" width="171.6" height="12" class="out"/>
-<line x1="726" y1="2078" x2="730" y2="2062" class="cut"/>
-<line x1="731" y1="2078" x2="735" y2="2062" class="cut"/>
-<circle cx="744" cy="2070" r="3" class="miss"/>
-<circle cx="751" cy="2070" r="3" class="miss"/>
-<circle cx="758" cy="2070" r="3" class="miss"/>
-<text x="856" y="2074.5" class="t2" font-size="12" text-anchor="end">305 s</text>
-<text x="812" y="2074.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
-<rect x="560.7" y="2088" width="3.7" height="12" class="tools"/>
-<rect x="566.4" y="2088" width="171.6" height="12" class="out"/>
+<path d="M564.4 1872H600.4Q603.4 1872 603.4 1875V1881Q603.4 1884 600.4 1884H564.4Z" class="out"/>
+<circle cx="582.6" cy="1878" r="3.5" class="dot"/>
+<circle cx="595.4" cy="1878" r="3.5" class="dot"/>
+<circle cx="611.3" cy="1878" r="3.5" class="dot"/>
+<circle cx="616.4" cy="1878" r="3.5" class="dot"/>
+<text x="856" y="1882.5" class="t2" font-size="12" text-anchor="end">77 s</text>
+<text x="812" y="1882.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1896" width="2.1" height="12" class="tools"/>
+<path d="M564.7 1896H587.2Q590.2 1896 590.2 1899V1905Q590.2 1908 587.2 1908H564.7Z" class="out"/>
+<circle cx="581.5" cy="1902" r="3.5" class="dot"/>
+<circle cx="585.4" cy="1902" r="3.5" class="dot"/>
+<circle cx="595" cy="1902" r="3.5" class="dot"/>
+<circle cx="595.1" cy="1902" r="3.5" class="dot"/>
+<text x="856" y="1906.5" class="t2" font-size="12" text-anchor="end">53 s</text>
+<text x="812" y="1906.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1920" width="1.4" height="12" class="tools"/>
+<path d="M564.1 1920H569.5Q572.5 1920 572.5 1923V1929Q572.5 1932 569.5 1932H564.1Z" class="out"/>
+<circle cx="571.6" cy="1926" r="3.5" class="dot"/>
+<circle cx="572.1" cy="1926" r="3.5" class="dot"/>
+<circle cx="572.3" cy="1926" r="3.5" class="dot"/>
+<circle cx="572.6" cy="1926" r="3.5" class="dot"/>
+<circle cx="572.8" cy="1926" r="3.5" class="dot"/>
+<circle cx="577.7" cy="1926" r="3.5" class="dot"/>
+<text x="856" y="1930.5" class="t2" font-size="12" text-anchor="end">21 s</text>
+<text x="812" y="1930.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="1944" width="1.7" height="12" class="tools"/>
+<path d="M564.4 1944H578.3Q581.3 1944 581.3 1947V1953Q581.3 1956 578.3 1956H564.4Z" class="out"/>
+<circle cx="578.1" cy="1950" r="3.5" class="dot"/>
+<circle cx="580.5" cy="1950" r="3.5" class="dot"/>
+<circle cx="582.1" cy="1950" r="3.5" class="dot"/>
+<circle cx="583.9" cy="1950" r="3.5" class="dot"/>
+<text x="856" y="1954.5" class="t2" font-size="12" text-anchor="end">37 s</text>
+<text x="812" y="1954.5" class="t" font-size="12" text-anchor="end">4/4</text>
+<rect x="560.7" y="1968" width="1.4" height="12" class="tools"/>
+<path d="M564 1968H566.7Q569.7 1968 569.7 1971V1977Q569.7 1980 566.7 1980H564Z" class="out"/>
+<circle cx="568.6" cy="1974" r="3.5" class="dot"/>
+<circle cx="569.3" cy="1974" r="3.5" class="dot"/>
+<circle cx="569.5" cy="1974" r="3.5" class="dot"/>
+<circle cx="569.9" cy="1974" r="3.5" class="dot"/>
+<circle cx="570.6" cy="1974" r="3.5" class="dot"/>
+<circle cx="571.5" cy="1974" r="3.5" class="dot"/>
+<text x="856" y="1978.5" class="t2" font-size="12" text-anchor="end">16 s</text>
+<text x="812" y="1978.5" class="t" font-size="12" text-anchor="end">6/6</text>
+<rect x="560.7" y="1992" width="2.4" height="12" class="tools"/>
+<path d="M565.1 1992H603.8Q606.8 1992 606.8 1995V2001Q606.8 2004 603.8 2004H565.1Z" class="out"/>
+<circle cx="593.8" cy="1998" r="3.5" class="dot"/>
+<circle cx="599.6" cy="1998" r="3.5" class="dot"/>
+<circle cx="614.1" cy="1998" r="3" class="miss"/>
+<circle cx="622.6" cy="1998" r="3.5" class="dot"/>
+<text x="856" y="2002.5" class="t2" font-size="12" text-anchor="end">83 s</text>
+<text x="812" y="2002.5" class="t2" font-size="12" text-anchor="end" font-weight="600">3/4</text>
+<rect x="560.7" y="2016" width="1.6" height="12" class="tools"/>
+<path d="M564.3 2016H582.3Q585.3 2016 585.3 2019V2025Q585.3 2028 582.3 2028H564.3Z" class="out"/>
+<circle cx="573.6" cy="2022" r="3" class="miss"/>
+<circle cx="579.4" cy="2022" r="3" class="miss"/>
+<circle cx="591.2" cy="2022" r="3" class="miss"/>
+<circle cx="592" cy="2022" r="3" class="miss"/>
+<text x="856" y="2026.5" class="t2" font-size="12" text-anchor="end">44 s</text>
+<text x="812" y="2026.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/4</text>
+<rect x="560.7" y="2040" width="3.7" height="12" class="tools"/>
+<path d="M566.4 2040H633.9Q636.9 2040 636.9 2043V2049Q636.9 2052 633.9 2052H566.4Z" class="out"/>
+<circle cx="624" cy="2046" r="3.5" class="dot"/>
+<circle cx="636.9" cy="2046" r="3.5" class="dot"/>
+<circle cx="693.5" cy="2046" r="3.5" class="dot"/>
+<text x="856" y="2050.5" class="t2" font-size="12" text-anchor="end">138 s</text>
+<text x="812" y="2050.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="2064" width="3.5" height="12" class="tools"/>
+<path d="M566.2 2064H627.3Q630.3 2064 630.3 2067V2073Q630.3 2076 627.3 2076H566.2Z" class="out"/>
+<circle cx="606.2" cy="2070" r="3.5" class="dot"/>
+<circle cx="630.3" cy="2070" r="3.5" class="dot"/>
+<circle cx="633.6" cy="2070" r="3.5" class="dot"/>
+<text x="856" y="2074.5" class="t2" font-size="12" text-anchor="end">126 s</text>
+<text x="812" y="2074.5" class="t" font-size="12" text-anchor="end">3/3</text>
+<rect x="560.7" y="2088" width="3" height="12" class="tools"/>
+<rect x="565.7" y="2088" width="172.3" height="12" class="out"/>
 <line x1="726" y1="2102" x2="730" y2="2086" class="cut"/>
 <line x1="731" y1="2102" x2="735" y2="2086" class="cut"/>
 <circle cx="744" cy="2094" r="3" class="miss"/>
-<circle cx="751" cy="2094" r="3" class="miss"/>
-<circle cx="758" cy="2094" r="3" class="miss"/>
-<text x="856" y="2098.5" class="t2" font-size="12" text-anchor="end">386 s</text>
-<text x="812" y="2098.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<text x="856" y="2098.5" class="t2" font-size="12" text-anchor="end">699 s</text>
+<text x="812" y="2098.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/1</text>
+<rect x="560.7" y="2112" width="2.3" height="12" class="tools"/>
+<rect x="564.9" y="2112" width="173.1" height="12" class="out"/>
+<line x1="726" y1="2126" x2="730" y2="2110" class="cut"/>
+<line x1="731" y1="2126" x2="735" y2="2110" class="cut"/>
+<circle cx="744" cy="2118" r="3" class="miss"/>
+<circle cx="751" cy="2118" r="3" class="miss"/>
+<circle cx="758" cy="2118" r="3" class="miss"/>
+<text x="856" y="2122.5" class="t2" font-size="12" text-anchor="end">675 s</text>
+<text x="812" y="2122.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<rect x="560.7" y="2136" width="4.7" height="12" class="tools"/>
+<rect x="567.4" y="2136" width="170.6" height="12" class="out"/>
+<line x1="726" y1="2150" x2="730" y2="2134" class="cut"/>
+<line x1="731" y1="2150" x2="735" y2="2134" class="cut"/>
+<circle cx="744" cy="2142" r="3" class="miss"/>
+<circle cx="751" cy="2142" r="3" class="miss"/>
+<circle cx="758" cy="2142" r="3" class="miss"/>
+<text x="856" y="2146.5" class="t2" font-size="12" text-anchor="end">644 s</text>
+<text x="812" y="2146.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<rect x="560.7" y="2160" width="2.9" height="12" class="tools"/>
+<path d="M565.6 2160H726.8Q729.8 2160 729.8 2163V2169Q729.8 2172 726.8 2172H565.6Z" class="out"/>
+<circle cx="709.3" cy="2166" r="3" class="miss"/>
+<circle cx="729.8" cy="2166" r="3" class="miss"/>
+<circle cx="731.2" cy="2166" r="3" class="miss"/>
+<text x="856" y="2170.5" class="t2" font-size="12" text-anchor="end">305 s</text>
+<text x="812" y="2170.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<rect x="560.7" y="2184" width="1.3" height="12" class="tools"/>
+<path d="M564 2184H703Q706 2184 706 2187V2193Q706 2196 703 2196H564Z" class="out"/>
+<circle cx="658" cy="2190" r="3" class="miss"/>
+<circle cx="706" cy="2190" r="3" class="miss"/>
+<circle cx="711.5" cy="2190" r="3" class="miss"/>
+<text x="856" y="2194.5" class="t2" font-size="12" text-anchor="end">262 s</text>
+<text x="812" y="2194.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
+<rect x="560.7" y="2208" width="2.9" height="12" class="tools"/>
+<rect x="565.6" y="2208" width="172.4" height="12" class="out"/>
+<line x1="726" y1="2222" x2="730" y2="2206" class="cut"/>
+<line x1="731" y1="2222" x2="735" y2="2206" class="cut"/>
+<circle cx="744" cy="2214" r="3" class="miss"/>
+<circle cx="751" cy="2214" r="3" class="miss"/>
+<circle cx="758" cy="2214" r="3" class="miss"/>
+<text x="856" y="2218.5" class="t2" font-size="12" text-anchor="end">386 s</text>
+<text x="812" y="2218.5" class="t2" font-size="12" text-anchor="end" font-weight="600">0/3</text>
 </svg>

@@ -112,6 +112,7 @@ NAMES = {
     "opencode-go/deepseek-v4.1-flash": "DeepSeek v4.1 Flash",
     "opencode-go/qwen3.8-flash": "Qwen 3.8 Flash",
     "openrouter/qwen/qwen4-35b-a3b": "Qwen 4 35B",
+    "openrouter/minimax/minimax-m4": "MiniMax M4",
     "opencode-go/glm-5.3-flash": "GLM 5.3 Flash",
 }
 EFFORTS = ["default", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max"]
