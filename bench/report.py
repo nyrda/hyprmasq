@@ -11,6 +11,7 @@ import collections
 import contextlib
 import glob
 import json
+import math
 import os
 import re
 import statistics
@@ -28,6 +29,40 @@ def load_jsonl(path):
 PHASE_NAMES = {"first_imap_login": "account verified", "first_submission": "reply sent"}
 
 
+# The fields of act's actions that take numbers, and their lists of points.
+NUMBER_FIELDS = ("x", "y", "dx", "dy", "count", "repeat", "ms", "button")
+POINT_FIELDS = ("points", "from", "to")
+
+
+def spelled_number(value):
+    """The number that a string spells, such as "412" for 412, which act takes where it takes a number (numberText in
+    mcp/internal/server/actions.go), and any other value as it is."""
+    if not isinstance(value, str) or not value.strip()[:1] or value.strip()[0] not in "-0123456789":
+        return value
+    try:
+        number = json.loads(value.strip())
+    except ValueError:
+        return value
+    if isinstance(number, (int, float)) and not isinstance(number, bool) and math.isfinite(number):
+        return number
+    return value
+
+
+def is_number(value):
+    value = spelled_number(value)
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def act_numbers(action):
+    """An action object with the numbers it gives as strings as numbers."""
+    out = {k: spelled_number(v) if k in NUMBER_FIELDS else v for k, v in action.items()}
+    for name in POINT_FIELDS:
+        value = out.get(name)
+        if isinstance(value, list):
+            out[name] = [[spelled_number(c) for c in p] if isinstance(p, list) else spelled_number(p) for p in value]
+    return out
+
+
 def named_actions(arguments):
     """Read both spellings of act's actions, including its final next_page."""
     fields = {
@@ -38,13 +73,14 @@ def named_actions(arguments):
     }
     out = []
     for action in arguments.get("actions") or []:
-        if isinstance(action, list) and action and isinstance(action[0], (int, float)) and not isinstance(action[0], bool):
+        if isinstance(action, list) and action and is_number(action[0]):
             action = dict(zip(fields["click"], action), action="click")
         elif isinstance(action, list) and action and isinstance(action[0], str):
             action = dict(zip(fields.get(action[0], ()), action[1:]), action=action[0])
             if action["action"] in ("key", "hold") and isinstance(action.get("keys"), str):
                 action["keys"] = [action["keys"]]
         if isinstance(action, dict):
+            action = act_numbers(action)
             if action.get("action") == "scroll" and action.get("unit") == "notches":
                 action = {**action, "unit": "notch"}
             out.append(action)
