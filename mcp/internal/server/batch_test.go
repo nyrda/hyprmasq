@@ -57,7 +57,7 @@ func TestValidationSendsNothing(t *testing.T) {
 	}{
 		{"unknown action", `[{"action":"tap","x":1,"y":1}]`, "invalid_arguments", "actions[0].action", false},
 		{"unknown field", `[{"action":"click","x":1,"y":1,"z":3}]`, "invalid_arguments", "actions[0].z", false},
-		{"wrong type", `[{"action":"click","x":"1","y":1}]`, "invalid_arguments", "actions[0].x", false},
+		{"wrong type", `[{"action":"click","x":"one","y":1}]`, "invalid_arguments", "actions[0].x", false},
 		{"count", `[{"action":"click","x":1,"y":1,"count":4}]`, "invalid_arguments", "actions[0].count", false},
 		{"count of an alias", `[{"action":"triple_click","x":1,"y":1,"count":2}]`, "invalid_arguments", "actions[0].count is not a field of triple_click", false},
 		{"alias without a point", `[{"action":"double_click"}]`, "invalid_arguments", "actions[0].x is missing", false},
@@ -71,7 +71,7 @@ func TestValidationSendsNothing(t *testing.T) {
 		{"repeat of a hold", `[{"action":"hold","keys":["a"],"ms":100,"repeat":2}]`, "invalid_arguments", "actions[0].repeat is not a field of hold", false},
 		{"hold_key too long", `[{"action":"hold_key","text":"a","duration":5.5}]`, "invalid_arguments", "actions[0].ms must be 0 to 5000, not 5500", false},
 		{"hold_key without a duration", `[{"action":"hold_key","text":"a"}]`, "invalid_arguments", "actions[0].ms is missing", false},
-		{"hold_key with a duration that is no number", `[{"action":"hold_key","text":"a","duration":"1"}]`, "invalid_arguments", "actions[0].duration is not a field of hold", false},
+		{"hold_key with a duration that is no number", `[{"action":"hold_key","text":"a","duration":"one"}]`, "invalid_arguments", "actions[0].duration is not a field of hold", false},
 		{"hold_key with a null duration", `[{"action":"hold_key","text":"enter","duration":null}]`, "invalid_arguments", "actions[0].duration is not a field of hold", false},
 		{"hold_key with a null text", `[{"action":"hold_key","text":null,"duration":1}]`, "invalid_arguments", "actions[0].text is not a field of hold", false},
 		{"hold without hold", `[{"action":"key","keys":["enter"]},{"action":"hold","keys":["shift"],"ms":100}]`, "unsupported",

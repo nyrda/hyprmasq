@@ -97,7 +97,9 @@ Each action is a compact array. One that starts with a number is a click:
 as `[x, y, "left", 2]` for a double click. Other arrays start with the
 action's name, such as `["scroll", x, y, dy, unit]`. An invalid array is
 refused with its form spelled out, such as `[scroll,x,y,dy,unit?,dx?]`, and
-an unknown action with every form.
+an unknown action with every form. A number may also come as a string that
+spells it, such as `["412", "88"]` for a click, since some models send the
+numbers of these untyped arrays as strings.
 The schema of `act` names only this form. `act` also takes the same action as
 an object with named fields, `{"action": "click", "x": 412, "y": 88}`, but a
 schema that offers both makes Gemini's API end most turns that call `act`
