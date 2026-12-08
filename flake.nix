@@ -8,7 +8,7 @@
 
   # Hyprland's own flake at a commit of its main branch, the next release, which the plugin also builds against and
   # which hyprland.cachix.org has prebuilt, see "Hyprland main" in docs/development.md.
-  inputs.hyprland-main.url = "github:hyprwm/Hyprland/06566cc08020e22ada2c1e9759afc8488d5ea24e";
+  inputs.hyprland-main.url = "github:hyprwm/Hyprland/361cb009d331c0a17f9138e0c52c0ad2c7c92592";
 
   # Only for Go: hyprmasq-mcp talks to Hyprland through its socket, so it does not have to share Hyprland's
   # package set, and mcp/go.mod needs a newer Go than some Hyprland tags pin.
