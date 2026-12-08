@@ -260,7 +260,8 @@ def commits_over(address, seconds):
 
 with subtest("a hidden window keeps drawing while a sender pauses between inputs"):
     # The shell keeps printing, which foot draws only with frame callbacks. Input gives them for a second; a sender
-    # that is still connected keeps them coming, and they stop once it has gone.
+    # that is still connected keeps them coming, and they stop once the plugin finds it gone: at once when libeis
+    # reports the disconnect, and otherwise at the next ping, which an idle sender gets every second.
     focus_workspace(21)
     painter = foot("hm-p-painter", "sh -c 'while :; do date +%N; sleep 0.02; done'")
     focus_workspace(4)
@@ -269,7 +270,7 @@ with subtest("a hidden window keeps drawing while a sender pauses between inputs
     time.sleep(1.5)
     assert commits_over(painter, 1) > 10
     machine.wait_until_succeeds("test -s /tmp/hm-p-paused.status", timeout=10)
-    time.sleep(0.5)
+    time.sleep(1.5)
     assert commits_over(painter, 1) <= 3
 
 with subtest("a wait keeps a window drawing that is hidden while it runs"):
