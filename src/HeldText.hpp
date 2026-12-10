@@ -2,6 +2,7 @@
 
 #include <hyprland/src/protocols/types/DataDevice.hpp>
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -10,6 +11,9 @@
 // pipe of each paste. Pipes never block the main thread: a write that the pipe does not take at once waits on Hyprland's
 // event loop, and gives up after a timeout.
 namespace hyprmasq::heldtext {
+    // The types that apps ask text for, best first.
+    inline constexpr std::array TEXT_TYPES{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"};
+
     // The pastes that asked a held text for its data, those of them whose writes have ended, and those of these that got
     // all of it, not cut off by a reader that closed its pipe, an error or the timeout.
     struct SReads {

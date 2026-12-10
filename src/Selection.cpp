@@ -20,7 +20,9 @@
 #include <hyprland/src/xwayland/Server.hpp>
 #include <hyprland/src/xwayland/XWayland.hpp>
 
+#include <algorithm>
 #include <array>
+#include <format>
 #include <functional>
 #include <map>
 #include <memory>
@@ -65,6 +67,10 @@ namespace hyprmasq::selection {
         // The last text that the agent's clipboard became, and its serial.
         WP<heldtext::CHeldText> heldText;
         uint64_t                heldSerial = 0;
+        // The last copy that an app made the agent's clipboard, its serial and the pid of its app.
+        WP<IDataSource> copySource;
+        uint64_t        copySerial = 0;
+        pid_t           copyPid    = 0;
 
         // Rises whenever Hyprland may have marked the offers it sent dead, or sent another selection: after a change of
         // the real focus or of a selection, and of the agent's.
@@ -245,6 +251,13 @@ namespace hyprmasq::selection {
             slot.owner  = source ? owner : nullptr;
             slot.held.reset();
             touchHooksFollow();
+            // An app's own copy, not the plugin's text, which has no owner.
+            if (kind == CLIPBOARD && source && owner) {
+                copySource = source;
+                ++copySerial;
+                copyPid = 0;
+                wl_client_get_credentials(owner, &copyPid, nullptr, nullptr);
+            }
             if (source) {
                 source->markUsed();
                 slot.destroy = source->m_events.destroy.listen([kind] { clear(kind); });
@@ -458,6 +471,29 @@ namespace hyprmasq::selection {
         return out;
     }
 
+    SAgentCopy agentCopy() {
+        SAgentCopy out;
+        out.serial = copySerial;
+        if (const auto source = copySource.lock(); source && slots[CLIPBOARD].source.lock() == source) {
+            out.held  = true;
+            out.pid   = copyPid;
+            out.types = source->mimes();
+        }
+        return out;
+    }
+
+    std::expected<std::string, SError> requestCopy(uint64_t serial, Hyprutils::OS::CFileDescriptor fd) {
+        const auto copy = agentCopy();
+        if (!copy.held || copy.serial != serial)
+            return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, std::format("the agent's clipboard is not copy {} any more", serial)});
+        const auto type = std::ranges::find_first_of(heldtext::TEXT_TYPES, copy.types, [](const char* a, const std::string& b) { return b == a; });
+        if (type == heldtext::TEXT_TYPES.end())
+            return std::unexpected(SError{eErrorCode::UNSUPPORTED, std::format("copy {} offers no text", serial)});
+        // As a paste does: the app writes into the pipe and closes it, and Hyprland closes its end of fd once sent.
+        copySource.lock()->send(*type, std::move(fd));
+        return std::string{*type};
+    }
+
     void socketClosed() {
         if (attributionCheck || !attributingHooks || !g_pCompositor)
             return;
@@ -499,6 +535,7 @@ namespace hyprmasq::selection {
             slot.owner = nullptr;
             slot.held.reset();
         }
+        copySource.reset();
         touchHooks.reset();
         heldtext::shutdown();
         // An X selection that stayed the agent's goes back to the window manager, with the user's Wayland selection of

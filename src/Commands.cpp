@@ -15,12 +15,20 @@
 
 #include <hyprland/src/output/Monitor.hpp>
 
+#include <array>
+#include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <cmath>
+#include <cstring>
+#include <expected>
+#include <fcntl.h>
 #include <format>
 #include <optional>
+#include <poll.h>
 #include <set>
 #include <sstream>
+#include <unistd.h>
 #include <vector>
 
 namespace hyprmasq {
@@ -42,6 +50,7 @@ namespace hyprmasq {
             "  hyprctl hyprmasq eis list\n"
             "  hyprctl hyprmasq clipboard\n"
             "  hyprctl hyprmasq clipboard set <text-hex>\n"
+            "  hyprctl hyprmasq clipboard read <copy> <max-bytes>\n"
             "  hyprctl hyprmasq hooks [check]\n"
             "  hyprctl hyprmasq version\n";
 
@@ -512,17 +521,110 @@ namespace hyprmasq {
             return boxes ? "animation" : "changes";
         }
 
+        // How long the app of a copy may take to write its text.
+        constexpr int  COPY_READ_MS   = 1000;
+        constexpr long MAX_COPY_BYTES = 1 << 20;
+
+        std::string toHex(std::string_view bytes) {
+            std::string out;
+            out.reserve(bytes.size() * 2);
+            for (const char c : bytes)
+                out += std::format("{:02x}", sc<unsigned char>(c));
+            return out;
+        }
+
+        // The text of a copy as far as its app wrote it into the pipe within COPY_READ_MS, at most max bytes, and whether
+        // the app wrote more than that and whether it closed the pipe.
+        struct SCopyText {
+            std::string text;
+            bool        truncated = false, complete = false;
+        };
+        std::expected<SCopyText, SError> readCopy(const Hyprutils::OS::CFileDescriptor& fd, size_t max, int stop) {
+            SCopyText               out;
+            const auto              end = Time::steadyNow() + std::chrono::milliseconds(COPY_READ_MS);
+            std::array<char, 16384> buf{};
+            while (true) {
+                const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Time::steadyNow()).count();
+                if (left <= 0)
+                    return out;
+                std::array<pollfd, 2> fds{pollfd{.fd = fd.get(), .events = POLLIN, .revents = 0}, pollfd{.fd = stop, .events = POLLIN, .revents = 0}};
+                const int             n = poll(fds.data(), stop >= 0 ? 2 : 1, sc<int>(left));
+                if (n < 0 && errno == EINTR)
+                    continue;
+                if (n < 0)
+                    return std::unexpected(SError{eErrorCode::INTERNAL, std::format("polling the copy's pipe failed: {}", strerror(errno))});
+                if (stop >= 0 && fds[1].revents)
+                    return std::unexpected(SError{eErrorCode::UNLOADED, "hyprmasq was unloaded before the copy was read"});
+                if (n == 0)
+                    continue;
+                const auto got = read(fd.get(), buf.data(), buf.size());
+                if (got < 0 && (errno == EINTR || errno == EAGAIN))
+                    continue;
+                if (got <= 0) {
+                    out.complete = got == 0;
+                    return out;
+                }
+                out.text.append(buf.data(), sc<size_t>(got));
+                if (out.text.size() > max) {
+                    out.text.resize(max);
+                    out.truncated = true;
+                    return out;
+                }
+            }
+        }
+
+        // clipboard read <copy> <max-bytes> asks the app of the agent's copy of that serial for its text, as a paste does,
+        // and replies with it once the app has written it, see "Clipboard and selections" in docs/automation.md.
+        SResponse clipboardRead(eOutputFormat format, const std::vector<std::string>& args) {
+            const auto serial = args.size() == 3 ? parseNumber<uint64_t>(args[1]) : std::nullopt;
+            const auto max    = args.size() == 3 ? parseNumber<long>(args[2]) : std::nullopt;
+            if (!serial || !max || *max < 1 || *max > MAX_COPY_BYTES)
+                return error(format, eErrorCode::INVALID_ARGUMENTS, std::format("clipboard read takes the copy's serial and the most bytes to read, 1 to {}", MAX_COPY_BYTES));
+            // The reply waits for the app, which needs the main thread to get the request.
+            if (!deferred::canDefer())
+                return error(format, eErrorCode::UNSUPPORTED, "clipboard read only works in requests to hyprctl's socket");
+            int ends[2];
+            if (pipe2(ends, O_CLOEXEC | O_NONBLOCK) < 0)
+                return error(format, eErrorCode::INTERNAL, std::format("creating a pipe failed: {}", strerror(errno)));
+            Hyprutils::OS::CFileDescriptor readEnd{ends[0]}, writeEnd{ends[1]};
+            // The app writes as it would for a paste, so a blocking write of its own does not fail.
+            fcntl(writeEnd.get(), F_SETFL, fcntl(writeEnd.get(), F_GETFL) & ~O_NONBLOCK);
+            auto type = selection::requestCopy(*serial, std::move(writeEnd));
+            if (!type)
+                return error(format, type.error());
+            return deferWait(format, [format, serial = *serial, max = sc<size_t>(*max), type = std::move(*type), fd = std::move(readEnd), stop = deferred::stopFd()] mutable {
+                const auto copy = readCopy(fd, max, stop);
+                // An app that writes more than was read gets EPIPE now, not when the reply has gone out.
+                fd.reset();
+                if (!copy)
+                    return error(format, copy.error());
+                if (format != FORMAT_JSON)
+                    return copy->text;
+                return std::format(R"({{"ok":true,"serial":{},"type":{},"hex":"{}","bytes":{},"truncated":{},"complete":{}}})", serial, jsonString(type), toHex(copy->text),
+                                   copy->text.size(), copy->truncated, copy->complete);
+            });
+        }
+
         // clipboard set <text> makes the text the agent's clipboard, for the agent's paste, and clipboard reports how far
-        // the pastes of that text have read it.
+        // the pastes of that text have read it, and the last copy that an app made the agent's clipboard.
         SResponse clipboardCommand(eOutputFormat format, const std::vector<std::string>& args) {
             if (args.empty()) {
                 const auto text = selection::agentText();
-                if (format == FORMAT_JSON)
-                    return std::format(R"({{"ok":true,"serial":{},"held":{},"asked":{},"ended":{},"complete":{}}})", text.serial, text.held, text.asked, text.ended, text.complete);
+                const auto copy = selection::agentCopy();
+                if (format == FORMAT_JSON) {
+                    std::string types;
+                    for (const auto& t : copy.types)
+                        types += (types.empty() ? "" : ",") + jsonString(t);
+                    return std::format(R"({{"ok":true,"serial":{},"held":{},"asked":{},"ended":{},"complete":{},"copy":{{"serial":{},"held":{},"pid":{},"types":[{}]}}}})",
+                                       text.serial, text.held, text.asked, text.ended, text.complete, copy.serial, copy.held, copy.pid, types);
+                }
+                const auto copyLine = copy.held ? std::format("\ncopy {} by pid {}", copy.serial, copy.pid) : std::string{};
                 if (!text.held)
-                    return "the agent's clipboard is not a text that clipboard set made";
-                return std::format("text {}: {} pastes asked for it, {} have ended, {} with all of it", text.serial, text.asked, text.ended, text.complete);
+                    return "the agent's clipboard is not a text that clipboard set made" + copyLine;
+                return std::format("text {}: {} pastes asked for it, {} have ended, {} with all of it{}", text.serial, text.asked, text.ended, text.complete, copyLine);
             }
+            if (args[0] == "read")
+                return clipboardRead(format, args);
             if (args.size() != 2 || args[0] != "set")
                 return usage(format);
             auto text = fromHex(args[1]);

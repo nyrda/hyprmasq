@@ -57,10 +57,11 @@ hyprctl hyprmasq eis close "$addr"
 | `launch <workspace-hex> <token> <command-line-hex>` | `launched pid N` | Start a shell command line whose windows open silently on a workspace: a name, or the number of a numbered workspace. Both are written in hex. Use [`hyprmasq-launch`](#hyprmasq-launch) instead. |
 | `launched` | `address token` lines | The mapped windows of launches, or `no launched windows`. |
 | `clipboard set <text-hex>` | `text N` | Make the text, written in hex, the agent's clipboard, which the plugin holds and pastes. `N` is its serial. See [Clipboard and selections](#clipboard-and-selections). |
-| `clipboard` | `text N: A pastes asked for it, E have ended, C with all of it` | How far the pastes of the last text that `clipboard set` made have read it, while it is still the agent's clipboard. |
+| `clipboard` | `text N: A pastes asked for it, E have ended, C with all of it`, or a line that the agent's clipboard is not such a text, followed by `copy N by pid P` while it holds an app's copy | How far the pastes of the last text that `clipboard set` made have read it, while it is still the agent's clipboard, and the last copy that an app made the agent's clipboard through emulated input, with the pid of its app, while it still is. |
+| `clipboard read <copy> <max-bytes>` | the text | Ask the app of the copy with that serial for its text, as a paste does, in the best text type it offers, and reply with at most `max-bytes` of it, up to 1048576, once the app has written them, closed the pipe or taken a second. Fails with `invalid_arguments` when the agent's clipboard is no longer that copy and with `unsupported` when it offers no text. Only in requests to hyprctl's socket. See [Clipboard and selections](#clipboard-and-selections). |
 | `hooks` | `group mode, state` lines | The plugin's groups of function hooks, whether each is installed, and why its last install was refused. See [Other plugins](#other-plugins). |
 | `hooks check` | `group state` lines | Install each group that is not installed and remove it again at once: `installs`, `installed` for one in use, or `refused` with why, as when another plugin holds a hook that cannot be shared or this Hyprland's code cannot be hooked. Whether the running Hyprland takes every hook. |
-| `version` | `hyprmasq 0.5.1 interface 5` | Plugin version and command interface version. |
+| `version` | `hyprmasq 0.5.1 interface 6` | Plugin version and command interface version. |
 | `help` | usage | The command summary. |
 
 All commands are `hyprctl hyprmasq …`. Keywords such as `since`, `max` and
@@ -91,8 +92,9 @@ errors are JSON too, with `hyprctl` exiting 0, so check `ok`:
 | `launch` | `{"ok":true,"pid":4242}` |
 | `launched` | `{"ok":true,"windows":[{"address":"0x…","stableId":"1a","token":"9c1f0e4ab27d3365"}]}` |
 | `clipboard set` | `{"ok":true,"serial":3}` |
-| `clipboard` | `{"ok":true,"serial":3,"held":true,"asked":1,"ended":1,"complete":1}` |
-| `version` | `{"ok":true,"version":"0.5.1","interface":5}` |
+| `clipboard` | `{"ok":true,"serial":3,"held":true,"asked":1,"ended":1,"complete":1,"copy":{"serial":2,"held":false,"pid":0,"types":[]}}` |
+| `clipboard read` | `{"ok":true,"serial":2,"type":"text/plain;charset=utf-8","hex":"6167656e74","bytes":5,"truncated":true,"complete":false}` |
+| `version` | `{"ok":true,"version":"0.5.1","interface":6}` |
 | `hooks` | `{"ok":true,"groups":[{"name":"input","onDemand":true,"installed":false,"shared":false,"claims":0,"installs":3,"functions":["CSeatManager::setKeyboardFocus(…)"],"calls":[12],"chain":[0],"refused":null}]}` |
 | `hooks check` | `{"ok":true,"all":true,"groups":[{"name":"input","state":"installs","refused":null}]}` |
 | an error | `{"ok":false,"error":"no mapped window 0x1234","code":"window_gone"}` |
@@ -586,7 +588,17 @@ clipboard or primary selection, and paste only in apps that emulated input
 reaches, so an agent can copy in one hidden app and paste in another. Until
 the agent has copied something, a paste through emulated input pastes
 nothing, not your clipboard. The data passes from app to app, and the compositor
-never reads it.
+reads it only when asked for a copy's text.
+
+Since no program outside can read the agent clipboard, `hyprctl hyprmasq
+clipboard` names the last copy that an app made it through emulated input, by
+a serial and the pid of its app, and `hyprctl hyprmasq clipboard read <copy>
+<max-bytes>` asks that app for the copy's text, as a paste does: through a pipe
+that the plugin reads off Hyprland's main thread, for at most a second. Anyone
+who can run `hyprctl` can read the agent's copy that way, as they can take
+screenshots of the windows it was copied from. `hyprmasq-mcp`'s `act` returns
+the text of a copy that its window's app made, see
+[Copying](mcp.md#copying).
 
 An app that made the agent's copy takes itself for the clipboard's owner, and
 Chromium, Electron, GTK and other toolkits then paste their own copy rather
@@ -832,6 +844,9 @@ between you and the agent or script that drives your windows.
   activation requests of driven apps while their input is in use.
 - Emulated input cannot change your clipboard or primary selection, or paste
   them into a Wayland app.
+- The compositor reads a copy that emulated input made only for
+  `clipboard read`, which gives its text to whoever runs `hyprctl`, as
+  screenshots give what the copy's window showed. It never reads yours.
 - X11 has no isolation between the apps of one X server, so these protections
   do not extend to other X11 apps of the target's X server.
 - Screenshots are written with the permissions of the user running Hyprland.

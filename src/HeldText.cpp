@@ -16,9 +16,6 @@ namespace hyprmasq::heldtext {
         // How long a paste may take to read the text.
         constexpr int SEND_MS = 30000;
 
-        // The types that apps ask text for, best first.
-        constexpr std::array TEXT_TYPES{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"};
-
         // A paste's pipe that still takes text.
         struct SWrite {
             CFileDescriptor                    fd;

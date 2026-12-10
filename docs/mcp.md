@@ -400,7 +400,7 @@ hint points at the shot: the hold may have lasted its time or ended early.
 
 In Wayland windows, what an agent copies or selects goes to an agent
 clipboard of its own, which pastes in the other windows it drives, never in
-yours. Your input to an app that made the agent's copy ends that copy, so the
+yours, and `act` returns the text of a copy, see [Copying](#copying). Your input to an app that made the agent's copy ends that copy, so the
 app pastes your clipboard again. X11 apps of one X server share its selections, so an X11 app the agent
 drives can paste your X11 clipboard, and what it copies is available to your
 other apps on that X server. See
@@ -431,6 +431,34 @@ The agent clipboard is one for all agents. Pastes take turns, but a copy
 that input makes in another app, such as Ctrl+C there, replaces it at once,
 also while a paste waits for its app to read it. That app then pastes the
 other copy, and the result lists the paste in `actions.unread_pastes`.
+
+### Copying
+
+What the agent copies in a Wayland window, with Ctrl+C or a copy button, goes
+to the agent clipboard, where `wl-paste` and other programs outside cannot see
+it. So `act` returns the text of the copy: when the window's app made the agent
+clipboard a copy of its own during the call, or after the session's last `act`
+on the window had returned, as Chromium's copy buttons write a moment after the
+click, the result has the copy in `actions.copied` and a line in its summary,
+such as `copied to the agent clipboard, 9 bytes: "agentcopy"`.
+`actions.copied` holds:
+
+- `text`: the text, at most 16384 bytes of it. Absent when the copy offers no
+  text, such as a copied image, whose `types` it lists instead.
+- `bytes`: the bytes of `text`.
+- `truncated`: present when the copy is longer than `text`.
+- `incomplete`: present when the app did not write all of its text within a
+  second.
+
+The plugin asks the app for the text as a paste would, only for that `act`,
+and only for a copy of the window's own app: the agent clipboard is one for
+all agents, so a copy that another agent made in another window of the same app
+at that time would be reported too. A copy that your input ended before the
+result was ready is not reported. A slow app may keep `act` up to a second
+and a half past its deadline while the plugin reads its text. A copy that `act`
+could not read, as when the plugin did not answer in that time, comes with the
+next `act` on the window, and so does the copy of a call that was cancelled. An X11 app's copy stays in its X server and is
+not reported.
 
 ### A press outside an open popup
 
@@ -699,7 +727,7 @@ summary:
 ```
 ok   configuration: /home/me/.config/hyprmasq/mcp.toml
 ok   environment: Hyprland 11cbc6c5…_1794313750_259448970 under /run/user/1000
-ok   plugin: hyprmasq 0.5.1, interface 5
+ok   plugin: hyprmasq 0.5.1, interface 6
 ok   hooks: all 9 groups of hooks install
 ok   hyprmasq-input: /usr/bin/hyprmasq-input, hyprmasq-input 0.5.1
 warn ffmpeg: recording needs ffmpeg with the libx264 encoder, which /usr/bin/ffmpeg does not have; everything but recordings works without it
