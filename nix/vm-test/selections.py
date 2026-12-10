@@ -156,6 +156,33 @@ with subtest("an app that pastes its own copy pastes the user's clipboard once t
     wait_for("the user's paste in the agent's window", lambda: len(cc_pastes("agent")) > cc_agent_pastes, timeout=15)
     assert cc_pastes("agent")[cc_agent_pastes:] == ["userclipboard"], cc_pastes("agent")
     assert user_selections() == ("userclipboard", "userprimary")
+
+with subtest("a paste into the window that has the user's focus pastes the agent's text"):
+    # Chromium reads the clipboard of a paste after its key. The app gets the user's clipboard back only once the key
+    # has settled, after Chromium read the agent's: with the user's focus on another window of the same Chromium, and
+    # on the agent's window itself. The user's own paste right after the agent's gets the user's clipboard.
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{cc_user}" }})')
+    wait_for("the user's Chromium window focused", lambda: snapshot() == (4, cc_user))
+    user_copies("userclipboard", "userprimary")
+    cc_agent_pastes = len(cc_pastes("agent"))
+    cc_mcp = Mcp("cc-paste")
+    cc_mcp.initialize()
+    cc_result = cc_mcp.call("act", {"window": cc_agent, "actions": [["paste", "agentbeside"]], "capture": "none"})
+    assert not cc_result.is_error and "unread_pastes" not in cc_result.data["actions"], cc_result
+    wait_for("the agent's paste beside the user's window", lambda: cc_pastes("agent")[cc_agent_pastes:] == ["agentbeside"], timeout=15)
+    focus_workspace(89)
+    dispatch(f'hl.dsp.focus({{ window = "address:{cc_agent}" }})')
+    wait_for("the agent's Chromium window focused by the user", lambda: snapshot() == (89, cc_agent))
+    for attempt in range(3):
+        cc_result = cc_mcp.call("act", {"window": cc_agent, "actions": [["paste", f"agentfocused{attempt}"]], "capture": "none"})
+        assert not cc_result.is_error and "unread_pastes" not in cc_result.data["actions"], cc_result
+    send_key("ctrl-v")
+    expected = ["agentbeside", "agentfocused0", "agentfocused1", "agentfocused2", "userclipboard"]
+    wait_for("the pastes in the user's focused window", lambda: len(cc_pastes("agent")[cc_agent_pastes:]) >= len(expected), timeout=15)
+    assert cc_pastes("agent")[cc_agent_pastes:] == expected, cc_pastes("agent")
+    assert user_selections() == ("userclipboard", "userprimary") and snapshot() == (89, cc_agent)
+    assert cc_mcp.stop() == 0
     hypr(f"hyprmasq eis close {cc_agent}")
     machine.succeed("pkill -f '[u]ser-data-dir=/tmp/hm-clip-chromium'")
     wait_for("Chromium closed", lambda: client("hm-cc-agent") is None and client("hm-cc-user") is None)
