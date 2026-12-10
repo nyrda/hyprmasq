@@ -275,20 +275,24 @@ namespace hyprmasq::input {
             originalPointerFocus(self, surface, local);
         }
 
-        // The user's own keys, modifiers and buttons take the keyboard focus of their connection back from a window that
-        // keeps it while its keys settle, before Hyprland sends them, so that they reach the user's window. Keys also
-        // through the event bus, which sees them before Hyprland passes them to an input method's keyboard grab instead of
-        // the seat: the input method then commits its text to the user's window.
-        void returnKeyboards(const WP<CWLSeatResource>& to) {
-            const auto seat = to.lock();
-            if (!seat)
+        // The user's own keys, modifiers, buttons and touches take the keyboard focus of their connection back from a
+        // window that keeps it while its keys settle, before Hyprland sends them, so that they reach the user's window
+        // and an app pastes the user's clipboard on them. Keys also through the event bus, which sees them before Hyprland
+        // passes them to an input method's keyboard grab instead of the seat: the input method then commits its text to
+        // the user's window.
+        void returnKeyboards(wl_client* client) {
+            if (!client)
                 return;
-            selection::userInput(seat->client());
+            selection::userInput(client);
             for (auto& [_, session] : sessions) {
                 const auto kept = session->keptSeat.lock();
-                if (session->keyboardKept && kept && kept->client() == seat->client())
+                if (session->keyboardKept && kept && kept->client() == client)
                     session->returnKeyboard(true);
             }
+        }
+        void returnKeyboards(const WP<CWLSeatResource>& to) {
+            if (const auto seat = to.lock())
+                returnKeyboards(seat->client());
         }
         void sendKeyboardKey(CSeatManager* self, uint32_t timeMs, uint32_t key, wl_keyboard_key_state state) {
             returnKeyboards(self->m_state.keyboardFocusResource);
@@ -301,7 +305,7 @@ namespace hyprmasq::input {
         void sendTouchDown(CSeatManager* self, SP<CWLSurfaceResource> surface, uint32_t timeMs, int32_t id, const Vector2D& local) {
             if (surface) {
                 drag::cancelClient(surface->client(), "user_input");
-                selection::userInput(surface->client());
+                returnKeyboards(surface->client());
             }
             originalTouchDown(self, surface, timeMs, id, local);
         }

@@ -130,13 +130,14 @@ namespace hyprmasq::input {
         }
 
         // Keys whose effect an app may apply only after a round trip, as Chromium runs a shortcut once the page has let its
-        // key go by: keys pressed with Ctrl, Alt or Super held, function keys, Escape and media keys. The state is the
-        // one before the key.
+        // key go by and reads the clipboard of a paste after the key: keys pressed with Ctrl, Alt or Super held, function
+        // keys, Escape, Insert, which pastes with Shift, and media keys. The state is the one before the key.
         bool commandKey(xkb_state* state, uint32_t code) {
             if (xkb_state_mod_names_are_active(state, XKB_STATE_MODS_EFFECTIVE, XKB_STATE_MATCH_ANY, XKB_MOD_NAME_CTRL, XKB_MOD_NAME_ALT, XKB_MOD_NAME_LOGO, nullptr) > 0)
                 return true;
             const auto sym = xkb_state_key_get_one_sym(state, code + 8);
-            return (sym >= XKB_KEY_F1 && sym <= XKB_KEY_F35) || sym == XKB_KEY_Escape || (sym >= 0x1008FF00 && sym <= 0x1008FFFF);
+            return (sym >= XKB_KEY_F1 && sym <= XKB_KEY_F35) || sym == XKB_KEY_Escape || sym == XKB_KEY_Insert || sym == XKB_KEY_KP_Insert ||
+                (sym >= 0x1008FF00 && sym <= 0x1008FFFF);
         }
 
         // Input events, which a frame then delivers, and frames.
@@ -687,7 +688,9 @@ namespace hyprmasq::input {
         const auto s    = keptSeat.lock();
         const auto real = g_pSeatManager->m_state.keyboardFocus.lock();
         keptSeat.reset();
-        if (byUser && Time::steadyNow() < lastCommand + KEYS_SETTLE)
+        // Only input to another window of the connection takes the keyboard from the window, not the user's own input
+        // to it while it kept the keyboard for its keys to settle.
+        if (byUser && Time::steadyNow() < lastCommand + KEYS_SETTLE && real != enteredKeyboard.lock())
             ++interrupted;
         if (s && real && real->client() == s->client())
             restoreKeyboard(s, real);
@@ -860,7 +863,10 @@ namespace hyprmasq::input {
             // Queued frames go to the target first, and the focus goes back once they run out.
             if (isKeyboard && satellite)
                 restoreDue = true;
-            else if (isKeyboard && !hl::isX11(w) && real != w->resource() && (!keys.empty() || Time::steadyNow() < lastCommand + KEYS_SETTLE))
+            // Also when the user's focus is on the window itself: giving the keyboard back gives the app the user's
+            // clipboard back, which an app that pastes on these keys may read instead of the agent's, as Chromium
+            // reads the clipboard after the key.
+            else if (isKeyboard && !hl::isX11(w) && (!keys.empty() || Time::steadyNow() < lastCommand + KEYS_SETTLE))
                 keepKeyboard(s);
             else if (isKeyboard) {
                 keyboardKept = false;

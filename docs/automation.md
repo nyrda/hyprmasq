@@ -547,7 +547,11 @@ focus. So a Shift or Ctrl that you hold while you type does not turn a click
 of the sender's into a Shift- or Ctrl-click, or its scroll into a zoom. Drags,
 held keys and clicks with modifiers are then unreliable (`hold` is false), and
 a shortcut the app runs more than a quarter of a second late may run in your
-window or not at all. A separate instance of the app avoids this. While you
+window or not at all. A separate instance of the app avoids this. After a
+shortcut, a function key or Shift+Insert, the target keeps the focus and the
+agent clipboard for that quarter of a second, also when it is the window you
+have focused, unless your own input comes first: an app such as Chromium
+reads the clipboard of a paste after the key, and would otherwise read yours. While you
 hold a button or key in a window of the target's connection, emulated input
 waits, and after a second it pauses with `input_paused`.
 
