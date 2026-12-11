@@ -34,6 +34,9 @@ func summaryLine(out *actOut, batch []action) string {
 	add(newWindowsText(out.NewWindows))
 	add(lateWindowsText(out.LateWindows))
 	lines := []string{strings.Join(parts, " · ")}
+	if out.Actions != nil && out.Actions.Copied != nil {
+		lines = append(lines, out.Actions.Copied.text())
+	}
 	if split {
 		before := out.BeforeScroll
 		lines = append(lines, "before the scroll: "+joinParts(waitText(before.Wait), shotText(before.Shot)))

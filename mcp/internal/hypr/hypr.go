@@ -20,7 +20,7 @@ import (
 )
 
 // Interface is the plugin interface version this package is written against.
-const Interface = 5
+const Interface = 6
 
 // Client sends one request per connection, as hyprctl does. Hyprland keeps the connection open until a deferred
 // plugin reply is ready, so a request can take as long as its context allows.
@@ -615,6 +615,29 @@ type AgentText struct {
 	Asked    int `json:"asked"`
 	Ended    int `json:"ended"`
 	Complete int `json:"complete"`
+	// The last copy that an app made the agent's clipboard through emulated input.
+	Copy AgentCopy `json:"copy"`
+}
+
+// AgentCopy is the last copy that an app made the agent's clipboard through emulated input.
+type AgentCopy struct {
+	// Rises with every such copy.
+	Serial uint64 `json:"serial"`
+	// Whether the agent's clipboard is still the copy of Serial, and then the pid of its app and the types it offers.
+	Held  bool     `json:"held"`
+	PID   int      `json:"pid"`
+	Types []string `json:"types"`
+}
+
+// CopyText is the text of a copy, as far as its app wrote it within a second.
+type CopyText struct {
+	// The text type it was asked for.
+	Type string `json:"type"`
+	Text string `json:"-"`
+	// The app wrote more than the bytes asked for, which Text holds.
+	Truncated bool `json:"truncated"`
+	// The app wrote all of it and closed the pipe in time.
+	Complete bool `json:"complete"`
 }
 
 // SetClipboard makes the text the agent's clipboard, which the plugin holds and pastes, and returns its serial. It sets
@@ -632,6 +655,24 @@ func (c *Client) Clipboard(ctx context.Context) (AgentText, error) {
 	var out AgentText
 	err := c.Plugin(ctx, "clipboard", &out)
 	return out, err
+}
+
+// ReadCopy asks the app of the agent's copy of that serial for its text, as a paste does, and returns at most max bytes
+// of it, once the app has written them, closed the pipe or taken a second.
+func (c *Client) ReadCopy(ctx context.Context, serial uint64, max int) (CopyText, error) {
+	var out struct {
+		CopyText
+		Hex string `json:"hex"`
+	}
+	if err := c.Plugin(ctx, fmt.Sprintf("clipboard read %d %d", serial, max), &out); err != nil {
+		return CopyText{}, err
+	}
+	text, err := hex.DecodeString(out.Hex)
+	if err != nil {
+		return CopyText{}, fmt.Errorf("unexpected reply to hyprmasq clipboard read: %v", err)
+	}
+	out.CopyText.Text = string(text)
+	return out.CopyText, nil
 }
 
 // LeaseRelease ends the lease if owner holds it, or whoever holds it if owner is "", and reports whether one ended.

@@ -97,6 +97,8 @@ type Server struct {
 	settled map[string]time.Time
 	// What the last page scroll of each window measured, by the window's stable id. See knownPageRate.
 	pageRates map[string]pageRate
+	// The serial of the agent's last copy when this session's last act on each window ended, by windowKey. See copy.go.
+	copySeen map[string]uint64
 	// Set once the session ends: calls still running are cancelled, and no new lease is taken.
 	closing bool
 	calls   sync.WaitGroup
@@ -147,6 +149,7 @@ func New(cfg Config) *Server {
 		tokens:    map[string]int{},
 		settled:   map[string]time.Time{},
 		pageRates: map[string]pageRate{},
+		copySeen:  map[string]uint64{},
 		stopCalls: stopCalls,
 		stop:      stop,
 		recTurn:   make(chan struct{}, 1),
@@ -342,7 +345,8 @@ var actionsDescription = "Run in order. An empty list waits for a change since t
 	fmt.Sprintf("scroll: positive dy scrolls down, positive dx right. unit: notch, the default, counts whole wheel clicks, up to %d; px is app-scaled smooth scrolling; ", maxNotches) +
 	"page moves toward the next view with overlap, with dy 1 or -1, last in the batch.\n" +
 	"type: the text as given, with no tags or escapes; a line break presses Enter and a tab presses Tab. " +
-	"paste: the text inserted at once with Shift+Insert through a clipboard of its own, never the user's; line breaks and tabs stay text, so use type to move between fields or cells. Not in terminals.\n" +
+	"paste: the text inserted at once with Shift+Insert through a clipboard of its own, never the user's; line breaks and tabs stay text, so use type to move between fields or cells. Not in terminals. " +
+	"A copy, with ctrl+c or a copy button, goes to that clipboard too, not the user's, where wl-paste would see it: act returns its text.\n" +
 	"keys: a string or an array of strings, pressed together in order and released in reverse, such as \"right\", [\"ctrl\",\"shift\",\"t\"] or \"ctrl+l\", which is split at +. " +
 	"Names: XKB keysyms, single characters and ctrl, alt, shift, super, enter, esc, backspace, delete, tab, space, up, down, left, right, home, end, pageup, pagedown, f1 to f24, plus. " +
 	fmt.Sprintf("repeat: 1 to %d presses of the chord.\n", maxRepeat) +

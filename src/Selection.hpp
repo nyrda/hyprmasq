@@ -1,8 +1,15 @@
 #pragma once
 
+#include "Error.hpp"
+
+#include <hyprutils/os/FileDescriptor.hpp>
+
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
+#include <sys/types.h>
+#include <vector>
 
 struct wl_client;
 
@@ -39,6 +46,19 @@ namespace hyprmasq::selection {
         size_t   asked = 0, ended = 0, complete = 0;
     };
     SAgentText agentText();
+    // The agent's clipboard as a copy that an app made through emulated input: its serial, which rises with every such
+    // copy, whether the agent's clipboard is still that copy, the pid of the app and the types the copy offers.
+    struct SAgentCopy {
+        uint64_t                 serial = 0;
+        bool                     held   = false;
+        pid_t                    pid    = 0;
+        std::vector<std::string> types;
+    };
+    SAgentCopy agentCopy();
+    // Asks the app of the copy of that serial for its text, into fd, as a paste does, in the best text type it offers,
+    // which it returns. Fails when the agent's clipboard is no longer that copy, or it offers no text. The plugin reads the
+    // pipe only for this, when the agent asks for the copy that its own input made.
+    std::expected<std::string, SError> requestCopy(uint64_t serial, Hyprutils::OS::CFileDescriptor fd);
     // A socket closed, which may end the agent's say over new X selections, see agentSelects() in Selection.cpp. Looks
     // once the current batch of events is handled, when the socket is gone from Eis.cpp's list.
     void socketClosed();

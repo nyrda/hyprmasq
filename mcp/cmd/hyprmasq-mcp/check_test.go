@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	healthyVersion = `{"ok":true,"version":"0.4.0","interface":5}`
+	healthyVersion = `{"ok":true,"version":"0.4.0","interface":6}`
 	healthyHooks   = `{"ok":true,"all":true,"groups":[{"name":"input","state":"installed","refused":null},{"name":"render","state":"installs","refused":null}]}`
 )
 
@@ -84,7 +84,7 @@ func TestCheck(t *testing.T) {
 		want    []string // lines of the output
 	}{
 		{name: "healthy", replies: map[string]string{"j/hyprmasq version": healthyVersion, "j/hyprmasq hooks check": healthyHooks},
-			want: []string{"ok   configuration: no configuration file, the defaults and options\n", "ok   plugin: hyprmasq 0.4.0, interface 5\n",
+			want: []string{"ok   configuration: no configuration file, the defaults and options\n", "ok   plugin: hyprmasq 0.4.0, interface 6\n",
 				"ok   hooks: all 2 groups of hooks install\n", "ok   hyprmasq-input: " + input + ", hyprmasq-input 0.4.0\n", "with libx264\n", "hyprmasq-mcp is ready\n"}},
 		{name: "no Hyprland", status: 1,
 			want: []string{"FAIL plugin: cannot connect to Hyprland at ", "; HYPRLAND_INSTANCE_SIGNATURE may name another Hyprland\n",
@@ -93,8 +93,8 @@ func TestCheck(t *testing.T) {
 			want: []string{"FAIL plugin: the hyprmasq plugin is not loaded in Hyprland\n", "skip hooks: needs the plugin\n"}},
 		{name: "plugin refused", replies: map[string]string{}, refused: refusal + "\n", status: 1,
 			want: []string{"FAIL plugin: the hyprmasq plugin is not loaded in Hyprland: it did not load, as " + refusal + "\n"}},
-		{name: "interface mismatch", replies: map[string]string{"j/hyprmasq version": `{"ok":true,"version":"0.3.0","interface":4}`}, status: 1,
-			want: []string{"FAIL plugin: the hyprmasq plugin 0.3.0 has interface 4, but this server needs interface 5\n", "skip hooks: needs the plugin\n"}},
+		{name: "interface mismatch", replies: map[string]string{"j/hyprmasq version": `{"ok":true,"version":"0.3.0","interface":5}`}, status: 1,
+			want: []string{"FAIL plugin: the hyprmasq plugin 0.3.0 has interface 5, but this server needs interface 6\n", "skip hooks: needs the plugin\n"}},
 		{name: "plugin without version", replies: map[string]string{"j/hyprmasq version": `{"ok":false,"error":"unknown subcommand"}`}, status: 1,
 			want: []string{"FAIL plugin: the hyprmasq plugin has no version command, so it is older than this server\n"}},
 		{name: "hook refused", status: 1, replies: map[string]string{"j/hyprmasq version": healthyVersion,

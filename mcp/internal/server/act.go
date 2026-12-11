@@ -68,6 +68,9 @@ type actRequest struct {
 	record  string
 	caption *string
 	rec     *recStep
+	// The serial of the agent's last copy that the result does not report, and whether it is known. See copy.go.
+	copyBase  uint64
+	copyKnown bool
 }
 
 // regionShot is the shot of a capture region, or "".
@@ -311,6 +314,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		return failShot(err)
 	}
 	defer windowLock.release()
+	r.copyBase, r.copyKnown = s.copyBaseline(sendCtx, r.window, st.StableID)
 	// Another call held the lock, and the windows that its input opened meanwhile are not new to this one.
 	if time.Since(lockStart) >= lockPoll {
 		if latest, err := s.listWindows(sendCtx); err == nil {
@@ -584,6 +588,11 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		out.Actions.DragAndDrop = s.dragged(capCtx, r, st, waited)
 	}
 
+	// A copy that a cancelled call would not report stays for the next act on the window.
+	if out.Actions != nil && reports {
+		out.Actions.Copied = s.copied(ctx, r, st.StableID)
+	}
+
 	out.Summary = summaryLine(out, r.batch)
 	// The hints speak of the input that went out, without scrolls held back.
 	sent := r.batch
@@ -635,7 +644,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	out.Hint = joinHints(heldBackHint(out.Actions, r.batch), focus, drag, wait, unchanged, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
 		out.captureNote, frameHints(out.Shot), frameHints(sourceShot(out.Source)), newWindowsHint(out.NewWindows), lateHint(out.LateWindows), newWindowsHint(out.LateWindows))
 	if out.Actions != nil {
-		out.Hint = joinHints(out.Hint, out.Actions.composeNote, unreadPasteHint(out.Actions.UnreadPastes))
+		out.Hint = joinHints(out.Hint, out.Actions.composeNote, unreadPasteHint(out.Actions.UnreadPastes), copiedHint(out.Actions.Copied))
 	}
 	if out.CaptureError != nil {
 		out.Hint = joinHints(out.Hint, hintCaptureFailed)

@@ -103,6 +103,9 @@ type actionsOut struct {
 	UnreadPastes []int `json:"unread_pastes,omitempty"`
 	// Why characters typed through Compose may have arrived as others, for the hint.
 	composeNote string
+	// Present only when the window's app made a copy, through this act's input or after the session's last act on the
+	// window: what the agent clipboard holds.
+	Copied *copiedOut `json:"copied,omitempty"`
 }
 
 // dragOut tells how the last drag-and-drop went that the window's app started during the batch.

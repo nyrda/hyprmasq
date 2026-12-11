@@ -183,6 +183,36 @@ with subtest("a paste into the window that has the user's focus pastes the agent
     assert cc_pastes("agent")[cc_agent_pastes:] == expected, cc_pastes("agent")
     assert user_selections() == ("userclipboard", "userprimary") and snapshot() == (89, cc_agent)
     assert cc_mcp.stop() == 0
+
+with subtest("act returns the text of the agent's copy, which stays off the user's clipboard"):
+    # The agent copies in the hidden window of the Chromium whose other window the user works in. No program outside
+    # can read the agent clipboard, so act returns the copy's text, which the plugin reads from the app only then.
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{cc_user}" }})')
+    wait_for("the user's Chromium window focused", lambda: snapshot() == (4, cc_user))
+    user_copies("userclipboard", "userprimary")
+    cc_mcp = Mcp("cc-copy")
+    cc_mcp.initialize()
+    cc_result = cc_mcp.call("act", {"window": cc_agent, "actions": [["key", "ctrl+a"], ["key", "ctrl+c"]], "capture": "none"})
+    assert not cc_result.is_error and cc_result.data["actions"]["copied"] == {"text": "agentcopy", "bytes": 9}, cc_result
+    assert 'copied to the agent clipboard, 9 bytes: "agentcopy"' in cc_result.text, cc_result
+    assert user_selections() == ("userclipboard", "userprimary") and snapshot() == (4, cc_user)
+    # The plugin names the copy's app, and reads at most the bytes asked for.
+    cc_copy = json.loads(hypr("-j hyprmasq clipboard"))["copy"]
+    assert cc_copy["held"] and cc_copy["pid"] == client("hm-cc-agent")["pid"] and "text/plain;charset=utf-8" in cc_copy["types"], cc_copy
+    cc_read = json.loads(hypr(f"-j hyprmasq clipboard read {cc_copy['serial']} 5"))
+    assert cc_read["hex"] == b"agent".hex() and cc_read["truncated"] and not cc_read["complete"], cc_read
+    cc_gone = json.loads(hypr(f"-j hyprmasq clipboard read {cc_copy['serial'] + 1} 5"))
+    assert not cc_gone["ok"] and cc_gone["code"] == "invalid_arguments", cc_gone
+    # The next act reports no copy, as its input made none.
+    cc_result = cc_mcp.call("act", {"window": cc_agent, "actions": [["key", "end"]], "capture": "none"})
+    assert not cc_result.is_error and "copied" not in cc_result.data["actions"], cc_result
+    # The agent's paste pastes the copy, and the user's paste their clipboard.
+    cc_agent_pastes = len(cc_pastes("agent"))
+    send(cc_path, "keys", "ctrl+v")
+    wait_for("the agent's paste of its copy", lambda: cc_pastes("agent")[cc_agent_pastes:] == ["agentcopy"], timeout=15)
+    assert user_selections() == ("userclipboard", "userprimary") and snapshot() == (4, cc_user)
+    assert cc_mcp.stop() == 0
     hypr(f"hyprmasq eis close {cc_agent}")
     machine.succeed("pkill -f '[u]ser-data-dir=/tmp/hm-clip-chromium'")
     wait_for("Chromium closed", lambda: client("hm-cc-agent") is None and client("hm-cc-user") is None)
