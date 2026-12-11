@@ -519,7 +519,8 @@ it stays. A woken application may redraw once, also when the input changed
 nothing. X11 windows have no such state, and neither have the windows of
 clients that bind `xdg_wm_base` below version 6.
 
-**Popups.** Pointer input over an open popup of the target reaches the popup.
+**Popups.** Pointer input over an open popup of the target reaches the popup,
+and on Hyprland `main` its subsurfaces too, as Hyprland's own pointer does.
 A popup that asks to take the pointer and keys, such as a menu or a dropdown's
 list, closes when a click comes outside it, and many apps, such as Qt ones,
 give that click to nothing else, as they do with your own click. Input that

@@ -310,7 +310,12 @@ something that the plugin uses. Then `src/HyprlandVersion.hpp` tells it apart
 by the first header that changed and sets `HYPRMASQ_HYPRLAND` to the next minor
 version, 58, and the code for it goes behind `#if HYPRMASQ_HYPRLAND >= 58` or
 into a helper of `src/Hyprland.hpp`, as for 0.56. The releases keep their code
-and their test.
+and their test. Hyprland main builds as 58 since it replaced `CPopup::at` with
+`CPopup::surfaceAt`, which tests each popup's surface tree as a window's, so
+that the subsurfaces of a popup take input. The plugin's popup hit testing,
+`popupSurfaceAt` in `src/Session.cpp`, follows it there, and
+`src/HyprlandVersion.hpp` tells Hyprland main apart by
+`src/render/SurfaceGeometry.hpp`, a header that 0.57 lacks.
 
 Where Hyprland main draws differently but through the same API, the plugin
 follows the drawing for every release without a version check.

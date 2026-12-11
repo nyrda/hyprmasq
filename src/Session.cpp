@@ -71,16 +71,35 @@ namespace hyprmasq::input {
             return regions;
         }
 
-        // The popup at a window-local point. Hyprland places popups at the window's animated position when it tests for
-        // them, so the point is given there too, and a window that moves finds its popups where shots show them. Shots
-        // show a window's popups where the renderer draws them: less the window's geometry offset, which Hyprland's popup
-        // hit testing leaves out. Points are looked up in the frame of the shots, so that input reaches what they show
-        // there. The offset of the window's own surface is 0 in both.
-        SP<Desktop::View::CPopup> popupAt(const PHLWINDOW& w, const Vector2D& point) {
+        // The surface of a window's popups at a window-local point, as Hyprland's pointer finds it, and the point in that
+        // surface's coordinates. Hyprland places popups at the window's animated position when it tests for them, so the
+        // point is given there too, and a window that moves finds its popups where shots show them. Shots show a window's
+        // popups where the renderer draws them: less the window's geometry offset, which Hyprland's popup hit testing
+        // leaves out. Points are looked up in the frame of the shots, so that input reaches what they show there. The
+        // offset of the window's own surface is 0 in both.
+        SP<CWLSurfaceResource> popupSurfaceAt(const PHLWINDOW& w, const Vector2D& point, Vector2D& local) {
             if (hl::isX11(w) || !hl::popupHead(w) || hl::popupTreeSize(w) == 0)
                 return nullptr;
-            const auto popup = hl::popupHead(w)->at(w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) + geometryOffset(w) + point);
-            return popup && popup->wlSurface() && popup->wlSurface()->resource() ? popup : nullptr;
+            const auto global = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) + geometryOffset(w) + point;
+#if HYPRMASQ_HYPRLAND >= 58
+            // Hyprland main tests each popup's surface tree as a window's, so that a popup's subsurfaces take input
+            // too, also where the popup's own input region is empty.
+            const auto [surface, at] = hl::popupHead(w)->surfaceAt(global);
+            local                    = at;
+            return surface;
+#else
+            const auto popup = hl::popupHead(w)->at(global);
+            if (!popup || !popup->wlSurface() || !popup->wlSurface()->resource())
+                return nullptr;
+            local = geometryOffset(w) + point - popup->coordsRelativeToParent();
+            return popup->wlSurface()->resource();
+#endif
+        }
+
+        // Whether a window's popups take input at a window-local point.
+        bool overPopup(const PHLWINDOW& w, const Vector2D& point) {
+            Vector2D local;
+            return popupSurfaceAt(w, point, local) != nullptr;
         }
 
         // The last coordinate of a window's extent that still arrives inside it. Wayland sends pointer positions in
@@ -98,10 +117,8 @@ namespace hyprmasq::input {
                 local = (point - drawn) * hl::x11SurfaceScale(w);
                 return w->resource();
             }
-            if (const auto popup = popupAt(w, point)) {
-                local = geometryOffset(w) + point - popup->coordsRelativeToParent();
-                return popup->wlSurface()->resource();
-            }
+            if (const auto popup = popupSurfaceAt(w, point, local))
+                return popup;
             const auto surface = w->resource();
             if (!surface)
                 return nullptr;
@@ -430,7 +447,7 @@ namespace hyprmasq::input {
         const auto             size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
         SP<CWLSurfaceResource> target;
         Vector2D               local;
-        if (popupAt(w, pointerAt) || (pointerAt.x >= 0 && pointerAt.y >= 0 && pointerAt.x < size.x && pointerAt.y < size.y))
+        if (overPopup(w, pointerAt) || (pointerAt.x >= 0 && pointerAt.y >= 0 && pointerAt.x < size.x && pointerAt.y < size.y))
             target = surfaceAt(w, pointerAt, local);
         d->motion(target, local);
     }
@@ -989,7 +1006,7 @@ namespace hyprmasq::input {
             // A point over one of the window's popups reaches the popup, also outside the window. Any
             // other point is clamped to the window, keeping the fractions of its last pixel.
             const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
-            position        = popupAt(w, {x, y}) ? Vector2D{x, y} : Vector2D{std::clamp(x, 0.0, lastInside(size.x)), std::clamp(y, 0.0, lastInside(size.y))};
+            position        = overPopup(w, {x, y}) ? Vector2D{x, y} : Vector2D{std::clamp(x, 0.0, lastInside(size.x)), std::clamp(y, 0.0, lastInside(size.y))};
             pointerAt       = {x, y};
         }
         if (type == EIS_EVENT_BUTTON_BUTTON) {
