@@ -103,6 +103,18 @@ let
   python = pkgs.python3.withPackages (ps: [ ps.pillow ]);
   inherit (pkgs) lib;
 
+  # In the container, libseat takes its builtin backend, which forks the compositor for a seat server of its own. In
+  # seatd 0.9.3 that child leaves through exit(), which runs Hyprland's static destructors in it, and one of them takes
+  # Hyprland's event socket out of the epoll that both share. Aquamarine drops its session when nested without DRM, since
+  # Hyprland main 6d6e935, so the child then exits while Hyprland runs, and no client gets Hyprland's events again.
+  # seatd fixed it after 0.9.3 (737d3ca, _exit in the child). Until nixpkgs has a seatd release with the fix, the nested
+  # Hyprland loads a libseat of the same seatd with that patch.
+  nestedLibraryPath = lib.optionalString (container && lib.versionOlder pkgs.seatd.version "0.9.4") "${
+    (pkgs.seatd.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./seatd-exit-in-child.patch ];
+    })).out
+  }/lib";
+
   # The test script: common.py, then the code of each area inside a try block, in the order of areas.json.
   allAreas = builtins.fromJSON (builtins.readFile ./vm-test/areas.json);
   areaNames = map (area: area.name) allAreas;
@@ -144,6 +156,7 @@ let
       "# Areas: ${toString (map (area: area.name) selected)}, checked by ${areasChecked}"
       "expected_version = ${builtins.toJSON plugin.version}"
       "nested = ${if container then "True" else "False"}"
+      "hyprland_env = ${builtins.toJSON (lib.optionalString (nestedLibraryPath != "") "LD_LIBRARY_PATH=${nestedLibraryPath} ")}"
       "hyprland_release = ${builtins.toJSON release}"
       (builtins.readFile ./vm-test/common.py)
       "try:"

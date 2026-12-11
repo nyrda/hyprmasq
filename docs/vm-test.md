@@ -143,6 +143,15 @@ Three things stand in for what the VM has:
 - Hyprland's output in labwc mirrors the test's monitor. labwc sends keys to its
   window, and as a mirror it stays out of Hyprland's layout and list of monitors.
 
+In the container libseat takes its builtin backend, which forks the compositor
+for a seat server of its own. seatd 0.9.3 leaves that child through `exit()`,
+which runs Hyprland's static destructors in it, and since Hyprland `main`
+6d6e935 drops its seat session when nested without DRM, the child then exits
+while Hyprland runs and takes Hyprland's event socket out of the epoll that
+both share. Until nixpkgs has a seatd release with upstream's fix, 737d3ca,
+the nested Hyprland loads a libseat with that fix,
+`nix/seatd-exit-in-child.patch`.
+
 Timing differs from the VM's, as rendering runs on a GPU and programs start
 faster, so the two can find different races. A subtest that fails in one of them
 and not in the other is worth a look at the product first. A change to how the

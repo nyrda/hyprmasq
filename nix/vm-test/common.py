@@ -42,7 +42,7 @@ if nested:
 machine.succeed(
     "su - alice -c "
     + shlex.quote(
-        f"XDG_RUNTIME_DIR={runtime} {parent_env}"
+        f"XDG_RUNTIME_DIR={runtime} {parent_env}{hyprland_env}"
         "nohup Hyprland --config /etc/hyprmasq-test.lua > /tmp/hyprmasq-hyprland.log 2>&1 &"
     )
 )
