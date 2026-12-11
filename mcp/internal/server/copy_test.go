@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 )
 
 // fakeCopy is the plugin's record of the last copy that an app made the agent clipboard: copyAt makes a copy of text by
@@ -22,6 +23,8 @@ type fakeCopy struct {
 	reads   int
 	// Reads that fail before one succeeds, as when the plugin does not answer in time.
 	failReads int
+	// The user's input ends the copy while its app writes, and ended is whether it did.
+	endOnRead, ended bool
 	// The next copy's app, text and types.
 	nextPID   int
 	nextText  string
@@ -48,7 +51,7 @@ func (c *fakeCopy) plugin(words []string) (string, bool) {
 			c.copy()
 		}
 		return jsonReply(map[string]any{"ok": true, "serial": 0, "held": false, "asked": 0, "ended": 0, "complete": 0,
-			"copy": map[string]any{"serial": c.serial, "held": c.serial > 0, "pid": c.pid, "types": c.types}}), true
+			"copy": map[string]any{"serial": c.serial, "held": c.serial > 0 && !c.ended, "pid": c.pid, "types": c.types}}), true
 	}
 	if len(words) != 4 || words[1] != "read" {
 		return pluginError("invalid_arguments", "usage"), true
@@ -63,6 +66,7 @@ func (c *fakeCopy) plugin(words []string) (string, bool) {
 	if !strings.HasPrefix(strings.Join(c.types, " "), "text/") {
 		return pluginError("unsupported", "no text"), true
 	}
+	c.ended = c.endOnRead
 	max, _ := strconv.Atoi(words[3])
 	text, truncated := c.text, false
 	if len(text) > max {
@@ -181,13 +185,50 @@ func TestACopyThatActCouldNotReadComesWithTheNextAct(t *testing.T) {
 	}
 }
 
-// A long copy that is not UTF-8 throughout, as one in Latin-1, loses no more than a split character at its cut.
+// A long copy that is not UTF-8 throughout, as one in Latin-1, loses no more at its end than the limit needs.
 func TestALongCopyWithInvalidTextKeepsItsEnd(t *testing.T) {
 	c := &fakeCopy{copyAt: 2, nextPID: 4242, nextText: "caf\xe9 " + strings.Repeat("a", maxCopiedBytes)}
 	e := copyEnv(t, c)
 	res := e.act(`{"window":"0xa1","actions":[["key","ctrl+c"]]}`)
 	got, _ := get(t, res, "actions.copied.text").(string)
-	if want := "caf\uFFFD " + strings.Repeat("a", maxCopiedBytes-5); got != want {
+	if want := "caf\uFFFD " + strings.Repeat("a", maxCopiedBytes-len("caf\uFFFD ")); got != want {
 		t.Errorf("%d bytes, ends %q", len(got), got[max(0, len(got)-8):])
+	}
+}
+
+// Replacing a byte that is not UTF-8 makes the text longer, which the limit holds to all the same.
+func TestACopyThatGrowsAsUTF8StaysWithinTheLimit(t *testing.T) {
+	c := &fakeCopy{copyAt: 2, nextPID: 4242, nextText: strings.Repeat("a\xe9", maxCopiedBytes)}
+	e := copyEnv(t, c)
+	res := e.act(`{"window":"0xa1","actions":[["key","ctrl+c"]]}`)
+	got, _ := get(t, res, "actions.copied.text").(string)
+	if len(got) > maxCopiedBytes || !utf8.ValidString(got) || get(t, res, "actions.copied.truncated") != true {
+		t.Errorf("%d bytes, truncated %v", len(got), get(t, res, "actions.copied.truncated"))
+	}
+}
+
+// A copy that the user's input ended while its app wrote is not reported, as its text may lack its end.
+func TestACopyThatEndedWhileItsAppWroteIsNotReported(t *testing.T) {
+	c := &fakeCopy{copyAt: 2, nextPID: 4242, nextText: "half", endOnRead: true}
+	e := copyEnv(t, c)
+	res := e.act(`{"window":"0xa1","actions":[["key","ctrl+c"]]}`)
+	if got := get(t, res, "actions.copied"); got != nil || c.reads != 1 {
+		t.Errorf("copied %v, reads %d", got, c.reads)
+	}
+}
+
+// A plugin that was loaded again numbers its copies anew, and its copies are reported all the same.
+func TestACopyAfterThePluginWasLoadedAgainIsReported(t *testing.T) {
+	c := &fakeCopy{copyAt: 2, nextPID: 4242, nextText: "first"}
+	e := copyEnv(t, c)
+	if res := e.act(`{"window":"0xa1","actions":[["key","ctrl+c"]]}`); get(t, res, "actions.copied.text") != "first" {
+		t.Fatalf("first copy: %s", text(res))
+	}
+	c.mu.Lock()
+	c.serial, c.queries, c.nextText = 0, 0, "second"
+	c.mu.Unlock()
+	res := e.act(`{"window":"0xa1","actions":[["key","ctrl+c"]]}`)
+	if got := get(t, res, "actions.copied.text"); got != "second" {
+		t.Errorf("text %v: %s", got, text(res))
 	}
 }

@@ -59,18 +59,21 @@ func copiedHint(c *copiedOut) string {
 
 // copyBaseline is the serial of the agent's last copy that this act does not report: the one when the session's last
 // act on the window ended, so that a copy that its app made after that act had returned comes with this result, or
-// else the one now. It is not known when the plugin does not answer.
+// else the one now. A serial below the last act's is of a plugin that was loaded again since, whose serials start
+// anew. It is not known when the plugin does not answer.
 func (s *Server) copyBaseline(ctx context.Context, window, stableID string) (uint64, bool) {
+	key := window + "/" + stableID
+	c, err := s.hypr.Clipboard(ctx)
 	s.mu.Lock()
-	seen, ok := s.copySeen[window+"/"+stableID]
-	s.mu.Unlock()
-	if ok {
+	defer s.mu.Unlock()
+	seen, ok := s.copySeen[key]
+	switch {
+	case err != nil:
+		return seen, ok
+	case ok && c.Copy.Serial >= seen:
 		return seen, true
 	}
-	c, err := s.hypr.Clipboard(ctx)
-	if err != nil {
-		return 0, false
-	}
+	s.copySeen[key] = c.Copy.Serial
 	return c.Copy.Serial, true
 }
 
@@ -113,7 +116,15 @@ func (s *Server) copied(ctx context.Context, r *actRequest, stableID string) *co
 		// The plugin did not answer in time, so the next act on the window tries again.
 		return nil
 	}
+	// The user's input may have ended the copy while its app wrote, which may then have stopped early.
+	after, err := s.hypr.Clipboard(ctx)
+	if err != nil {
+		return nil
+	}
 	s.sawCopy(key, latest.Serial)
+	if after.Copy.Serial != latest.Serial || !after.Copy.Held {
+		return nil
+	}
 	text := t.Text
 	if t.Truncated {
 		// A cut may split the last character, which starts within its last few bytes.
@@ -127,7 +138,16 @@ func (s *Server) copied(ctx context.Context, r *actRequest, stableID string) *co
 		}
 	}
 	text = strings.ToValidUTF8(text, "\uFFFD")
-	return &copiedOut{Text: &text, Bytes: len(text), Truncated: t.Truncated, Incomplete: !t.Complete && !t.Truncated}
+	truncated := t.Truncated
+	// A replacement character is longer than the byte it replaces.
+	if len(text) > maxCopiedBytes {
+		cut := maxCopiedBytes
+		for !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text, truncated = text[:cut], true
+	}
+	return &copiedOut{Text: &text, Bytes: len(text), Truncated: truncated, Incomplete: !t.Complete && !truncated}
 }
 
 // sawCopy records that the window's acts have dealt with the agent's copies up to that serial.
