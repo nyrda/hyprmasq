@@ -20,7 +20,9 @@ hyprland_env = ""
 # in the runtime directory, since fs.protected_fifos keeps root from opening alice's FIFO in /tmp.
 parent_fifo = f"{runtime}/parent-seat.fifo"
 if in_container:
-    hyprland_env = f"LD_LIBRARY_PATH={headless_library_path} AQ_HEADLESS_RENDER_NODE=$(ls /dev/dri/renderD* | head -1) "
+    # With a libseat that has seatd's fix for its forked child, while nixpkgs' seatd lacks it (see hyprmasq-vm-test.nix).
+    library_path = ":".join(path for path in (headless_library_path, seat_library_path) if path)
+    hyprland_env = f"LD_LIBRARY_PATH={library_path} AQ_HEADLESS_RENDER_NODE=$(ls /dev/dri/renderD* | head -1) "
 machine.succeed(
     "su - alice -c "
     + shlex.quote(

@@ -174,6 +174,15 @@ VM. Two things stand in for what the VM has:
   `input.kb_layout` says, so areas change the layout with `set_layout`, which
   changes both.
 
+In the container libseat takes its builtin backend, which forks the compositor
+for a seat server of its own. seatd 0.9.3 leaves that child through `exit()`,
+which runs Hyprland's static destructors in it, and since Hyprland `main`
+6d6e935 drops its seat session without DRM, the child then exits while
+Hyprland runs and takes Hyprland's event socket out of the epoll that both
+share. Until nixpkgs has a seatd release with upstream's fix, 737d3ca, the
+container's Hyprland also loads a libseat with that fix,
+`nix/seatd-exit-in-child.patch`.
+
 Timing differs from the VM's, as rendering runs on a GPU and programs start
 faster, so the two can find different races. A subtest that fails in one of them
 and not in the other is worth a look at the product first. A change to how the
