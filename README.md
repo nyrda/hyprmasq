@@ -73,7 +73,9 @@ if anything is missing.
 
 ### With an agent
 
-Register the MCP server once in your client.
+An agent with `hyprmasq-mcp` can control any window in your session,
+including your terminal. Only give it to agents you
+[trust with your shell](docs/automation.md#security-model).
 
 **Claude Code**
 
@@ -126,35 +128,36 @@ socket to one window. The socket determines **which window** gets the
 click, and the coordinates determine **where inside it**.
 
 Codex solved this 16×16 GNOME Mines board on a hidden workspace in
-**nine turns**. Each turn shows one [`act` call](docs/mcp.md#act) on the
-left and its reply on the right. Seven replies contained only crops.
+**nine turns**. Each turn, it picked tiles from a labeled screenshot.
+A small Mines helper converted the tile names to pixel coordinates,
+sent them in one [`act` call](docs/mcp.md#act) and rebuilt the next
+screenshot from the reply.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/act-crops.png">
   <img src="docs/act-crops.webp" alt="Codex flags all 40 mines and wins in 2 minutes 4 seconds. On turn two, 24 clicks return four crops covering 20% of the window.">
 </picture>
 
-*129 clicks in 2 minutes 4 seconds. Codex chose the moves from screenshots.
-A helper translated tile names into coordinates and placed the returned
-crops on the previous screenshot.*
+*129 clicks in 2 minutes 4 seconds. Clicks are on the left, replies on the
+right. Seven of the nine replies contained only crops.*
 
 The [MCP server](docs/mcp.md) checks the targets against the screenshot
 and passes the batch to `hyprmasq-input`. The plugin delivers the events
 directly to the app over Wayland and supplies the [frame callbacks](docs/automation.md#input-delivery)
 that let hidden windows redraw.
 
-**Limits.** [XWayland](docs/automation.md#x11-windows) has restrictions on
+**Limits.** The plugin hooks Hyprland internals, so a bug can crash your
+session. [XWayland](docs/automation.md#x11-windows) has restrictions on
 focus, menus and [clipboard isolation](docs/automation.md#clipboard-and-selections).
-Anyone with access to a window's input socket can control it.
-See the [security model](docs/automation.md#security-model).
 
 ## Benchmarks
 
 ### CuaDriverBench on Omarchy
 
-A simulated user types in one window while the agent works in another.
-In local runs with hyprmasq, Claude Sonnet 5.5 and GPT-6.2 Sol each finished
-**25/25** standard background trials without interrupting the user.
+In local runs with hyprmasq's virtual cursor disabled, Claude Sonnet 5.5
+and GPT-6.2 Sol each passed **60/60** standard trials. That includes all
+**25 background trials** per model, where a simulated user kept typing
+in another window without interruption.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/comparison-cua-driver-bench/scorecard-dark.svg">

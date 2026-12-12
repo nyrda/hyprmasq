@@ -7,6 +7,7 @@ without disturbing the simulated user.
 
 I ran hyprmasq 0.5.1 and [Cua Driver](https://github.com/trycua/cua) 0.62.1
 locally on Omarchy 4.5 using Cua's tasks and [Scale AI's runner](https://github.com/earakely-scale/agentenv-cua-driver-bench#on-omarchy).
+I turned off hyprmasq's blue pointer and click ripples (`virtual_cursor = false`).
 Both drivers used only their own tools on Sonnet. [Tool settings differed on GPT-6.2 Sol](#method).
 
 <picture>
