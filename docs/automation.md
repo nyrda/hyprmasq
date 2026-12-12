@@ -13,7 +13,10 @@ the MCP server, described in [MCP server](mcp.md).
   relative to the window's top-left corner, the same for screenshots and for
   pointer input. A screenshot pixel at PX,PY is at
   `region.x + PX / scale`, `region.y + PY / scale`, using the `region` and
-  `scale` of the screenshot's JSON reply.
+  `scale` of the screenshot's JSON reply. Hyprland `main` draws a window's
+  surface centered in the window when the surface is smaller than the window,
+  and leaves its subsurfaces where they are. Pointer input follows the drawing,
+  so a point reaches what the screenshot shows there.
 - **Input socket.** `eis open` creates a [libei](https://gitlab.freedesktop.org/libinput/libei)
   socket bound to one window. Input sent to it goes to that window only.
   The socket is removed when you close it, when the window closes, or when the
@@ -516,7 +519,8 @@ it stays. A woken application may redraw once, also when the input changed
 nothing. X11 windows have no such state, and neither have the windows of
 clients that bind `xdg_wm_base` below version 6.
 
-**Popups.** Pointer input over an open popup of the target reaches the popup.
+**Popups.** Pointer input over an open popup of the target reaches the popup,
+and on Hyprland `main` its subsurfaces too, as Hyprland's own pointer does.
 A popup that asks to take the pointer and keys, such as a menu or a dropdown's
 list, closes when a click comes outside it, and many apps, such as Qt ones,
 give that click to nothing else, as they do with your own click. Input that

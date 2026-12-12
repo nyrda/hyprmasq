@@ -86,6 +86,12 @@ words, and hyprctl batches, which 0.56 also takes through
 `HyprlandAPI::invokeHyprctlCommand` and answers with `plugin load`'s reply
 alone.
 
+It also runs on [Hyprland main](development.md#hyprland-main) as
+`vm-test-hyprland-main` and `container-test-hyprland-main`, which
+`./dev.sh gate --hyprland main` picks between alike, with Hyprland's package
+set at the commit that `flake.lock` locks as `hyprland-main`. There areas read
+`hyprland_release` as `"main"`.
+
 `./dev.sh vm-test-interactive` opens the test's interactive driver.
 
 ## Containers
@@ -136,6 +142,15 @@ Three things stand in for what the VM has:
   `send_chars` of `common.py`, and they reach Hyprland as a real keyboard's.
 - Hyprland's output in labwc mirrors the test's monitor. labwc sends keys to its
   window, and as a mirror it stays out of Hyprland's layout and list of monitors.
+
+In the container libseat takes its builtin backend, which forks the compositor
+for a seat server of its own. seatd 0.9.3 leaves that child through `exit()`,
+which runs Hyprland's static destructors in it, and since Hyprland `main`
+6d6e935 drops its seat session when nested without DRM, the child then exits
+while Hyprland runs and takes Hyprland's event socket out of the epoll that
+both share. Until nixpkgs has a seatd release with upstream's fix, 737d3ca,
+the nested Hyprland loads a libseat with that fix,
+`nix/seatd-exit-in-child.patch`.
 
 Timing differs from the VM's, as rendering runs on a GPU and programs start
 faster, so the two can find different races. A subtest that fails in one of them
