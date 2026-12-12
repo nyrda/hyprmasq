@@ -128,18 +128,17 @@ socket to one window. The socket determines **which window** gets the
 click, and the coordinates determine **where inside it**.
 
 Codex solved this 16×16 GNOME Mines board on a hidden workspace in
-**nine turns**. Each turn, it picked tiles from a labeled screenshot.
-A small Mines helper converted the tile names to pixel coordinates,
-sent them in one [`act` call](docs/mcp.md#act) and rebuilt the next
-screenshot from the reply.
+**11 [`act` calls](docs/mcp.md#act)**. After the opening screenshot,
+Codex saw only the changed regions until the win screen. On turn five,
+it queued 23 clicks in one call.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/act-crops.png">
-  <img src="docs/act-crops.webp" alt="Codex flags all 40 mines and wins in 2 minutes 4 seconds. On turn two, 24 clicks return four crops covering 20% of the window.">
+  <img src="docs/act-crops.webp" alt="Codex flags all 40 mines and wins in 2 minutes 8 seconds. On turn five, 23 clicks return five crops covering 22.6% of the window.">
 </picture>
 
-*129 clicks in 2 minutes 4 seconds. Clicks are on the left, replies on the
-right. Seven of the nine replies contained only crops.*
+*129 clicks in 2 minutes 8 seconds. The replay shows the clicks on the left
+and the MCP replies on the right, then overlays each crop on the board.*
 
 The [MCP server](docs/mcp.md) checks the targets against the screenshot
 and passes the batch to `hyprmasq-input`. The plugin delivers the events
