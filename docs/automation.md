@@ -27,7 +27,20 @@ the MCP server, described in [MCP server](mcp.md).
 hyprctl -j clients | jq -r '.[] | "\(.address)  \(.workspace.name)  \(.class)  \(.title)"'
 ```
 
-A complete loop:
+To capture an existing window you only need its address. For example, with
+one Firefox window open, take a screenshot without visiting its workspace.
+
+```sh
+addr=$(hyprctl -j clients | jq -r '.[] | select(.class == "firefox") | .address' | head -n 1)
+shot=$(mktemp --suffix=.png)
+hyprctl hyprmasq screenshot "$addr" "$shot"
+echo "$shot"
+```
+
+An idle window on a hidden workspace may show an older frame.
+[Screenshots](#screenshots) explains how to check for that.
+
+To start a new window, send input and wait for a fresh frame:
 
 ```sh
 addr=$(hyprmasq-launch -- foot)                         # start foot on a hidden workspace
@@ -497,6 +510,14 @@ The plugin sends events straight to the target window's Wayland objects. The
 real cursor, the focused window and the active workspace do not change. A
 click brings the window keyboard focus with it, as Hyprland's click-to-focus
 does.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="hidden-workspace.png">
+  <img src="hidden-workspace.gif" alt="Trip notes appear in Neovim as hyprmasq enters six expenses in LibreOffice Calc and clicks Sum. Calc shows a total of 525 euros.">
+</picture>
+
+*Two workspaces shown side by side. A script types in the focused Neovim
+window while hyprmasq sends input to Calc on a hidden workspace.*
 
 **Hidden windows.** Hyprland sends no frame callbacks to windows it does not
 render, and many applications stop drawing without them. Hyprland renders

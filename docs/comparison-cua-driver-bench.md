@@ -1,39 +1,30 @@
 # CuaDriverBench on Omarchy
 
-hyprmasq 0.5.1 beside [Cua Driver](https://github.com/trycua/cua) 0.62.1 inside Scale AI's
-[CuaDriverBench-AgentEnv](https://huggingface.co/spaces/earakely-scale/CuaDriverBench-AgentEnv) harness on Omarchy 4.5
-(Hyprland `0.56.2-1`, 1920×1080, KVM). Both drivers ran the canonical 60-trial Omarchy suite (all seven Linux BenchLab
-tasks `MB-09`–`MB-11` and `IR-01`–`IR-04` in foreground, plus `MB-09` and `IR-01`–`IR-04` in background, five seeds
-each) together with 10 author-added extended background trials (`MB-10` and `MB-11`, five seeds each) across two
-models: **Claude Sonnet 5.5** (`tools = "driver"` on both drivers, matching Scale AI's headline Omarchy setup) and
-**GPT-6.2 Sol** (`tools = "driver"` on hyprmasq, `tools` unset on Cua Driver, deviating from Scale AI's `--set
-...tools=driver` board setting — see [Method](#method)) — 240 standard trials plus 40 extended trials (**280 trials
-total**), graded by trycua's evaluators, GUI-only checks and A22 user-undisturbed sentinel under Scale AI's upstream
-pass rule.
+[“Can an Agent Use Your Apps Without Disturbing You?”](https://cua.ai/blog/cua-driver-bench)
+
+**Yes.** With hyprmasq, agents completed **50/50 standard background trials**
+without disturbing the simulated user.
+
+I ran hyprmasq 0.5.1 and [Cua Driver](https://github.com/trycua/cua) 0.62.1
+locally on Omarchy 4.5 using Cua's tasks and [Scale AI's runner](https://github.com/earakely-scale/agentenv-cua-driver-bench#on-omarchy).
+Both drivers used only their own tools on Sonnet. [Tool settings differed on GPT-6.2 Sol](#method).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="comparison-cua-driver-bench/scorecard-dark.svg">
   <img alt="CuaDriverBench on Omarchy 4.5 across 280 trials (Claude Sonnet 5.5 and GPT-6.2 Sol): standard 60-trial Omarchy suite pass rate with descriptive 95 % Wilson interval, extended MB-10/11 background pass bar, and standard-suite median wall time, tool calls and API list-price cost as multiples of hyprmasq 0.5.1." src="comparison-cua-driver-bench/scorecard.svg">
 </picture>
 
-- **Standard 60-trial Omarchy suite (240 trials):** hyprmasq passed **120/120 (100.0 %)** (**60/60** Sonnet 5.5,
-  **60/60** GPT-6.2 Sol) against **93/120 (77.5 %)** for Cua Driver 0.62.1 (**45/60** Sonnet, **48/60** Sol). Including
-  the 40 extended `MB-10`/`MB-11` background trials (**20/20** vs **6/20**), totals are **140/140 (100.0 %)** vs
-  **99/140 (70.7 %)** (**47/70** Sonnet, **52/70** Sol).
-- **The user (A22 background isolation):** hyprmasq passed **70/70** background trials (**50/50** standard, **20/20**
-  extended) with **70/70** undisturbed across all eight A22 criteria and 0 GUI-only violations in the tested
-  `virtual_cursor = false` configuration. Cua Driver passed **39/70 (55.7 %)** background trials (**33/50** standard,
-  **6/20** extended), passed `0/10` on `MB-09` background and `0/10` on `MB-11` background, and disturbed the user in
-  **4/35** Sonnet background trials (`MB-11` r2–r4 and `IR-03` r3).
-- **Time and cost (provider API list prices):** on the standard 60-trial suite, Cua Driver took **1.7×** the median
-  wall time on both models (`30.7 s` vs `18.4 s` Sonnet, `63.9 s` vs `38.5 s` Sol), **1.9–3.0×** the tool calls (`18.0`
-  vs `6.0` Sonnet, `17.5` vs `9.0` Sol) and **2.3–3.7×** the median cost (`$0.197` vs `$0.053` Sonnet, `$0.159` vs
-  `$0.069` Sol). Across all 70 trials, Cua Driver took **1.75–1.87×** the median wall time, **2.19–3.27×** the tool
-  calls and **2.38–3.80×** the median cost.
+Across both models, hyprmasq passed **120/120** standard trials and Cua Driver
+passed **93/120**. On the extra background trials (`MB-10` and `MB-11`), they
+passed **20/20** and **6/20** respectively.
 
-hyprmasq's author ran these trials locally on unmodified `hyprmasq v0.5.1` using Scale AI's published task definitions
-and graders with local OAuth subscription agent wrappers. See [Method](#method) for setup effects, pricing, stopping
-rules, pre-turn retries and [all 280 trial records](../bench/cua-driver-bench/data).
+In the [background drag-and-drop task](#why-runs-failed), both drivers left
+the user's typing alone. With hyprmasq, the agents moved the row in all ten
+trials. With Cua Driver, the app registered a drag each time but the row never moved.
+
+[Reproduce the runs](../bench/cua-driver-bench/README.md#reproducing-the-runs) ·
+[Inspect all 280 trial records](../bench/cua-driver-bench/data) ·
+[Setup, pricing and retries](#method)
 
 ## What a run costs
 
@@ -255,15 +246,24 @@ rows, local KVM sentinel logs for this run) and Scale AI's `export.py` `cost_usd
 
 ## Method
 
-Both drivers ran the same seven Linux BenchLab tasks inside Scale AI's `agentenv-cua-driver-bench` bundle (commit
-`f6bf2179`) on Omarchy 4.5 with five seeds per task and condition. Setup details, pricing, stopping rules and pre-turn
-retries are folded below.
+Both drivers ran in KVM on Omarchy 4.5 (Hyprland `0.56.2-1`, 1920×1080)
+using Scale AI's `agentenv-cua-driver-bench` bundle (commit `f6bf2179`).
+The [standard suite](https://github.com/earakely-scale/agentenv-cua-driver-bench#on-omarchy)
+runs all seven Linux BenchLab tasks (`MB-09`–`MB-11` and `IR-01`–`IR-04`)
+in the foreground and five (`MB-09` and `IR-01`–`IR-04`) in the background.
+Five seeds per task and condition give 60 trials per driver and model.
+The local extension adds five background runs each for `MB-10` and `MB-11`,
+bringing the total to 240 standard and 40 extended trials.
+
+Scale AI's pass rule uses Cua's task evaluators, GUI-only checks and A22
+user-undisturbed criteria. The [cross-OS comparison](#across-operating-systems) uses
+[Scale AI's published results](https://huggingface.co/spaces/earakely-scale/CuaDriverBench-AgentEnv).
 
 <details><summary>Known effects of the setup</summary>
 
 - **No BenchLab tuning:** `hyprmasq v0.5.1` was compiled directly from its published release tarball and run unmodified
   with no task-specific logic in `driver.py`.
-- **Subscription agent wrappers and Codex version:** Local runs used local OAuth subscription wrappers (`claude-sub`
+- **Subscription agent wrappers and Codex version:** Local runs used OAuth subscription wrappers (`claude-sub`
   for Claude Code `2.1.322` and `codex-sub` for Codex CLI `0.171.0`, bumping the framework's pinned `0.162.1` CLI)
   while keeping Scale AI's verbatim task prompts, system prompts, graders and `ENABLE_TOOL_SEARCH=false` default.
 - **`ENABLE_TOOL_SEARCH=false` on Claude Sonnet 5.5:** Scale AI's `agentenv-framework` sets
