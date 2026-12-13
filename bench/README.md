@@ -125,6 +125,18 @@ are both turns', and `run.json` and `summary.json` record the reply as `user_rep
 the reply and the tool calls before it. Without the option no agent gets a reply, as in the published sets so far, and
 `source.json` records it, so that a results directory holds runs of one or the other.
 
+Codex also lets the model ask in the middle of its turn, with its own tool `request_user_input_async`, which returns at
+once: the answer arrives as a new user message in the running turn, and the model's `clock.sleep` ends early when it does.
+`codex exec` has no way to send one, so such an agent slept for minutes, waiting, and got the reply only if its last
+message then did not say "Done". With `--user-reply`, a Codex run's `codex exec` therefore attaches to an app-server of
+the run's own (`codex app-server --listen unix://…`, `codex exec --remote unix://…`), with the settings `codex exec` has
+without it ([codex_reply.py](codex_reply.py)). `codex_reply.py` watches the session's rollout for the question and sends
+the reply into the running turn through the server's `turn/steer`, as a second client of the server. The agent goes on
+in the same turn, with the same tools and the same `hyprmasq-mcp`, and its shots stay. `user_reply` then holds the
+questions with their options as `after` and `"via": "turn/steer"`, and `user_reply_error` in `run.json` says why a
+question got no reply. The user still replies once: an agent that was answered in its turn gets no reply at its end.
+This needs Codex 0.177 or later, whose `codex exec` has `--remote`.
+
 `--lock FILE` holds a shared lock on FILE while each run's VM is up, for machines where other VMs, such as the VM
 test under `flock FILE`, would not fit into memory next to the benchmark's. Benchmark VMs share the lock, so the
 slots of `dispatch.py` run their VMs together, and `flock FILE`, which takes it exclusive, waits for them, as they
@@ -733,8 +745,9 @@ harness versions as well: machines that update their CLIs apart can run differen
 limits, the hosts' agents, the slots' cores, the shared lock, a dispatch with a control arm, and the way of
 claude-api's key to a machine with `api-keys`, with fake `ssh`, `rsync`, `git` and `run.py`, without machines:
 `python3 bench/dispatch_test.py`. `harness_test.py` tests pi's
-isolation, claude-api's key and its check, the names of runs, the reading of a recorded pi stream and the pinning of
-a run's VM, with fake `pi`, `claude` and test driver: `python3 bench/harness_test.py`.
+isolation, claude-api's key and its check, the names of runs, the reading of a recorded pi stream, the pinning of
+a run's VM and the user's reply in a Codex agent's turn, with fake `pi`, `claude`, test driver and Codex app-server:
+`python3 bench/harness_test.py`.
 
 ## Calibration
 

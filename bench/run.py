@@ -38,6 +38,7 @@ import tempfile
 import threading
 import time
 
+import codex_reply
 import replay
 import report
 
@@ -332,7 +333,8 @@ def replay_command(recording, tap, gap):
 # What the user answers, with --user-reply, an agent that ended its turn without saying "Done", which every task's
 # prompt asks for at the end: such an agent stopped to ask the user something, such as whether to grant an access the
 # task asks for, or gave up. The user answers once, as a user would who is there, and the run goes on in the agent's
-# session with its tools.
+# session with its tools. A Codex agent may ask in the middle of its turn instead, with Codex's request_user_input_async,
+# and the user then answers in that turn (run_codex_replying).
 USER_REPLY = "Yes, go ahead."
 DONE = re.compile(r"\bDone\b")
 NOT_DONE = re.compile(
@@ -397,38 +399,59 @@ def claude_command(model, prompt, tap, resume=None, effort=None, backend="hyprma
 
 
 def codex_command(model, prompt, tap, resume=None, effort=None, backend="hyprmasq"):
-    server = SERVER[backend]
     command = ["codex", "exec"]
     if resume:
         command += ["resume", resume]
-    command += [
-        "--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-m", model,
+    command += ["--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "-m", model]
+    command += codex_settings(tap, backend, effort, sandbox=["--sandbox", "read-only"] if not resume else None)
+    return command + [prompt]
+
+
+def codex_settings(tap, backend, effort=None, sandbox=None):
+    """What Codex runs with besides its model and prompt, for `codex exec` and for an app-server alike. sandbox is how
+    the command gives the read-only sandbox, by default through the configuration."""
+    server = SERVER[backend]
+    settings = [
         "-c", 'web_search="disabled"',
         # Its own system skills stay out, for every backend, and it looks for no newer version.
         "-c", "skills.bundled.enabled=false", "-c", "check_for_update_on_startup=false",
     ]
     # Without a backend's skill, no list of skills at all. With one, the agent home has that skill alone (agent_home).
     if backend not in SKILLS:
-        command += ["-c", "skills.include_instructions=false"]
+        settings += ["-c", "skills.include_instructions=false"]
     if effort:
-        command += ["-c", f"model_reasoning_effort={json.dumps(effort)}"]
-    if not resume:
-        command += ["--sandbox", "read-only"]
+        settings += ["-c", f"model_reasoning_effort={json.dumps(effort)}"]
+    if sandbox:
+        settings += sandbox
     elif tap:
-        # exec resume takes no --sandbox: the same sandbox through the configuration.
-        command += ["-c", 'sandbox_mode="read-only"']
+        # exec resume and the app-server take no --sandbox: the same sandbox through the configuration.
+        settings += ["-c", 'sandbox_mode="read-only"']
     for feature in CODEX_DISABLED:
-        command += ["--disable", feature]
+        settings += ["--disable", feature]
     # The run's tools, also when the agent goes on in its session after the user's reply; the debrief gets none.
     if tap:
-        command += [
+        settings += [
             "-c", f"mcp_servers.{server}.command={json.dumps(tap[0])}",
             "-c", f"mcp_servers.{server}.args={json.dumps(tap[1:])}",
             "-c", f"mcp_servers.{server}.tool_timeout_sec={TOOL_TIMEOUT}",
             # In the read-only sandbox, Codex asks to approve every tool without readOnlyHint, and exec cannot ask.
             "-c", f'mcp_servers.{server}.default_tools_approval_mode="approve"',
         ]
-    return command + [prompt]
+    return settings
+
+
+def codex_server_command(tap, backend, effort, sock):
+    """The app-server of a Codex run with --user-reply, on the Unix socket sock, with the settings that codex_command
+    gives exec (codex_reply.py). The agent home has no config.toml or rules, which exec's --ignore-user-config and
+    --ignore-rules leave out, and the server reads none of the user's."""
+    return ["codex", "app-server", "--listen", f"unix://{sock}"] + codex_settings(tap, backend, effort)
+
+
+def codex_remote_command(model, prompt, effort, sock):
+    """`codex exec` on the run's app-server at sock: the server has the run's settings, and exec takes no others than
+    the model, the effort and the prompt."""
+    return (["codex", "exec", "--remote", f"unix://{sock}", "--json", "-m", model]
+            + (["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []) + [prompt])
 
 
 def pi_command(model, prompt, tap, resume=None, sessions=None, effort=None):
@@ -904,6 +927,59 @@ def run_agent(command, cwd, stream_path, stderr_path, timeout, env=None, api_key
             "budget_exhausted": spent.is_set() or bool(budget) and os.path.exists(budget)}
 
 
+@contextlib.contextmanager
+def codex_app_server(command, cwd, env, sock, stderr_path, timeout=60):
+    """A Codex app-server for the run's agent, on the Unix socket sock, until the block ends."""
+    with open(stderr_path, "a") as stderr:
+        proc = subprocess.Popen(command, cwd=cwd, env=agent_env(env), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=stderr, start_new_session=True)
+    try:
+        deadline = time.time() + timeout
+        while not os.path.exists(sock):
+            if proc.poll() is not None or time.time() > deadline:
+                raise RuntimeError(f"the Codex app-server did not listen on {sock} (exit {proc.poll()}): see "
+                                   f"{stderr_path}")
+            time.sleep(0.1)
+        yield proc
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+
+
+def run_codex_replying(model, prompt, tap, effort, backend, cwd, run_dir, agent_vars, timeout, max_calls):
+    """A Codex run with --user-reply: its exec on an app-server of its own, so that the user's reply to a question the
+    agent asks with Codex's request_user_input_async goes into the running turn (codex_reply.py). Returns the agent,
+    as run_agent does, and the reply, or None where it asked nothing."""
+    sock = os.path.join(agent_vars["HOME"], "app-server.sock")
+    log = os.path.join(run_dir, "mcp.jsonl")
+    with codex_app_server(codex_server_command(tap, backend, effort, sock), cwd, agent_vars, sock,
+                          os.path.join(run_dir, "app-server.stderr")):
+        replier = codex_reply.Replier(sock, agent_vars["CODEX_HOME"], USER_REPLY, lambda: tool_calls(log))
+        replier.start()
+        try:
+            agent = run_agent(codex_remote_command(model, prompt, effort, sock), cwd,
+                              os.path.join(run_dir, "agent.jsonl"), os.path.join(run_dir, "agent.stderr"), timeout,
+                              agent_vars, budget=log + ".budget" if max_calls > 0 else None)
+        finally:
+            replier.stop()
+    if replier.error:
+        print(f"the user's reply did not reach the agent: {replier.error}", flush=True)
+        agent["reply_error"] = replier.error
+    return agent, replier.reply
+
+
+def tool_calls(log):
+    """The tool calls the tap logged so far."""
+    return sum(1 for e in report.load_jsonl(log)
+               if e.get("dir") == "request" and (e.get("msg") or {}).get("method") == "tools/call")
+
+
 def final_text(harness, stream_path):
     return report.agent_usage(harness, report.load_jsonl(stream_path)).get("final")
 
@@ -1088,8 +1164,7 @@ def reply_as_user(harness, model, effort, backend, agent, run_dir, cwd, cid, ses
     if not needs_reply(agent, final) or not resume or left <= 0:
         return agent, None
     log = os.path.join(run_dir, "mcp.jsonl")
-    spent = sum(1 for e in report.load_jsonl(log)
-                if e.get("dir") == "request" and (e.get("msg") or {}).get("method") == "tools/call")
+    spent = tool_calls(log)
     tap = tap_command(cid, log, max_calls, spent)
     if agent_dir:
         pi_mcp_config(agent_dir, tap)
@@ -1209,12 +1284,20 @@ def run_one(driver, task, variant, harness, model, effort, rep, out, cid, timeou
                 command = agent_command(harness, model, prompt, tap, sessions=sessions, effort=effort, backend=backend,
                                         read_dir=read_dir, tap_env=tap_env, tool_search=tool_search)
             print(f"{label} agent running", flush=True)
-            agent = run_agent(command, cwd, os.path.join(run_dir, "agent.jsonl"),
-                              os.path.join(run_dir, "agent.stderr"), timeout, agent_vars,
-                              api_key=harness == "claude-api",
-                              budget=os.path.join(run_dir, "mcp.jsonl.budget") if max_calls > 0 else None)
             reply = None
-            if user_reply:
+            if user_reply and harness == "codex":
+                # Codex asks in the middle of its turn, and the user answers there.
+                agent, reply = run_codex_replying(model, prompt, tap, effort, backend, cwd, run_dir, agent_vars,
+                                                  timeout, max_calls)
+                if reply:
+                    print(f"{label} the agent asked the user: the user replied in its turn", flush=True)
+            else:
+                agent = run_agent(command, cwd, os.path.join(run_dir, "agent.jsonl"),
+                                  os.path.join(run_dir, "agent.stderr"), timeout, agent_vars,
+                                  api_key=harness == "claude-api",
+                                  budget=os.path.join(run_dir, "mcp.jsonl.budget") if max_calls > 0 else None)
+            if user_reply and not reply:
+                # The user replies once: to an agent that ended its turn without saying "Done", unless it was answered.
                 check_api_key_used(agent, "agent")
                 agent, reply = reply_as_user(harness, model, effort, backend, agent, run_dir, cwd, mcp_target, sessions,
                                              agent_dir, agent_vars, timeout, max_calls, label,
@@ -1235,8 +1318,11 @@ def run_one(driver, task, variant, harness, model, effort, rep, out, cid, timeou
             "max_calls": max_calls, "budget_exhausted": agent["budget_exhausted"],
             "agent_start": agent["start"], "agent_end": agent["end"], "agent_exit": agent["exit"],
             "timed_out": agent["timed_out"], "session": agent["session"],
-            # With --user-reply, the user's one reply to an agent that ended without saying "Done", or None.
+            # With --user-reply, the user's one reply: to a Codex agent that asked in its turn, or to an agent that ended
+            # without saying "Done", or None.
             "user_reply_enabled": user_reply, "user_reply": reply,
+            # Why a question the agent asked in its turn got no reply there, where it did not.
+            **({"user_reply_error": agent["reply_error"]} if agent.get("reply_error") else {}),
             "harness_version": None if harness == REPLAY else version(
                 [agy_executable() if harness == "agy" else executable(harness), "--version"]),
             "machine": machine(),
