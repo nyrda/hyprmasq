@@ -37,8 +37,9 @@ detector, which slows the tests of screenshots and pixels a hundredfold.
 A second workflow, `.github/workflows/aur.yml`, builds and publishes the
 [AUR packages](#aur-packages). On a PR that changes the plugin, the tools, the
 MCP server or the packaging, it builds the prebuilt plugins and tools and the
-three packages, and verifies the Hyprland builds of Arch and Omarchy, without
-publishing.
+three packages. It checks compatibility with Arch builds and runs the PR's
+binary packages in Hyprland on Omarchy's stable, rc and edge channels.
+It publishes nothing.
 
 The test gate, `./dev.sh gate`, is local, and CI does not run it. It runs the
 [container test](vm-test.md#containers) on a machine with a render node and the
@@ -240,9 +241,9 @@ The C and C++ code follows Hyprland's `.clang-format`. Go code is `gofmt`ed.
 ## Two Hyprland releases
 
 The plugin builds against two Hyprland releases from the same source: the one
-`flake.lock` pins, 0.57.2, and the release before it, 0.56.2, which Omarchy's
-stable channel ships for about a month after Arch moves on. `HYPRLAND_VERSION`
-names both, the pinned one first, and the Makefile refuses other versions.
+`flake.lock` pins, 0.57.2, and the release before it, 0.56.2. Omarchy can
+keep the older release after Arch moves on. `HYPRLAND_VERSION` names both,
+the pinned one first, and the Makefile refuses other versions.
 
 - `src/HyprlandVersion.hpp` sets `HYPRMASQ_HYPRLAND` to 57 or 56 from the
   headers it finds, so every build system picks the right code without a flag.
@@ -406,8 +407,8 @@ in every other install, only the first.
 
 `packaging/aur/builds.py` decides what goes in the list. A release's plugin for
 a Hyprland release is compiled against a reference build: the one that the
-oldest userland serves. Omarchy's stable channel comes first, then its rc and
-edge channels, then Arch. Omarchy's dev channel installs the packages of edge.
+oldest Arch snapshot serves. Omarchy's stable mirror comes first, then its rc
+and edge mirrors, then Arch. Omarchy's dev channel installs the packages of edge.
 `build-plugin.sh` builds it on the Arch archive's snapshot of the day that
 build entered Arch, starting from the `archlinux/archlinux` image from before
 it, so that it needs no newer glibc or libstdc++ than any userland that runs
@@ -431,7 +432,8 @@ Another served build goes in the list when:
    reads, did not change since. A function that it cannot find, or that moved
    to another file, counts as a change.
 
-`.github/workflows/aur.yml` runs every hour. When Arch's `extra`,
+`.github/workflows/aur.yml` is scheduled hourly at 23 minutes past the hour.
+GitHub can delay or skip scheduled runs. When Arch's `extra`,
 `extra-testing` or `extra-staging`, or the mirror of Omarchy's stable, rc or
 edge channel, serve a Hyprland build that the AUR's `hyprland-builds` lacks,
 it verifies it against the released plugins, and publishes the list with a new
@@ -445,14 +447,49 @@ with the next release. A Hyprland release that Arch or one of Omarchy's
 channels serve and `HYPRLAND_VERSION` does not name gets one issue too: its
 users have no plugin until a release targets it.
 
-Once a day, the workflow also installs the AUR's packages as a user does, with
-`packaging/aur/check-install.sh`, on every userland that serves a Hyprland
-that hyprmasq targets: `hyprmasq-plugin-bin` with `hyprmasq-bin`, and with
-`hyprmasq` built from source. The plugin for the installed Hyprland must be
-where `hyprmasq_plugin.lua` looks, its `hyprland-builds` must name that
-build, the plugin and the programs must load their libraries, and
-`hyprmasq-mcp` and `hyprmasq-input` must run. A userland that fails gets one
-issue. Run the workflow by hand with `install` set to check them at once.
+### Testing the installed packages
+
+Each scheduled run installs `hyprmasq-plugin-bin` and `hyprmasq-bin` from
+the AUR on all three Omarchy channels. These jobs add `[omarchy]` from
+`pkgs.omarchy.org` ahead of `[core]` and `[extra]` on the corresponding
+snapshot. They explicitly request Omarchy's Hyprland and Aquamarine so a
+missing package fails the check. When Omarchy rotates its package signing
+keys, check the fingerprints against its keyring and update the pins in
+`packaging/aur/check-install.sh`.
+
+The daily run at 04:53 UTC also tests Arch and each supported Arch snapshot
+without the Omarchy repository. It installs both the prebuilt tools and the
+tools built from source in separate containers on each system. Each install
+checks the plugin path, shared libraries, tool versions, Hyprland ABI hash
+and exported symbols, including the hooks. Arch builds must also appear by
+package version in `hyprland-builds`. Omarchy can patch Hyprland and assign
+its own package revision while keeping the same ABI hash. These checks do
+not add builds to the Arch list or publish new hashes.
+
+For the prebuilt tools, the daily run also boots the installed packages in
+a headless QEMU guest with a virtual GPU. `packaging/aur/smoke.sh` starts
+Hyprland with the packaged Lua loader, checks the hooks, launches a hidden
+foot terminal, types into it and verifies the received text and a changed
+screenshot. The active workspace must stay put. PRs run this check with
+their own prebuilt packages on the three Omarchy channels.
+
+Run the workflow by hand with `install` set for the full daily matrix. A
+scheduled failure opens one issue per environment and tools package. To
+reproduce one job locally from the repository root on a machine with KVM,
+run:
+
+```sh
+podman run --rm --device=/dev/kvm -v "$PWD:/repo:ro" -w /repo \
+  docker.io/archlinux/archlinux:base-devel-20261003.0.606596 \
+  packaging/aur/check-install.sh omarchy-stable-pkgs hyprmasq-bin --smoke
+```
+
+Use the image tag from the job. `omarchy-stable` tests just the Arch
+snapshot, and `omarchy-stable-pkgs` adds Omarchy's packages. Replace
+`stable` with `rc` or `edge` for the other channels. Run the script only
+in a disposable container as it changes pacman's repositories and keyring.
+
+### Publishing permissions
 
 The verification and the issues run without secrets. Only the step that
 publishes has the AUR key, in the repository secret `AUR_SSH_PRIVATE_KEY`.
