@@ -12,10 +12,10 @@ two and a half times as long through Google Vertex and over three times through 
 work but fail more often on the rest, and Kimi, Qwen, DeepSeek, GLM and MiniMax take several times as long. No run
 disturbed the user, and every failure was the model's own.
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 glance -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra glance -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/glance-dark.svg">
-  <img alt="Runs passed, time and cost per model. 464 of 562 runs passed. A row per model, the best first by its pass rate, the mean of its tasks&#x27; shares of runs passed, and at the same rate the fastest first, with that rate, its runs passed, each task&#x27;s share, the sums of its tasks&#x27; median wall times for board and trace, which ask to understand a photo, and for the other tasks, and its cost per passed run. The runs took place from 29 Oct to 5 Dec 2026." src="benchmarks/glance.svg">
+  <img alt="Runs passed, time and cost per model. 503 of 602 runs passed. A row per model, the best first by its pass rate, the mean of its tasks&#x27; shares of runs passed, and at the same rate the fastest first, with that rate, its runs passed, each task&#x27;s share, the sums of its tasks&#x27; median wall times for board and trace, which ask to understand a photo, and for the other tasks, and its cost per passed run. The runs took place from 29 Oct to 13 Dec 2026." src="benchmarks/glance.svg">
 </picture>
 
 <details><summary>Which runs each model had, on which build</summary>
@@ -29,11 +29,12 @@ disturbed the user, and every failure was the model's own.
 - Gemini 4 Neon ran each task three times at medium through pi and OpenRouter, held to Google Vertex, on main&#x27;s af2f3f4 on 21 Nov 2026.
 - Qwen 4 35B ran each task three times at high through pi and OpenRouter, held to Featherless, on main&#x27;s 2be5dd5 on 5 Dec 2026.
 - MiniMax M4 ran each task three times at high through pi and OpenRouter, held to MiniMax, on 036882a, the act change that main&#x27;s 57aa711 (#181) merged, on 5 Dec 2026.
+- gpt-6.3-astra ran each task four times at medium on main&#x27;s c592465 on 13 Dec 2026.
 
 </details>
 <!-- /render -->
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 overview -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra overview -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/overview-dark.svg">
   <img alt="Runs passed and wall time per run of each agent, a panel per task. Each bar is the median wall time with the median time in hyprmasq&#x27;s tools inside it, and each dot one run. Each row also gives its runs passed." src="benchmarks/overview.svg">
@@ -48,6 +49,7 @@ disturbed the user, and every failure was the model's own.
 | gpt-6.2-sol | 40/40 | Passed every run, board included, fast and cheap. In Forgejo it asks the user before it grants the dashboard access to Mara's account, and goes on after the user's reply. |
 | Gemini 4 Neon | 60/60, 30 in agy and 30 through pi | Passed every run, with about as many calls as the frontier models. Through Google Vertex it takes two and a half times their time. The Antigravity CLI, the only way to run it on a Google AI subscription, hands it each screenshot as a file it opens with a request of its own, nearly half its requests, and takes over three times their time. Google AI Studio, as OpenCode Zen serves it, waits about 4 seconds longer on every request than Vertex and cancels the API's gain. |
 | Sonnet 5.5 | 59/60 | Missed one run of the form with dropdowns. |
+| gpt-6.3-astra | 39/40 | Passed every run but one of Forgejo, board included, in about three fifths of gpt-6.2-astra's time on the other tasks and at three quarters of its cost per passed run. In Forgejo it asks the user before it grants the dashboard access, as gpt-6.2-sol does, and then waits two to five minutes for an answer with Codex's clock tool before it ends its turn, which its Forgejo times include. |
 | gpt-6.2-astra | 38/40 | Passes every task. Its two misses were the lookalike label on board, in `dnd`. It took longer per step on its release day. |
 | gpt-6.1-terra | 71/84 | Passes every task but board, where it labels a lookalike part in about a third of its runs. |
 | Haiku 5.5 | 36/40 | Close to the frontier models, fast and cheap. It missed half its board-pointer runs. |
@@ -72,6 +74,7 @@ that hyprmasq caused was fixed. Tasks it was not developed against may still fin
 | gpt-6.1-terra | Board | 8 `dnd`, 5 `pointer` | Put the CPU power headers' label on the 5-pin header beside the memory slots, a part the task names as a lookalike. One `dnd` run also put the BMC chip's label beside its part. |
 | Sonnet 5.5 | Form with dropdowns | 1 | Ticked Anvil instead of Kettle in question 9. |
 | gpt-6.2-astra | Board | 2 `dnd` | Put the CPU power headers' label on the lookalike. |
+| gpt-6.3-astra | Forgejo | 1 | Uploaded the notes and asked whether to grant the dashboard access, but began its answer with "Done with the upload", so the user did not reply and the dashboard stayed unconnected. |
 | Haiku 5.5 | Board-pointer | 2 | Left the BMC chip's label on no part, and in the other run put the SATA ports' label on the memory slots. |
 | Haiku 5.5 | Calc | 1 | Averaged the wrong range and left out the growth formula. |
 | Haiku 5.5 | Trace | 1 | Covered 92% of the bank. |
@@ -112,13 +115,14 @@ close call.
 
 <details><summary>Numbers per task, and tokens and cost</summary>
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table board-dnd -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table board-dnd -->
 <details><summary>Numbers: Board-dnd</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 43 (39–47) | 13 (13–14) | 4.9 (4.8–6.4) | 4 (4–5) | 11 (9–11) | 4 (4–5) |
 | gpt-6.2-astra | medium | 2/4 | 48 (39–89) | 12 (12–13) | 7.9 (6.8–11.0) | 3 (2–5) | 9 (9–10) | 2 (2–4) |
 | gpt-6.2-sol | medium | 4/4 | 47 (43–54) | 13 (13–13) | 6.1 (4.6–6.6) | 5 (4–6) | 9 (9–9) | 4 (3–6) |
 | gpt-6.1-terra | medium | 10/18 | 29 (25–44) | 12 (11–13) | 4.3 (3.1–5.8) | 3 (2–7) | 9 (9–10) | 6 (2–12) |
@@ -139,6 +143,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 76 (76–92) | 89 (88–90) | 0 (0–0) | 0.113 (0.111–0.127) |
 | gpt-6.2-astra | medium | 66 (54–90) | 76 (69–82) | 0 (0–0) | 0.170 (0.151–0.179) |
 | gpt-6.2-sol | medium | 108 (90–128) | 84 (76–91) | 1 (1–1) | 0.048 (0.041–0.069) |
 | gpt-6.1-terra | medium | 65 (49–136) | 78 (68–88) | 1 (0–1) | 0.019 (0.016–0.045) |
@@ -157,13 +162,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table board-pointer -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table board-pointer -->
 <details><summary>Numbers: Board-pointer</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 45 (37–53) | 13 (12–15) | 4.8 (4.7–6.5) | 4 (3–5) | 12 (9–14) | 4 (3–8) |
 | gpt-6.2-astra | medium | 4/4 | 82 (74–123) | 12 (12–12) | 12.6 (5.9–17.3) | 4 (3–4) | 9 (9–9) | 3 (3–4) |
 | gpt-6.2-sol | medium | 4/4 | 50 (44–54) | 13 (13–13) | 6.5 (5.3–7.3) | 5 (4–5) | 9 (9–9) | 4 (4–7) |
 | gpt-6.1-terra | medium | 13/18 | 34 (28–45) | 12 (12–14) | 3.9 (2.2–5.2) | 4 (2–8) | 9 (9–10) | 8 (3–15) |
@@ -184,6 +190,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 83 (63–107) | 86 (75–87) | 0 (0–1) | 0.151 (0.125–0.182) |
 | gpt-6.2-astra | medium | 74 (71–163) | 80 (75–88) | 0 (0–1) | 0.180 (0.106–0.299) |
 | gpt-6.2-sol | medium | 105 (90–108) | 87 (72–91) | 1 (1–1) | 0.047 (0.036–0.064) |
 | gpt-6.1-terra | medium | 80 (49–157) | 82 (58–89) | 1 (1–1) | 0.023 (0.018–0.033) |
@@ -202,13 +209,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table calc -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table calc -->
 <details><summary>Numbers: Calc</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 82 (71–86) | 18 (16–22) | 2.9 (2.5–3.1) | 18 (17–20) | 26 (25–29) | 29 (17–37) |
 | gpt-6.2-astra | medium | 4/4 | 177 (109–214) | 16 (14–20) | 8.1 (3.0–9.7) | 18 (14–26) | 18 (15–26) | 20 (18–22) |
 | gpt-6.2-sol | medium | 4/4 | 71 (66–84) | 16 (15–17) | 2.5 (2.2–2.9) | 17 (15–20) | 20 (16–23) | 18 (15–26) |
 | gpt-6.1-terra | medium | 6/6 | 51 (43–62) | 16 (15–17) | 1.9 (1.5–2.6) | 13 (12–14) | 17 (15–21) | 26 (17–28) |
@@ -229,6 +237,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 279 (266–338) | 93 (89–94) | 1 (1–1) | 0.332 (0.308–0.369) |
 | gpt-6.2-astra | medium | 273 (223–323) | 89 (80–93) | 1 (1–1) | 0.331 (0.301–0.666) |
 | gpt-6.2-sol | medium | 344 (296–362) | 89 (81–91) | 1 (1–1) | 0.126 (0.104–0.147) |
 | gpt-6.1-terra | medium | 261 (237–300) | 87 (84–92) | 1 (1–2) | 0.054 (0.046–0.056) |
@@ -247,13 +256,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table files -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table files -->
 <details><summary>Numbers: File manager</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 25 (23–31) | 5 (5–6) | 3.4 (2.8–4.4) | 4 (3–4) | 5 (5–11) | 4 (3–9) |
 | gpt-6.2-astra | medium | 4/4 | 36 (31–82) | 4 (4–5) | 7.0 (5.4–14.2) | 3 (3–4) | 7 (5–7) | 7 (7–8) |
 | gpt-6.2-sol | medium | 4/4 | 29 (26–32) | 5 (5–6) | 3.1 (2.8–3.5) | 5 (4–6) | 6 (5–8) | 8 (4–9) |
 | gpt-6.1-terra | medium | 6/6 | 23 (20–34) | 6 (5–12) | 2.0 (1.6–2.4) | 6 (5–10) | 8 (7–18) | 12 (12–19) |
@@ -274,6 +284,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 75 (61–76) | 89 (88–90) | 0 (0–0) | 0.101 (0.093–0.104) |
 | gpt-6.2-astra | medium | 69 (69–90) | 69 (43–80) | 0 (0–0) | 0.211 (0.159–0.339) |
 | gpt-6.2-sol | medium | 101 (86–121) | 83 (77–92) | 0 (0–0) | 0.042 (0.033–0.059) |
 | gpt-6.1-terra | medium | 105 (92–179) | 86 (81–89) | 1 (0–1) | 0.021 (0.019–0.042) |
@@ -292,13 +303,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table forgejo -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table forgejo -->
 <details><summary>Numbers: Forgejo</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 3/4 | 368 (229–410) | 21 (20–24) | 2.7 (2.5–3.0) | 18 (15–20) | 20 (20–21) | 29 (23–32) |
 | gpt-6.2-astra | medium | 4/4 | 106 (91–195) | 20 (19–36) | 5.6 (3.3–8.9) | 14 (12–16) | 24 (20–34) | 14 (11–16) |
 | gpt-6.2-sol | medium | 4/4 | 101 (99–178) | 22 (22–22) | 3.0 (2.9–3.2) | 17 (17–19) | 22 (21–22) | 16 (16–18) |
 | gpt-6.1-terra | medium | 6/6 | 54 (51–60) | 20 (18–24) | 1.7 (1.6–2.1) | 15 (14–16) | 22 (22–25) | 26 (26–26) |
@@ -319,6 +331,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 485 (406–530) | 95 (91–96) | 1 (1–1) | 0.427 (0.399–0.475) |
 | gpt-6.2-astra | medium | 309 (221–437) | 85 (81–90) | 1 (1–1) | 0.487 (0.415–0.607) |
 | gpt-6.2-sol | medium | 417 (417–499) | 86 (79–89) | 1 (1–2) | 0.177 (0.140–0.219) |
 | gpt-6.1-terra | medium | 293 (274–315) | 92 (86–92) | 1 (1–1) | 0.044 (0.044–0.059) |
@@ -337,13 +350,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table form -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table form -->
 <details><summary>Numbers: Form with dropdowns</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images | All right at s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 85 (78–90) | 36 (32–39) | 3.0 (2.8–3.4) | 13 (12–14) | 50 (49–57) | 15 (13–18) | 71 (70–80) |
 | gpt-6.2-astra | medium | 4/4 | 117 (82–260) | 32 (30–38) | 5.7 (3.6–16.5) | 12 (12–12) | 48 (48–49) | 11 (11–16) | 107 (76–244) |
 | gpt-6.2-sol | medium | 4/4 | 84 (77–86) | 41 (40–44) | 2.3 (2.3–2.9) | 12 (12–14) | 56 (49–58) | 24 (16–34) | 79 (74–80) |
 | gpt-6.1-terra | medium | 6/6 | 79 (68–90) | 34 (30–35) | 2.2 (1.7–2.4) | 20 (13–20) | 64 (59–70) | 37 (18–50) | 74 (61–83) |
@@ -364,6 +378,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 258 (230–269) | 93 (92–93) | 1 (1–1) | 0.268 (0.245–0.286) |
 | gpt-6.2-astra | medium | 223 (220–258) | 89 (80–94) | 1 (1–1) | 0.322 (0.223–0.446) |
 | gpt-6.2-sol | medium | 263 (248–311) | 83 (81–90) | 1 (1–1) | 0.124 (0.084–0.137) |
 | gpt-6.1-terra | medium | 413 (276–441) | 91 (87–94) | 2 (1–2) | 0.059 (0.045–0.081) |
@@ -382,13 +397,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table form-no-dropdowns -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table form-no-dropdowns -->
 <details><summary>Numbers: Form without dropdowns</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images | All right at s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 77 (67–82) | 30 (30–30) | 3.2 (2.7–3.5) | 12 (11–12) | 48 (48–48) | 11 (10–11) | 67 (59–72) |
 | gpt-6.2-astra | medium | 4/4 | 122 (83–174) | 33 (30–38) | 5.6 (4.5–8.7) | 12 (11–13) | 48 (47–49) | 12 (10–13) | 111 (68–142) |
 | gpt-6.2-sol | medium | 4/4 | 78 (66–79) | 39 (28–41) | 2.8 (2.7–3.2) | 11 (11–12) | 52 (47–55) | 11 (11–12) | 68 (58–73) |
 | gpt-6.1-terra | medium | 6/6 | 56 (53–59) | 32 (32–35) | 2.5 (2.0–2.7) | 7 (7–7) | 58 (56–59) | 12 (12–16) | 48 (46–52) |
@@ -409,6 +425,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 213 (198–213) | 93 (89–93) | 1 (1–1) | 0.223 (0.214–0.290) |
 | gpt-6.2-astra | medium | 232 (203–269) | 90 (85–94) | 1 (1–1) | 0.291 (0.262–0.376) |
 | gpt-6.2-sol | medium | 215 (213–235) | 85 (80–94) | 1 (1–1) | 0.088 (0.059–0.110) |
 | gpt-6.1-terra | medium | 157 (156–159) | 86 (76–86) | 1 (1–1) | 0.034 (0.032–0.049) |
@@ -427,13 +444,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table inkscape -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table inkscape -->
 <details><summary>Numbers: Inkscape</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 22 (20–23) | 3 (3–4) | 3.4 (3.3–4.1) | 3 (3–4) | 3 (3–3) | 7 (7–12) |
 | gpt-6.2-astra | medium | 4/4 | 49 (28–61) | 3 (3–3) | 8.8 (5.3–11.6) | 4 (3–4) | 3 (3–3) | 7 (3–7) |
 | gpt-6.2-sol | medium | 4/4 | 25 (20–27) | 4 (4–5) | 2.5 (2.2–3.1) | 5 (4–5) | 6 (6–6) | 12 (12–12) |
 | gpt-6.1-terra | medium | 6/6 | 16 (15–17) | 3 (3–4) | 2.5 (2.3–3.3) | 3 (3–3) | 6 (6–6) | 11 (11–11) |
@@ -454,6 +472,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 62 (62–78) | 88 (85–88) | 0 (0–0) | 0.098 (0.091–0.108) |
 | gpt-6.2-astra | medium | 74 (69–76) | 84 (58–90) | 0 (0–0) | 0.130 (0.088–0.285) |
 | gpt-6.2-sol | medium | 105 (89–106) | 78 (67–90) | 0 (0–0) | 0.059 (0.034–0.067) |
 | gpt-6.1-terra | medium | 65 (65–65) | 81 (69–81) | 0 (0–0) | 0.017 (0.016–0.024) |
@@ -472,13 +491,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table thunderbird -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table thunderbird -->
 <details><summary>Numbers: Thunderbird</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 76 (71–93) | 25 (22–27) | 3.0 (2.8–3.5) | 14 (13–17) | 28 (26–33) | 26 (23–29) |
 | gpt-6.2-astra | medium | 4/4 | 117 (98–132) | 25 (25–31) | 4.5 (3.6–5.3) | 17 (15–22) | 25 (24–33) | 19 (15–22) |
 | gpt-6.2-sol | medium | 4/4 | 84 (82–94) | 26 (25–27) | 2.4 (2.4–2.6) | 20 (18–20) | 25 (24–26) | 20 (18–21) |
 | gpt-6.1-terra | medium | 6/6 | 77 (65–86) | 34 (27–40) | 1.8 (1.5–2.4) | 18 (17–20) | 31 (23–33) | 23 (19–25) |
@@ -499,6 +519,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 312 (275–379) | 90 (87–93) | 1 (1–1) | 0.391 (0.303–0.470) |
 | gpt-6.2-astra | medium | 368 (313–503) | 93 (85–94) | 1 (1–1) | 0.469 (0.310–0.537) |
 | gpt-6.2-sol | medium | 447 (397–467) | 87 (83–89) | 1 (1–1) | 0.170 (0.132–0.212) |
 | gpt-6.1-terra | medium | 397 (369–446) | 92 (85–93) | 2 (1–2) | 0.063 (0.053–0.087) |
@@ -517,13 +538,14 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 table trace -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra table trace -->
 <details><summary>Numbers: Trace</summary>
 
 **Outcome and time**
 
 | Agent | Effort | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 4/4 | 39 (34–49) | 3 (3–4) | 4.7 (4.4–7.2) | 4 (3–8) | 2 (1–4) | 8 (6–8) |
 | gpt-6.2-astra | medium | 4/4 | 77 (40–101) | 3 (3–3) | 9.6 (8.9–15.9) | 4 (3–4) | 1 (1–1) | 6 (6–6) |
 | gpt-6.2-sol | medium | 4/4 | 53 (38–62) | 4 (3–4) | 5.2 (4.1–6.9) | 6 (6–6) | 1 (1–1) | 6 (5–6) |
 | gpt-6.1-terra | medium | 6/6 | 21 (20–31) | 2 (2–6) | 4.7 (4.0–4.9) | 3 (3–5) | 1 (1–3) | 6 (3–10) |
@@ -544,6 +566,7 @@ close call.
 
 | Agent | Effort | Input k | Cached % | Output k | Cost $ |
 | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | medium | 86 (62–122) | 88 (80–90) | 1 (0–1) | 0.155 (0.104–0.181) |
 | gpt-6.2-astra | medium | 73 (71–77) | 77 (68–79) | 1 (0–1) | 0.177 (0.172–0.220) |
 | gpt-6.2-sol | medium | 128 (109–132) | 79 (64–83) | 1 (1–2) | 0.071 (0.061–0.116) |
 | gpt-6.1-terra | medium | 65 (65–98) | 80 (69–85) | 1 (1–1) | 0.019 (0.019–0.026) |
@@ -562,11 +585,12 @@ close call.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 costs -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra costs -->
 <details><summary>Tokens and cost per agent</summary>
 
 | Agent | Passed | Input M | Cached % | Output k | Cost $ | Cost per passed run $ |
 | --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | 39/40 | 7.76 | 92 | 25 | 9.11 | 0.23 |
 | gpt-6.2-astra | 38/40 | 7.33 | 86 | 23 | 11.68 | 0.31 |
 | gpt-6.2-sol | 40/40 | 8.97 | 85 | 35 | 3.83 | 0.10 |
 | gpt-6.1-terra | 71/84 | 13.28 | 86 | 78 | 2.78 | 0.04 |
@@ -608,10 +632,10 @@ The form's seconds per kind of question, of Terra and Sonnet:
 
 The time of `act`, hyprmasq's tool that sends input and returns what changed, over all runs:
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4 act -->
+<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra act -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/act-dark.svg">
-  <img alt="Time in finished act calls: Input pacing 3457 s, Settle wait 2175 s, Redraw watch 2399 s, Pauses 578 s, Rest 2375 s" src="benchmarks/act.svg">
+  <img alt="Time in finished act calls: Input pacing 3669 s, Settle wait 2294 s, Redraw watch 2532 s, Pauses 597 s, Rest 2549 s" src="benchmarks/act.svg">
 </picture>
 <!-- /render -->
 
@@ -1112,8 +1136,8 @@ recovered.
   release set that ended at its provider's limit of 64 images, and one Forgejo attempt whose cause
   [05ce488](https://github.com/nyrda/hyprmasq/commit/05ce488) fixed. In none did hyprmasq deliver
   input elsewhere than the agent aimed it, apart from that attempt.
-- **Models:** Terra and Luna are OpenAI's `gpt-6.1-terra` and `gpt-6-luna` through Codex, as are `gpt-6.2-astra`
-  and `gpt-6.2-sol`, Opus, Sonnet and Haiku Anthropic's Claude
+- **Models:** Terra and Luna are OpenAI's `gpt-6.1-terra` and `gpt-6-luna` through Codex, as are `gpt-6.2-astra`,
+  `gpt-6.2-sol` and `gpt-6.3-astra`, Opus, Sonnet and Haiku Anthropic's Claude
   5.5 models through Claude Code, Gemini 4 Neon through the Antigravity CLI and through pi with OpenRouter held to Google Vertex, and Kimi K3.1 Pro,
   DeepSeek v4.1 Flash, Qwen 3.8 Flash and GLM 5.3 Flash run through pi, Qwen 4 35B through pi with OpenRouter held to Featherless, and MiniMax M4 through pi with OpenRouter held to MiniMax. Costs are what the requests cost at the providers' API list prices, also where a subscription
   paid for them. The figures' cost is per passed run: the cost of all runs
@@ -1341,6 +1365,30 @@ that way and were stopped. `act` now takes a string that spells a number whereve
 again on that build. None of its calls was refused for a number given as a string.
 
 No request failed or was sent again. The 30 runs cost $1.99 at OpenRouter's prices, and their debriefs $0.79 more.
+
+</details>
+
+<details><summary>Models: gpt-6.3-astra, 13 Dec 2026</summary>
+
+The runs took place on 2026-12-13 at main's [`c592465`](https://github.com/nyrda/hyprmasq/commit/c592465), with
+Hyprland 0.57.2. They are in [gpt-6.3-astra.json](benchmarks/data/gpt-6.3-astra.json). gpt-6.3-astra ran each task
+four times on the Ryzen 5 5600X of the set of 2 Nov, three VMs at once, each on one physical core of its own, as half
+of gpt-6.2's runs did. The call budgets are those of the set of 2 Nov.
+
+- Codex CLI 0.177.4 with a ChatGPT login, from a copy pinned on the machine: `gpt-6.3-astra` at `medium`, which is also
+  Codex's own default for it. Codex 0.175.0 refused the model with a ChatGPT login.
+
+In Forgejo, Astra uploaded the file and then stopped at Forgejo's consent screen to ask the user whether to grant the
+dashboard read and write access to Mara's account, as gpt-6.2-sol did. Its Forgejo runs therefore ran with
+`run.py --user-reply`, as Sol's did. In each, Astra asked through Codex's `request_user_input_async`, which `codex exec`
+answers with no one, and slept with Codex's `clock.sleep` for 120 to 300 seconds, waiting for an answer, before it
+ended its turn. That wait is in its Forgejo times: without it, the runs took 87 to 110 seconds. Three runs ended
+without saying "Done", got the reply, approved the access and connected the dashboard. The fourth began its answer with
+"Done with the upload", so the user did not reply, and it failed. Sol used the same two tools once in its set, on
+Codex 0.169.1, which also offered them. The first Forgejo run, without the reply, which stopped at the consent screen,
+is not in the dataset.
+
+No response of OpenAI's took longer than 14 seconds. The 40 runs cost an estimated $9.11 at API list prices.
 
 </details>
 
