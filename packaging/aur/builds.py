@@ -5,6 +5,7 @@ A Hyprland plugin must be compiled against headers whose layout matches the runn
 other build unless the hyprland-builds file next to it names that build. This script decides which builds go in that
 file. It runs as root in an Arch container (archlinux:base-devel), and changes /usr/include there.
 
+  builds.py installed PLUGIN            check the installed Hyprland's ABI, imports and hooks against an installed plugin
   builds.py served                      the Hyprland builds that Arch and Omarchy serve, of the releases hyprmasq targets
   builds.py references [--list FILE] [--build]
                                         the build each prebuilt plugin is compiled against: per release, the list's
@@ -366,6 +367,15 @@ def version_h(root):
     return {m.group(1): m.group(2) for m in re.finditer(r'#define (\w+)\s+"([^"]*)"', text)}
 
 
+def abi_hash(defines):
+    """The commit and library versions that __hyprland_api_get_hash() uses, independent of the distributor's pkgrel."""
+    abi = defines["GIT_COMMIT_HASH"]
+    for name, prefix in ABI_LIBRARIES:
+        version = defines[f"{name.upper()}_VERSION"]
+        abi += f"_{prefix}_{version.rsplit('.', 1)[0]}"
+    return abi
+
+
 class Build:
     """A Hyprland build of the archive: its headers and binary, with those of the libraries it names in version.h."""
 
@@ -375,8 +385,7 @@ class Build:
         defines = version_h(self.root)
         self.commit = defines["GIT_COMMIT_HASH"]
         self.libraries = {name: package(name, defines[f"{name.upper()}_VERSION"]) for name, _ in ABI_LIBRARIES}
-        strip = lambda v: v.rsplit(".", 1)[0] if "." in v else v
-        self.abi = self.commit + "".join(f"_{prefix}_{strip(defines[f'{name.upper()}_VERSION'])}" for name, prefix in ABI_LIBRARIES)
+        self.abi = abi_hash(defines)
 
     def install_headers(self, version_h_from=None):
         """Puts these headers in /usr/include, over the installed ones."""
@@ -442,11 +451,11 @@ def hooked(binary):
     return sorted({s for s in strings if re.fullmatch(r"_ZN[0-9A-Za-z_]+", s)} | (c_linkage & strings))
 
 
-def missing_symbols(binary, build):
+def missing_symbols(binary, exports):
     """What the shipped plugin imports or hooks that the build's Hyprland and the libraries do not export."""
     needed = run("nm", "-D", "--undefined-only", binary, capture_output=True).stdout
     imports = {line.split()[-1].split("@")[0] for line in needed.splitlines() if line.split()[0] not in ("w", "v")}
-    exported = build.exports() | defined_symbols(loaded(binary))
+    exported = exports | defined_symbols(loaded(binary))
     return sorted((imports - exported) | (set(hooked(binary)) - exported))
 
 
@@ -588,6 +597,17 @@ def read_list(path):
     return entries
 
 
+def check_installed(plugin):
+    """Check the packages pacman actually installed, including Omarchy builds absent from the Arch archive."""
+    abi = abi_hash(version_h(Path("/")))
+    print(f"Installed Hyprland ABI: {abi}")
+    if not any(e["abi"] == abi for e in read_list(plugin.with_name("hyprland-builds"))):
+        raise SystemExit(f"{plugin} does not list the installed Hyprland ABI {abi}")
+    hyprland = Path("/usr/bin/Hyprland")
+    if missing := missing_symbols(plugin, defined_symbols([hyprland] + loaded(hyprland))):
+        raise SystemExit(f"installed Hyprland or libraries missing symbols: {', '.join(missing)}")
+
+
 def write_list(path, entries):
     lines = ["# hash label version how, see packaging/aur/builds.py of github.com/nyrda/hyprmasq"]
     for e in sorted(entries, key=lambda e: (e["label"], version_key(e["version"]))):
@@ -624,7 +644,7 @@ def verify(args):
                 got, error = compile_plugin(source, build, reference, WORK / f"candidate-{b['version']}.so")
                 if got != expected:
                     reasons.append("the plugin compiles to other code against its headers" + (f": {error}" if error else ""))
-                if missing_syms := missing_symbols(binaries[label], build):
+                if missing_syms := missing_symbols(binaries[label], build.exports()):
                     reasons.append(f"its Hyprland or libraries do not export {', '.join(missing_syms[:10])}")
                 # A build accepted by hand stays so, while its commit, now accepted, skips the source check.
                 how = "accepted" if entries.get(b["version"], {}).get("how") == "accepted" else "identical"
@@ -642,7 +662,7 @@ def verify(args):
                 else:
                     entries[b["version"]] = {"abi": build.abi, "label": label, "version": b["version"], "how": how}
                     log(f"{how} {b['version']}")
-            if missing_syms := missing_symbols(binaries[label], reference):
+            if missing_syms := missing_symbols(binaries[label], reference.exports()):
                 raise SystemExit(f"the plugin {label} imports what its reference {version} does not export: {missing_syms[:10]}")
         write_list(args.out, entries.values())
         Path(args.held).write_text(json.dumps(held, indent=2) + "\n")
@@ -701,6 +721,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("served")
+    sub.add_parser("installed").add_argument("plugin", type=Path)
     for name in ("plan", "references"):
         p = sub.add_parser(name)
         p.add_argument("--list", help="the hyprland-builds that the AUR has")
@@ -723,6 +744,8 @@ def main():
     args = parser.parse_args()
     if args.command == "served":
         print(json.dumps(served(), indent=2))
+    elif args.command == "installed":
+        check_installed(args.plugin)
     elif args.command == "references":
         print(json.dumps(plan_references(read_list(args.list), served(), args.build)[0]))
     elif args.command == "plan":

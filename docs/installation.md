@@ -88,11 +88,11 @@ A plugin must match the Hyprland build that loads it: hyprmasq compares the
 commit that Hyprland was built from, and the major and minor versions of
 aquamarine, hyprutils, hyprgraphics, hyprcursor and hyprlang. Each plugin of
 `hyprmasq-plugin-bin` has a list of the Hyprland builds that it runs,
-`hyprland-builds`, beside it. When Arch or one of Omarchy's channels ships a
-new Hyprland build, the project's CI checks within the hour that the plugin
-compiles to the same binary against its headers, that the build exports what
-the plugin uses, and that the Hyprland sources of the hooked functions did not
-change. It then adds the build to the list and publishes the package again.
+`hyprland-builds`, beside it. For new Arch builds, the project's hourly CI
+job checks that the plugin compiles to the same binary against their headers,
+that they export what the plugin uses, and that the Hyprland sources of the
+hooked functions did not change. It then adds the build to the list and
+publishes the package again.
 Arch's mirrors take hours to sync, so an update usually brings the new
 Hyprland and the new list together.
 
@@ -103,10 +103,12 @@ and the MCP tools fail with `plugin_missing` and the same reason. Update
 again later and restart Hyprland. A Hyprland build that needs a new
 plugin waits for a hyprmasq release.
 
-The packages cover the `hyprland` packages of Arch and of Omarchy's stable,
-rc and edge channels, and of its dev channel, which installs the packages of
-edge. `hyprland-git` and other builds of Hyprland need the plugin built
-against them: build from a clone, as below.
+Omarchy's stable, rc and edge channels can ship patched builds with their
+own package revisions. The plugin checks the same Hyprland commit and
+library versions on these builds. CI checks the installed packages on each
+channel and [tests them in Hyprland](development.md#testing-the-installed-packages)
+daily. The dev channel uses edge's packages. For `hyprland-git` and other
+builds of Hyprland, build the plugin from a clone as described below.
 
 ### What this installs
 
@@ -378,7 +380,7 @@ the Hyprland whose headers it finds.
 | Hyprland | Status |
 | --- | --- |
 | v0.57.2 | The release `flake.lock` pins. |
-| v0.56.2 | The release before it, which Omarchy's stable channel still ships. |
+| v0.56.2 | The previous supported release. |
 
 On Hyprland 0.56.2, install as on 0.57.2:
 
