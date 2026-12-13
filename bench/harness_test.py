@@ -1,19 +1,25 @@
 """Tests run.py's harnesses without their APIs: python3 harness_test.py
 
-pi's isolation, claude-api's key and its check, the budget of tool calls, the names of runs, the efforts agents run at, and report.py's reading
-of a recorded pi stream and of each harness's usage and context.
-Fake `pi` and `claude` executables on PATH stand in for the real ones."""
+pi's isolation, claude-api's key and its check, the budget of tool calls, the names of runs, the efforts agents run at, the
+user's reply in a Codex agent's turn, and report.py's reading of a recorded pi stream and of each harness's usage and context.
+Fake `pi` and `claude` executables on PATH and a fake Codex app-server stand in for the real ones."""
 
 import argparse
+import base64
 import concurrent.futures
 import contextlib
+import hashlib
 import json
 import os
+import re
 import shutil
+import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -24,6 +30,7 @@ import export  # noqa: E402
 import mcp_tap  # noqa: E402
 import capability  # noqa: E402
 import capability_host  # noqa: E402
+import codex_reply  # noqa: E402
 import report  # noqa: E402
 import review_failures  # noqa: E402
 import run  # noqa: E402
@@ -846,6 +853,123 @@ class UserReply(unittest.TestCase):
         self.assertEqual((usage["turns"], usage["input_tokens"], usage["output_tokens"], usage["cost_usd"]),
                          (5, 150, 20, 0.75))
         self.assertEqual(usage["final"], "Done")
+
+
+class FakeAppServer(threading.Thread):
+    """A Codex app-server's WebSocket on a Unix socket, as far as the user's reply uses it: it takes the handshake and
+    the client's masked frames, answers initialize and turn/steer, and sends a notification and a ping first, as the
+    real one does. requests holds what the client sent."""
+
+    def __init__(self, path):
+        super().__init__(daemon=True)
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(path)
+        self.listener.listen()
+        self.requests = []
+
+    def frame(self, data, opcode=1):
+        return bytes([0x80 | opcode, len(data)]) + data if len(data) < 126 else (
+            bytes([0x80 | opcode, 126]) + struct.pack(">H", len(data)) + data)
+
+    def run(self):
+        while True:
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            with conn:
+                head = b""
+                while b"\r\n\r\n" not in head:
+                    head += conn.recv(1)
+                key = re.search(rb"Sec-WebSocket-Key: (\S+)", head).group(1)
+                accept = base64.b64encode(hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest())
+                conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                             b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n")
+                conn.sendall(self.frame(json.dumps({"method": "account/updated", "params": {}}).encode())
+                             + self.frame(b"hi", 9))
+                buffer = b""
+                while True:
+                    chunk = conn.recv(65536)
+                    if not chunk:
+                        break
+                    buffer += chunk
+                    while len(buffer) >= 2:
+                        n, at = buffer[1] & 0x7F, 2
+                        if n == 126:
+                            n, at = struct.unpack(">H", buffer[2:4])[0], 4
+                        if len(buffer) < at + 4 + n:
+                            break
+                        mask, data = buffer[at:at + 4], buffer[at + 4:at + 4 + n]
+                        opcode, buffer = buffer[0] & 0x0F, buffer[at + 4 + n:]
+                        if opcode != 1:
+                            continue
+                        message = json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+                        self.requests.append(message)
+                        if "id" in message:
+                            result = {"turnId": message["params"]["expectedTurnId"]} \
+                                if message["method"] == "turn/steer" else {"userAgent": "fake"}
+                            conn.sendall(self.frame(json.dumps({"id": message["id"], "result": result}).encode()))
+
+    def close(self):
+        self.listener.close()
+
+
+class CodexReplyInTurn(unittest.TestCase):
+    """--user-reply with Codex: the user's reply to a question the agent asked with request_user_input_async goes into
+    its running turn through the app-server, once."""
+
+    def test_the_question_in_the_rollout_gets_the_reply_in_its_turn_once(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as work:
+            codex_home = os.path.join(work, ".codex")
+            day = os.path.join(codex_home, "sessions", "2026", "12", "13")
+            os.makedirs(day)
+            question = {"questions": [{"title": "Grant the dashboard access?", "options": ["Leave it", "Authorize"]}]}
+            entries = [{"type": "session_meta", "payload": {"id": "thread-1"}},
+                       {"type": "turn_context", "payload": {"turn_id": "turn-1"}},
+                       {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec"}},
+                       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input_async",
+                                                             "arguments": json.dumps(question)}},
+                       {"type": "response_item", "payload": {"type": "function_call", "name": "sleep",
+                                                             "namespace": "clock"}},
+                       {"type": "response_item", "payload": {"type": "function_call", "name": "request_user_input_async",
+                                                             "arguments": json.dumps(question)}}]
+            with open(os.path.join(day, "rollout-2026-12-13T10-00-00-thread-1.jsonl"), "w") as f:
+                f.write("".join(json.dumps(e) + "\n" for e in entries))
+            server = FakeAppServer(os.path.join(work, "app.sock"))
+            server.start()
+            replier = codex_reply.Replier(os.path.join(work, "app.sock"), codex_home, run.USER_REPLY, lambda: 7,
+                                          poll=0.05)
+            replier.start()
+            deadline = time.time() + 10
+            while replier.reply is None and replier.error is None and time.time() < deadline:
+                time.sleep(0.05)
+            replier.stop()
+            server.close()
+            self.assertIsNone(replier.error)
+            steers = [m for m in server.requests if m.get("method") == "turn/steer"]
+            self.assertEqual(steers, [{"jsonrpc": "2.0", "id": 2, "method": "turn/steer", "params": {
+                "threadId": "thread-1", "expectedTurnId": "turn-1",
+                "input": [{"type": "text", "text": run.USER_REPLY}]}}])
+            self.assertEqual([m["method"] for m in server.requests], ["initialize", "initialized", "turn/steer"])
+            self.assertEqual({k: replier.reply[k] for k in ("after", "reply", "tool_calls_before", "via")},
+                             {"after": "Grant the dashboard access?\n- Leave it\n- Authorize", "reply": run.USER_REPLY,
+                              "tool_calls_before": 7, "via": "turn/steer"})
+
+    def test_the_app_server_runs_with_the_settings_exec_gets(self):
+        tap = run.tap_command(4242, "log", 36)
+        exec_command = run.agent_command("codex", "gpt", "Do it.", tap, effort="medium")
+        server = run.codex_server_command(tap, "hyprmasq", "medium", "/tmp/s.sock")
+        self.assertEqual(server[:4], ["codex", "app-server", "--listen", "unix:///tmp/s.sock"])
+
+        def options(command, flag):
+            return {command[i + 1] for i, a in enumerate(command[:-1]) if a == flag}
+
+        self.assertEqual(options(server, "--disable"), set(run.CODEX_DISABLED))
+        self.assertEqual(options(server, "-c"), options(exec_command, "-c") | {'sandbox_mode="read-only"'})
+        self.assertEqual(exec_command[exec_command.index("--sandbox") + 1], "read-only")
+        remote = run.codex_remote_command("gpt", "Do it.", "medium", "/tmp/s.sock")
+        self.assertEqual(remote, ["codex", "exec", "--remote", "unix:///tmp/s.sock", "--json", "-m", "gpt",
+                                  "-c", 'model_reasoning_effort="medium"', "Do it."])
 
 
 class PiReport(unittest.TestCase):
