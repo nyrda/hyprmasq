@@ -1,4 +1,5 @@
 #include "HeldText.hpp"
+#include "Hyprland.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 
@@ -97,7 +98,7 @@ namespace hyprmasq::heldtext {
         auto* raw = w.get();
         writes.push_back(std::move(w));
         raw->io = wl_event_loop_add_fd(
-            g_pCompositor->m_wlEventLoop, raw->fd.get(), WL_EVENT_WRITABLE,
+            hl::compositor()->m_wlEventLoop, raw->fd.get(), WL_EVENT_WRITABLE,
             [](int, uint32_t mask, void* data) {
                 auto* w = sc<SWrite*>(data);
                 if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
@@ -110,7 +111,7 @@ namespace hyprmasq::heldtext {
             },
             raw);
         raw->timer = wl_event_loop_add_timer(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void* data) {
                 endWrite(sc<SWrite*>(data), false);
                 return 0;

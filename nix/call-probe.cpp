@@ -22,7 +22,11 @@
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
+#if __has_include(<hyprland/src/seat/SeatManager.hpp>)
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
@@ -38,6 +42,19 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
 }
 
 namespace {
+    // Hyprland's seat manager, which Hyprland main moved into the Seat namespace, behind a getter.
+#if __has_include(<hyprland/src/seat/SeatManager.hpp>)
+    auto& seatManager() {
+        return Seat::mgr();
+    }
+    constexpr const char* SET_KEYBOARD_FOCUS = "_ZN4Seat12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE";
+#else
+    auto& seatManager() {
+        return g_pSeatManager;
+    }
+    constexpr const char* SET_KEYBOARD_FOCUS = "_ZN12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE";
+#endif
+
     // The function's address in Hyprland's executable, where a hook of it jumps to the plugin that hooks it.
     void* function(const char* symbol) {
         void* program = dlopen(nullptr, RTLD_LAZY);
@@ -95,7 +112,7 @@ namespace {
             for (const auto& window : Desktop::windowState()->windows()) {
                 if (!window || !window->resource() || std::format("0x{:x}", rc<uintptr_t>(window.get())) != request.substr(14))
                     continue;
-                const auto seat = g_pSeatManager->seatResourceForClient(window->resource()->client());
+                const auto seat = seatManager()->seatResourceForClient(window->resource()->client());
                 if (!seat)
                     return "error: the window's app has no seat";
                 int left = 0;
@@ -116,10 +133,10 @@ namespace {
             return "error: no such window";
         }
         if (request == "hmprobe focus") {
-            const auto surface = g_pSeatManager->m_state.keyboardFocus.lock();
+            const auto surface = seatManager()->m_state.keyboardFocus.lock();
             if (!surface)
                 return "error: no keyboard focus";
-            return call(function("_ZN12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE"), g_pSeatManager.get(), surface);
+            return call(function(SET_KEYBOARD_FOCUS), seatManager().get(), surface);
         }
         return "usage: hmprobe grab <window address> | hmprobe focus | hmprobe leave <window address>";
     }

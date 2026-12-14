@@ -910,6 +910,10 @@ input, any window's map or unmap restarts idle timers, and other plugins call
 when they like. When another plugin holds one at the load, a notification
 says which feature is off until hyprmasq loads again.
 
+On a Hyprland built from `main`, the functions of the seat manager and the X
+window manager carry the namespaces it moved them into, such as
+`Seat::CSeatManager::setKeyboardFocus` and `XWayland::CXWM::activateSurface`.
+
 The second after input covers apps that answer it with a popup, an activation
 request or a new window after the sender has gone, such as a menu that a
 click opens. The agent clipboard follows your keys, buttons and focus through

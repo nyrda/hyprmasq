@@ -65,7 +65,7 @@ namespace hyprmasq {
         wl_event_source* poolTimer = nullptr;
 
         void emptyPool() {
-            Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+            hl::gl()->makeEGLCurrent();
             std::erase_if(pool, [](const SPooled& p) { return !p.lent; });
             for (const auto& buffer : std::exchange(buffers, {}))
                 glDeleteBuffers(1, &buffer.id);
@@ -74,7 +74,7 @@ namespace hyprmasq {
         void keepPool() {
             if (!poolTimer)
                 poolTimer = wl_event_loop_add_timer(
-                    g_pCompositor->m_wlEventLoop,
+                    hl::compositor()->m_wlEventLoop,
                     [](void*) {
                         emptyPool();
                         return 0;
@@ -136,7 +136,7 @@ namespace hyprmasq {
             SP<Render::IFramebuffer> take(const PHLMONITOR& monitor, int width, int height) {
                 auto it = std::ranges::find_if(pool, [&](const SPooled& p) { return !p.lent && p.fb->m_size == Vector2D{width, height}; });
                 if (it == pool.end()) {
-                    auto fb = g_pHyprRenderer->createFB("hyprmasq screenshot");
+                    auto fb = hl::renderer()->createFB("hyprmasq screenshot");
                     if (!fb || !fb->alloc(width, height, DRM_FORMAT_ABGR8888))
                         return nullptr;
                     // The one returned longest ago makes room.
@@ -191,7 +191,7 @@ namespace hyprmasq {
         // Lets go of the buffers, those of the GPU's reads, unmapped, and the window's.
         void free() {
             if (done || std::ranges::any_of(reads, [](const SRead& r) { return r.pixels != 0; })) {
-                Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+                hl::gl()->makeEGLCurrent();
                 for (auto& r : reads) {
                     if (r.mapped) {
                         glBindBuffer(GL_PIXEL_PACK_BUFFER, r.pixels);
@@ -221,7 +221,7 @@ namespace hyprmasq {
         // Maps the capture's buffers, which waits for the GPU while it has not run the reads yet, and lets go of the
         // window's buffers, which the GPU is then done with.
         std::expected<void, SError> map(SPendingCapture& capture) {
-            Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+            hl::gl()->makeEGLCurrent();
             std::expected<void, SError> result;
             for (auto& read : capture.reads) {
                 glBindBuffer(GL_PIXEL_PACK_BUFFER, read.pixels);
@@ -238,7 +238,7 @@ namespace hyprmasq {
 
         // Hands the captures whose reads the GPU has run to their callbacks, mapped, without waiting for the others.
         int pollCaptures(void*) {
-            Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+            hl::gl()->makeEGLCurrent();
             std::vector<std::pair<std::shared_ptr<SPendingCapture>, bool>> ready; // and whether the GPU failed it
             std::erase_if(inFlight, [&](const std::shared_ptr<SPendingCapture>& capture) {
                 const GLenum status = capture->done ? glClientWaitSync(capture->done, 0, 0) : GL_ALREADY_SIGNALED;
@@ -416,13 +416,13 @@ namespace hyprmasq {
         // Starts an offscreen render into fb, in its own pixels. Mirrors Screenshare::CScreenshareFrame::renderWindow.
         bool beginRender(const PHLMONITOR& monitor, const SP<Render::IFramebuffer>& fb, int width, int height) {
             CRegion damage = {0.0, 0.0, sc<double>(width), sc<double>(height)};
-            if (!g_pHyprRenderer->beginFullFakeRender(monitor, damage, fb))
+            if (!hl::renderer()->beginFullFakeRender(monitor, damage, fb))
                 return false;
-            auto& ctx                  = g_pHyprRenderer->context();
+            auto& ctx                  = hl::renderer()->context();
             ctx.m_data.fbSize          = Vector2D{width, height};
             ctx.m_data.transformDamage = false;
-            g_pHyprRenderer->setProjectionType(ctx, Render::RPT_EXPORT);
-            g_pHyprRenderer->setViewport(0, 0, width, height);
+            hl::renderer()->setProjectionType(ctx, Render::RPT_EXPORT);
+            hl::renderer()->setViewport(0, 0, width, height);
             glClearColor(0.F, 0.F, 0.F, 0.F);
             glClear(GL_COLOR_BUFFER_BIT);
             return true;
@@ -432,15 +432,15 @@ namespace hyprmasq {
         // the compositor's own, can begin.
         Hyprutils::Utils::CScopeGuard abortUnfinished() {
             return Hyprutils::Utils::CScopeGuard([] {
-                if (g_pHyprRenderer->context().active())
-                    g_pHyprRenderer->abortRender();
+                if (hl::renderer()->context().active())
+                    hl::renderer()->abortRender();
             });
         }
 
         // Ends the render, which resets the render context.
         void finishRender() {
-            g_pHyprRenderer->context().m_data.blockScreenShader = true;
-            g_pHyprRenderer->endRender();
+            hl::renderer()->context().m_data.blockScreenShader = true;
+            hl::renderer()->endRender();
         }
 
         // Draws the source's texture into another framebuffer of the given size, at box in its pixels.
@@ -452,7 +452,7 @@ namespace hyprmasq {
             CTexPassElement::SRenderData data;
             data.tex = source->getTexture();
             data.box = box;
-            g_pHyprRenderer->draw(g_pHyprRenderer->context(), data, CRegion{0.0, 0.0, sc<double>(width), sc<double>(height)});
+            hl::renderer()->draw(hl::renderer()->context(), data, CRegion{0.0, 0.0, sc<double>(width), sc<double>(height)});
             finishRender();
             return fb;
         }
@@ -512,7 +512,7 @@ namespace hyprmasq {
         // thread only, and nothing else renders in between.
         class CDrawnBuffers {
           public:
-            CDrawnBuffers() : m_renderer(dynamic_cast<Render::GL::CHyprGLRenderer*>(g_pHyprRenderer.get())), m_before(m_renderer ? pendingBufferUsesOf(*m_renderer).size() : 0) {}
+            CDrawnBuffers() : m_renderer(dynamic_cast<Render::GL::CHyprGLRenderer*>(hl::renderer().get())), m_before(m_renderer ? pendingBufferUsesOf(*m_renderer).size() : 0) {}
             ~CDrawnBuffers() {
                 take();
             }
@@ -615,7 +615,7 @@ namespace hyprmasq {
 
         // A framebuffer beyond the GPU's limit would abort Hyprland.
         GLint maxSize = 0;
-        Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+        hl::gl()->makeEGLCurrent();
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
         if (width > maxSize || height > maxSize)
             return std::unexpected(SError{eErrorCode::INTERNAL, std::format("{}x{} pixels exceed the GPU's limit of {}", width, height, maxSize)});
@@ -636,7 +636,7 @@ namespace hyprmasq {
         const auto guard = abortUnfinished();
 
         // Rendered windows already get frame callbacks from the normal render loop.
-        auto& ctx                  = g_pHyprRenderer->context();
+        auto& ctx                  = hl::renderer()->context();
         ctx.m_blockSurfaceFeedback = rendered(window);
         {
             const CGoalGeometry goal{window};
@@ -652,7 +652,7 @@ namespace hyprmasq {
                     if (workspace)
                         workspace->m_forceRendering = forced;
                 });
-                renderWindow(*g_pHyprRenderer, ctx, window, monitor, presentation, Time::steadyNow(), false, Render::RENDER_PASS_ALL, true, true);
+                renderWindow(*hl::renderer(), ctx, window, monitor, presentation, Time::steadyNow(), false, Render::RENDER_PASS_ALL, true, true);
             }
             // The box can reach past the monitor, where simplifying the render pass would cut it off.
             ctx.m_blockSurfaceFeedback = false;
@@ -701,7 +701,7 @@ namespace hyprmasq {
             image.height = h;
             // The capture returns the buffer, also when it fails.
             const size_t size = sc<size_t>(w) * h * 4;
-            Render::GL::g_pHyprOpenGL->makeEGLCurrent();
+            hl::gl()->makeEGLCurrent();
             const GLuint pixels = borrowBuffer(size);
             pending->reads.push_back({.image = std::move(image), .pixels = pixels, .size = size, .mapped = nullptr});
             glBindBuffer(GL_PIXEL_PACK_BUFFER, pixels);
@@ -735,7 +735,7 @@ namespace hyprmasq {
 
     void onCaptured(std::shared_ptr<SPendingCapture> capture, std::move_only_function<void(std::expected<std::shared_ptr<SPendingCapture>, SError>)> then) {
         if (!pollTimer)
-            pollTimer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, pollCaptures, nullptr);
+            pollTimer = wl_event_loop_add_timer(hl::compositor()->m_wlEventLoop, pollCaptures, nullptr);
         if (!pollTimer) {
             // Without a timer to look again, map() waits for the GPU.
             if (auto mapped = map(*capture); !mapped)

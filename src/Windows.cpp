@@ -9,7 +9,11 @@
 #include <hyprland/src/desktop/view/WLSurface.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#else
 #include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -52,7 +56,7 @@ namespace hyprmasq {
         const auto surface = window ? window->wlSurface() : nullptr;
         if (!surface || surface->m_fillIgnoreSmall || !surface->small())
             return {};
-        const auto& drag = g_layoutManager->dragController();
+        const auto& drag = hl::layout()->dragController();
         if (drag->target() && drag->mode() == MBIND_RESIZE)
             return {};
         return surface->correctSmallVec();
@@ -73,7 +77,7 @@ namespace hyprmasq {
     }
 
     bool rendered(const PHLWINDOW& window) {
-        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive)
+        if (!hl::renderer()->shouldRenderWindow(window) || !hl::compositor()->m_sessionActive)
             return false;
         // CMonitor::setDPMS clears m_dpmsStatus as its fade to black starts, and disables the output when it ends.
         const auto monitor = window->m_monitor.lock();
