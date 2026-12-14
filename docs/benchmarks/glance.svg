@@ -18,42 +18,42 @@
 <text x="189.4" y="193" class="t2" font-size="12">in hyprmasq&#x27;s tools</text>
 <rect x="313.7" y="184" width="12" height="10" class="out" rx="2"/>
 <text x="331.7" y="193" class="t2" font-size="12">rest of the time</text>
-<text x="258.9" y="286.5" class="t2" font-size="12" font-weight="600">Pass rate,</text>
-<text x="258.9" y="301.5" class="t2" font-size="12" font-weight="600">mean of tasks</text>
-<text x="353.1" y="286.5" class="t2" font-size="12" font-weight="600">Runs</text>
-<text x="353.1" y="301.5" class="t2" font-size="12" font-weight="600">passed</text>
+<text x="221.4" y="286.5" class="t2" font-size="12" font-weight="600">Pass rate,</text>
+<text x="221.4" y="301.5" class="t2" font-size="12" font-weight="600">mean of tasks</text>
+<text x="315.6" y="286.5" class="t2" font-size="12" font-weight="600">Runs</text>
+<text x="315.6" y="301.5" class="t2" font-size="12" font-weight="600">passed</text>
 <text x="581.7" y="286.5" class="t2" font-size="12" font-weight="600">Time, other</text>
 <text x="581.7" y="301.5" class="t2" font-size="12" font-weight="600">7 tasks</text>
 <text x="685.2" y="286.5" class="t2" font-size="12" font-weight="600">Time, the</text>
 <text x="685.2" y="301.5" class="t2" font-size="12" font-weight="600">3 with a photo</text>
 <text x="788.7" y="286.5" class="t2" font-size="12" font-weight="600">Cost per</text>
 <text x="788.7" y="301.5" class="t2" font-size="12" font-weight="600">passed run</text>
-<text x="242.9" y="286.5" class="t2" font-size="12" text-anchor="end" font-weight="600">Effort</text>
-<text x="416.6" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 416.6 301.5)">Calc</text>
-<text x="429.2" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 429.2 301.5)">File manager</text>
-<text x="441.8" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 441.8 301.5)">Forgejo</text>
-<text x="454.3" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 454.3 301.5)">Form with dropdowns</text>
-<text x="466.9" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 466.9 301.5)">Form without dropdowns</text>
-<text x="479.4" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 479.4 301.5)">Inkscape</text>
-<text x="492" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 492 301.5)">Thunderbird</text>
-<text x="512.6" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 512.6 301.5)">Board-dnd</text>
-<text x="525.1" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 525.1 301.5)">Board-pointer</text>
+<text x="205.4" y="286.5" class="t2" font-size="12" text-anchor="end" font-weight="600">Effort</text>
+<text x="379.1" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 379.1 301.5)">Calc</text>
+<text x="395.8" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 395.8 301.5)">File manager</text>
+<text x="412.6" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 412.6 301.5)">Forgejo</text>
+<text x="429.3" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 429.3 301.5)">Form with dropdowns</text>
+<text x="446" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 446 301.5)">Form without dropdowns</text>
+<text x="462.8" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 462.8 301.5)">Inkscape</text>
+<text x="479.5" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 479.5 301.5)">Thunderbird</text>
+<text x="504.2" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 504.2 301.5)">Board-dnd</text>
+<text x="521" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 521 301.5)">Board-pointer</text>
 <text x="537.7" y="301.5" class="t2" font-size="10.5" font-weight="600" transform="rotate(-45 537.7 301.5)">Trace</text>
 <line x1="24" y1="311.5" x2="856" y2="311.5" class="axis"/>
 <text x="24" y="330" class="t" font-size="13" font-weight="600">Opus 5.5</text>
-<text x="242.9" y="330" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="258.9" y="319.5" width="48" height="12" class="pass" rx="2"/>
-<text x="312.9" y="330" class="t" font-size="13" font-weight="600">100%</text>
-<text x="353.1" y="330" class="m" font-size="11.5">40/40</text>
-<rect x="408.1" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="319.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="330" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="221.4" y="319.5" width="48" height="12" class="pass" rx="2"/>
+<text x="275.4" y="330" class="t" font-size="13" font-weight="600">100%</text>
+<text x="315.6" y="330" class="m" font-size="11.5">40/40</text>
+<rect x="370.6" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="319.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="319.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="319.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="319.5" width="5.2" height="12" class="tools"/>
 <path d="M588.4 319.5H591.5Q594.5 319.5 594.5 322.5V328.5Q594.5 331.5 591.5 331.5H588.4Z" class="out"/>
@@ -65,19 +65,19 @@
 <text x="824.7" y="330" class="t2" font-size="12.5">$0.22</text>
 <line x1="24" y1="339.5" x2="856" y2="339.5" class="grid"/>
 <text x="24" y="358" class="t" font-size="13" font-weight="600">gpt-6.3-astra</text>
-<text x="242.9" y="358" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="258.9" y="347.5" width="48" height="12" class="pass" rx="2"/>
-<text x="312.9" y="358" class="t" font-size="13" font-weight="600">100%</text>
-<text x="353.1" y="358" class="m" font-size="11.5">40/40</text>
-<rect x="408.1" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="347.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="358" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="221.4" y="347.5" width="48" height="12" class="pass" rx="2"/>
+<text x="275.4" y="358" class="t" font-size="13" font-weight="600">100%</text>
+<text x="315.6" y="358" class="m" font-size="11.5">40/40</text>
+<rect x="370.6" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="347.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="347.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="347.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="347.5" width="4.1" height="12" class="tools"/>
 <path d="M587.3 347.5H591.9Q594.9 347.5 594.9 350.5V356.5Q594.9 359.5 591.9 359.5H587.3Z" class="out"/>
@@ -89,19 +89,19 @@
 <text x="824.7" y="358" class="t2" font-size="12.5">$0.22</text>
 <line x1="24" y1="367.5" x2="856" y2="367.5" class="grid"/>
 <text x="24" y="386" class="t" font-size="13" font-weight="600">gpt-6.2-sol</text>
-<text x="242.9" y="386" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="258.9" y="375.5" width="48" height="12" class="pass" rx="2"/>
-<text x="312.9" y="386" class="t" font-size="13" font-weight="600">100%</text>
-<text x="353.1" y="386" class="m" font-size="11.5">40/40</text>
-<rect x="408.1" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="375.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="386" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="221.4" y="375.5" width="48" height="12" class="pass" rx="2"/>
+<text x="275.4" y="386" class="t" font-size="13" font-weight="600">100%</text>
+<text x="315.6" y="386" class="m" font-size="11.5">40/40</text>
+<rect x="370.6" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="375.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="375.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="375.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="375.5" width="4.5" height="12" class="tools"/>
 <path d="M587.7 375.5H591.8Q594.8 375.5 594.8 378.5V384.5Q594.8 387.5 591.8 387.5H587.7Z" class="out"/>
@@ -113,19 +113,19 @@
 <text x="824.7" y="386" class="t2" font-size="12.5">$0.09</text>
 <line x1="24" y1="395.5" x2="856" y2="395.5" class="grid"/>
 <text x="24" y="414" class="t" font-size="13" font-weight="600">Gemini 4 Neon (pi)</text>
-<text x="242.9" y="414" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="258.9" y="403.5" width="48" height="12" class="pass" rx="2"/>
-<text x="312.9" y="414" class="t" font-size="13" font-weight="600">100%</text>
-<text x="353.1" y="414" class="m" font-size="11.5">30/30</text>
-<rect x="408.1" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="403.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="414" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="221.4" y="403.5" width="48" height="12" class="pass" rx="2"/>
+<text x="275.4" y="414" class="t" font-size="13" font-weight="600">100%</text>
+<text x="315.6" y="414" class="m" font-size="11.5">30/30</text>
+<rect x="370.6" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="403.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="403.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="403.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="403.5" width="5" height="12" class="tools"/>
 <path d="M588.2 403.5H611Q614 403.5 614 406.5V412.5Q614 415.5 611 415.5H588.2Z" class="out"/>
@@ -137,19 +137,19 @@
 <text x="824.7" y="414" class="t2" font-size="12.5">$0.32</text>
 <line x1="24" y1="423.5" x2="856" y2="423.5" class="grid"/>
 <text x="24" y="442" class="t" font-size="13" font-weight="600">Gemini 4 Neon (agy)</text>
-<text x="242.9" y="442" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="258.9" y="431.5" width="48" height="12" class="pass" rx="2"/>
-<text x="312.9" y="442" class="t" font-size="13" font-weight="600">100%</text>
-<text x="353.1" y="442" class="m" font-size="11.5">30/30</text>
-<rect x="408.1" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="431.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="442" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="221.4" y="431.5" width="48" height="12" class="pass" rx="2"/>
+<text x="275.4" y="442" class="t" font-size="13" font-weight="600">100%</text>
+<text x="315.6" y="442" class="m" font-size="11.5">30/30</text>
+<rect x="370.6" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="431.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="431.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="431.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="431.5" width="4.7" height="12" class="tools"/>
 <path d="M587.9 431.5H621.7Q624.7 431.5 624.7 434.5V440.5Q624.7 443.5 621.7 443.5H587.9Z" class="out"/>
@@ -161,21 +161,21 @@
 <text x="824.7" y="442" class="t2" font-size="12.5">$0.37</text>
 <line x1="24" y1="451.5" x2="856" y2="451.5" class="grid"/>
 <text x="24" y="470" class="t" font-size="13" font-weight="600">Sonnet 5.5</text>
-<text x="242.9" y="470" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="307" y="460.4" width="0" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="459.5" width="47.2" height="12" class="pass" rx="2"/>
-<text x="312.9" y="470" class="t" font-size="13" font-weight="600">98%</text>
-<text x="353.1" y="470" class="m" font-size="11.5">59/60</text>
-<rect x="408.1" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="457.6" y="460.4" width="0.4" height="10.2" class="fail" rx="1.5"/>
-<rect x="445.8" y="459.5" width="10.8" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="459.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="470" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="269.5" y="460.4" width="0" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="459.5" width="47.2" height="12" class="pass" rx="2"/>
+<text x="275.4" y="470" class="t" font-size="13" font-weight="600">98%</text>
+<text x="315.6" y="470" class="m" font-size="11.5">59/60</text>
+<rect x="370.6" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="432.5" y="460.4" width="0.4" height="10.2" class="fail" rx="1.5"/>
+<rect x="420.8" y="459.5" width="10.8" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="459.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="459.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="459.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="459.5" width="4.4" height="12" class="tools"/>
 <path d="M587.6 459.5H589.5Q592.5 459.5 592.5 462.5V468.5Q592.5 471.5 589.5 471.5H587.6Z" class="out"/>
@@ -187,22 +187,22 @@
 <text x="824.7" y="470" class="t2" font-size="12.5">$0.07</text>
 <line x1="24" y1="479.5" x2="856" y2="479.5" class="grid"/>
 <text x="24" y="498" class="t" font-size="13" font-weight="600">gpt-6.1-terra</text>
-<text x="242.9" y="498" class="m" font-size="12" text-anchor="end">medium</text>
-<rect x="304.3" y="488.4" width="1.7" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="487.5" width="44.5" height="12" class="pass" rx="2"/>
-<text x="312.9" y="498" class="t" font-size="13" font-weight="600">93%</text>
-<text x="353.1" y="498" class="m" font-size="11.5">71/84</text>
-<rect x="408.1" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="487.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="512.2" y="488.4" width="4" height="10.2" class="fail" rx="1.5"/>
-<rect x="504.1" y="487.5" width="7.2" height="12" class="pass" rx="2"/>
-<rect x="526.9" y="488.4" width="1.8" height="10.2" class="fail" rx="1.5"/>
-<rect x="516.6" y="487.5" width="9.4" height="12" class="pass" rx="2"/>
+<text x="205.4" y="498" class="m" font-size="12" text-anchor="end">medium</text>
+<rect x="266.8" y="488.4" width="1.7" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="487.5" width="44.5" height="12" class="pass" rx="2"/>
+<text x="275.4" y="498" class="t" font-size="13" font-weight="600">93%</text>
+<text x="315.6" y="498" class="m" font-size="11.5">71/84</text>
+<rect x="370.6" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="487.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="503.9" y="488.4" width="4" height="10.2" class="fail" rx="1.5"/>
+<rect x="495.7" y="487.5" width="7.2" height="12" class="pass" rx="2"/>
+<rect x="522.8" y="488.4" width="1.8" height="10.2" class="fail" rx="1.5"/>
+<rect x="512.5" y="487.5" width="9.4" height="12" class="pass" rx="2"/>
 <rect x="529.2" y="487.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="487.5" width="4.3" height="12" class="tools"/>
 <path d="M587.5 487.5H589.2Q592.2 487.5 592.2 490.5V496.5Q592.2 499.5 589.2 499.5H587.5Z" class="out"/>
@@ -214,22 +214,22 @@
 <text x="824.7" y="498" class="t2" font-size="12.5">$0.04</text>
 <line x1="24" y1="507.5" x2="856" y2="507.5" class="grid"/>
 <text x="24" y="526" class="t" font-size="13" font-weight="600">Haiku 5.5</text>
-<text x="242.9" y="526" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="303" y="516.4" width="3" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="515.5" width="43.2" height="12" class="pass" rx="2"/>
-<text x="312.9" y="526" class="t" font-size="13" font-weight="600">90%</text>
-<text x="353.1" y="526" class="m" font-size="11.5">36/40</text>
-<rect x="418.8" y="516.4" width="1.4" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="515.5" width="9.8" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="515.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="524" y="516.4" width="4.7" height="10.2" class="fail" rx="1.5"/>
-<rect x="516.6" y="515.5" width="6.5" height="12" class="pass" rx="2"/>
+<text x="205.4" y="526" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="265.5" y="516.4" width="3" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="515.5" width="43.2" height="12" class="pass" rx="2"/>
+<text x="275.4" y="526" class="t" font-size="13" font-weight="600">90%</text>
+<text x="315.6" y="526" class="m" font-size="11.5">36/40</text>
+<rect x="381.3" y="516.4" width="1.4" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="515.5" width="9.8" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="515.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="519.9" y="516.4" width="4.7" height="10.2" class="fail" rx="1.5"/>
+<rect x="512.5" y="515.5" width="6.5" height="12" class="pass" rx="2"/>
 <rect x="539.9" y="516.4" width="1.4" height="10.2" class="fail" rx="1.5"/>
 <rect x="529.2" y="515.5" width="9.8" height="12" class="pass" rx="2"/>
 <rect x="581.7" y="515.5" width="5.7" height="12" class="tools"/>
@@ -242,20 +242,20 @@
 <text x="824.7" y="526" class="t2" font-size="12.5">$0.01</text>
 <line x1="24" y1="535.5" x2="856" y2="535.5" class="grid"/>
 <text x="24" y="554" class="t" font-size="13" font-weight="600">Kimi K3.1 Pro</text>
-<text x="242.9" y="554" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="298.2" y="544.4" width="7.8" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="543.5" width="38.4" height="12" class="pass" rx="2"/>
-<text x="312.9" y="554" class="t" font-size="13" font-weight="600">80%</text>
-<text x="353.1" y="554" class="m" font-size="11.5">8/10</text>
-<rect x="409" y="544.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="420.7" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="504.1" y="543.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="516.6" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<text x="205.4" y="554" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="260.7" y="544.4" width="7.8" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="543.5" width="38.4" height="12" class="pass" rx="2"/>
+<text x="275.4" y="554" class="t" font-size="13" font-weight="600">80%</text>
+<text x="315.6" y="554" class="m" font-size="11.5">8/10</text>
+<rect x="371.5" y="544.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="387.3" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="495.7" y="543.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="512.5" y="543.5" width="13" height="12" class="pass" rx="2"/>
 <rect x="530.1" y="544.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="543.5" width="5.9" height="12" class="tools"/>
 <path d="M589.1 543.5H626.7Q629.7 543.5 629.7 546.5V552.5Q629.7 555.5 626.7 555.5H589.1Z" class="out"/>
@@ -267,22 +267,22 @@
 <text x="824.7" y="554" class="t2" font-size="12.5">$0.19</text>
 <line x1="24" y1="563.5" x2="856" y2="563.5" class="grid"/>
 <text x="24" y="582" class="t" font-size="13" font-weight="600">Qwen 3.8 Flash</text>
-<text x="242.9" y="582" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="293.4" y="572.4" width="12.6" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="571.5" width="33.6" height="12" class="pass" rx="2"/>
-<text x="312.9" y="582" class="t" font-size="13" font-weight="600">70%</text>
-<text x="353.1" y="582" class="m" font-size="11.5">21/30</text>
-<rect x="417.7" y="572.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="571.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="571.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="571.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="571.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="458.4" y="571.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="571.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="571.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="572.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="521.9" y="572.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
-<rect x="516.6" y="571.5" width="4.3" height="12" class="pass" rx="2"/>
+<text x="205.4" y="582" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="255.9" y="572.4" width="12.6" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="571.5" width="33.6" height="12" class="pass" rx="2"/>
+<text x="275.4" y="582" class="t" font-size="13" font-weight="600">70%</text>
+<text x="315.6" y="582" class="m" font-size="11.5">21/30</text>
+<rect x="380.2" y="572.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="571.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="571.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="571.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="571.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="437.5" y="571.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="571.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="571.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="572.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="517.7" y="572.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
+<rect x="512.5" y="571.5" width="4.3" height="12" class="pass" rx="2"/>
 <rect x="530.1" y="572.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="571.5" width="5.8" height="12" class="tools"/>
 <path d="M589 571.5H621.7Q624.7 571.5 624.7 574.5V580.5Q624.7 583.5 621.7 583.5H589Z" class="out"/>
@@ -294,22 +294,22 @@
 <text x="824.7" y="582" class="t2" font-size="12.5">$0.03</text>
 <line x1="24" y1="591.5" x2="856" y2="591.5" class="grid"/>
 <text x="24" y="610" class="t" font-size="13" font-weight="600">Qwen 4 35B</text>
-<text x="242.9" y="610" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="290.2" y="600.4" width="15.8" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="599.5" width="30.4" height="12" class="pass" rx="2"/>
-<text x="312.9" y="610" class="t" font-size="13" font-weight="600">63%</text>
-<text x="353.1" y="610" class="m" font-size="11.5">19/30</text>
-<rect x="417.7" y="600.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="599.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="599.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="599.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="599.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="468" y="600.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="458.4" y="599.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="599.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="599.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="600.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="517.5" y="600.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<text x="205.4" y="610" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="252.7" y="600.4" width="15.8" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="599.5" width="30.4" height="12" class="pass" rx="2"/>
+<text x="275.4" y="610" class="t" font-size="13" font-weight="600">63%</text>
+<text x="315.6" y="610" class="m" font-size="11.5">19/30</text>
+<rect x="380.2" y="600.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="599.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="599.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="599.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="599.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="447.1" y="600.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="437.5" y="599.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="599.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="599.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="600.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="513.4" y="600.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="530.1" y="600.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="599.5" width="5.9" height="12" class="tools"/>
 <path d="M589.1 599.5H620.1Q623.1 599.5 623.1 602.5V608.5Q623.1 611.5 620.1 611.5H589.1Z" class="out"/>
@@ -321,23 +321,23 @@
 <text x="824.7" y="610" class="t2" font-size="12.5">$0.01</text>
 <line x1="24" y1="619.5" x2="856" y2="619.5" class="grid"/>
 <text x="24" y="638" class="t" font-size="13" font-weight="600">gpt-6-luna</text>
-<text x="242.9" y="638" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="289.8" y="628.4" width="16.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="627.5" width="30" height="12" class="pass" rx="2"/>
-<text x="312.9" y="638" class="t" font-size="13" font-weight="600">62%</text>
-<text x="353.1" y="638" class="m" font-size="11.5">25/40</text>
-<rect x="408.1" y="627.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="627.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="443.9" y="628.4" width="1.4" height="10.2" class="fail" rx="1.5"/>
-<rect x="433.3" y="627.5" width="9.8" height="12" class="pass" rx="2"/>
-<rect x="445.8" y="627.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="462.5" y="628.4" width="8" height="10.2" class="fail" rx="1.5"/>
-<rect x="458.4" y="627.5" width="3.2" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="627.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="627.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="628.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="520.8" y="628.4" width="8" height="10.2" class="fail" rx="1.5"/>
-<rect x="516.6" y="627.5" width="3.2" height="12" class="pass" rx="2"/>
+<text x="205.4" y="638" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="252.3" y="628.4" width="16.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="627.5" width="30" height="12" class="pass" rx="2"/>
+<text x="275.4" y="638" class="t" font-size="13" font-weight="600">62%</text>
+<text x="315.6" y="638" class="m" font-size="11.5">25/40</text>
+<rect x="370.6" y="627.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="627.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="414.7" y="628.4" width="1.4" height="10.2" class="fail" rx="1.5"/>
+<rect x="404.1" y="627.5" width="9.8" height="12" class="pass" rx="2"/>
+<rect x="420.8" y="627.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="441.7" y="628.4" width="8" height="10.2" class="fail" rx="1.5"/>
+<rect x="437.5" y="627.5" width="3.2" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="627.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="627.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="628.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="516.6" y="628.4" width="8" height="10.2" class="fail" rx="1.5"/>
+<rect x="512.5" y="627.5" width="3.2" height="12" class="pass" rx="2"/>
 <rect x="530.1" y="628.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="627.5" width="5.1" height="12" class="tools"/>
 <path d="M588.3 627.5H595.4Q598.4 627.5 598.4 630.5V636.5Q598.4 639.5 595.4 639.5H588.3Z" class="out"/>
@@ -348,25 +348,25 @@
 <path d="M788.7 627.5H788.7Q790.7 627.5 790.7 629.5V637.5Q790.7 639.5 788.7 639.5H788.7Z" class="m"/>
 <text x="824.7" y="638" class="t2" font-size="12.5">$0.01</text>
 <line x1="24" y1="647.5" x2="856" y2="647.5" class="grid"/>
-<text x="24" y="666" class="t" font-size="13" font-weight="600">DeepSeek v4.1 Flash 1017</text>
-<text x="242.9" y="666" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="287" y="656.4" width="19" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="655.5" width="27.2" height="12" class="pass" rx="2"/>
-<text x="312.9" y="666" class="t" font-size="13" font-weight="600">57%</text>
-<text x="353.1" y="666" class="m" font-size="11.5">17/28</text>
-<rect x="417.7" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="655.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="655.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="455.4" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="445.8" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="468" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="458.4" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="480.5" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="470.9" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="655.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="656.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="517.5" y="656.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<text x="24" y="666" class="t" font-size="13" font-weight="600">DeepSeek v4.1 1017</text>
+<text x="205.4" y="666" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="249.5" y="656.4" width="19" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="655.5" width="27.2" height="12" class="pass" rx="2"/>
+<text x="275.4" y="666" class="t" font-size="13" font-weight="600">57%</text>
+<text x="315.6" y="666" class="m" font-size="11.5">17/28</text>
+<rect x="380.2" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="655.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="655.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="430.4" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="420.8" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="447.1" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="437.5" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="463.8" y="656.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="454.3" y="655.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="471" y="655.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="656.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="513.4" y="656.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="530.1" y="656.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="655.5" width="5.7" height="12" class="tools"/>
 <path d="M588.9 655.5H608.5Q611.5 655.5 611.5 658.5V664.5Q611.5 667.5 608.5 667.5H588.9Z" class="out"/>
@@ -377,23 +377,23 @@
 <path d="M788.7 655.5H788.7Q790.9 655.5 790.9 657.7V665.4Q790.9 667.5 788.7 667.5H788.7Z" class="m"/>
 <text x="824.7" y="666" class="t2" font-size="12.5">$0.03</text>
 <line x1="24" y1="675.5" x2="856" y2="675.5" class="grid"/>
-<text x="24" y="694" class="t" font-size="13" font-weight="600">DeepSeek v4.1 Flash 1214</text>
-<text x="242.9" y="694" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="283.8" y="684.4" width="22.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="683.5" width="24" height="12" class="pass" rx="2"/>
-<text x="312.9" y="694" class="t" font-size="13" font-weight="600">50%</text>
-<text x="353.1" y="694" class="m" font-size="11.5">15/30</text>
-<rect x="417.7" y="684.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="683.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="683.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="683.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="451.1" y="684.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
-<rect x="445.8" y="683.5" width="4.3" height="12" class="pass" rx="2"/>
-<rect x="459.3" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="470.9" y="683.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="683.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="517.5" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<text x="24" y="694" class="t" font-size="13" font-weight="600">DeepSeek v4.1 1214</text>
+<text x="205.4" y="694" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="246.3" y="684.4" width="22.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="683.5" width="24" height="12" class="pass" rx="2"/>
+<text x="275.4" y="694" class="t" font-size="13" font-weight="600">50%</text>
+<text x="315.6" y="694" class="m" font-size="11.5">15/30</text>
+<rect x="380.2" y="684.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="683.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="683.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="683.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="426" y="684.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
+<rect x="420.8" y="683.5" width="4.3" height="12" class="pass" rx="2"/>
+<rect x="438.4" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="454.3" y="683.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="683.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="513.4" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="530.1" y="684.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="683.5" width="5.1" height="12" class="tools"/>
 <path d="M588.3 683.5H594.3Q597.3 683.5 597.3 686.5V692.5Q597.3 695.5 594.3 695.5H588.3Z" class="out"/>
@@ -405,22 +405,22 @@
 <text x="824.7" y="694" class="t2" font-size="12.5">$0.02</text>
 <line x1="24" y1="703.5" x2="856" y2="703.5" class="grid"/>
 <text x="24" y="722" class="t" font-size="13" font-weight="600">MiniMax M4</text>
-<text x="242.9" y="722" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="283.8" y="712.4" width="22.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="711.5" width="24" height="12" class="pass" rx="2"/>
-<text x="312.9" y="722" class="t" font-size="13" font-weight="600">50%</text>
-<text x="353.1" y="722" class="m" font-size="11.5">15/30</text>
-<rect x="417.7" y="712.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="711.5" width="8.7" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="711.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="711.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="451.1" y="712.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
-<rect x="445.8" y="711.5" width="4.3" height="12" class="pass" rx="2"/>
-<rect x="459.3" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="470.9" y="711.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="711.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="517.5" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<text x="205.4" y="722" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="246.3" y="712.4" width="22.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="711.5" width="24" height="12" class="pass" rx="2"/>
+<text x="275.4" y="722" class="t" font-size="13" font-weight="600">50%</text>
+<text x="315.6" y="722" class="m" font-size="11.5">15/30</text>
+<rect x="380.2" y="712.4" width="2.5" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="711.5" width="8.7" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="711.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="711.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="426" y="712.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
+<rect x="420.8" y="711.5" width="4.3" height="12" class="pass" rx="2"/>
+<rect x="438.4" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="454.3" y="711.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="711.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="513.4" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="530.1" y="712.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="711.5" width="7.7" height="12" class="tools"/>
 <path d="M590.9 711.5H611.1Q614.1 711.5 614.1 714.5V720.5Q614.1 723.5 611.1 723.5H590.9Z" class="out"/>
@@ -432,23 +432,23 @@
 <text x="824.7" y="722" class="t2" font-size="12.5">$0.13</text>
 <line x1="24" y1="731.5" x2="856" y2="731.5" class="grid"/>
 <text x="24" y="750" class="t" font-size="13" font-weight="600">GLM 5.3 Flash</text>
-<text x="242.9" y="750" class="m" font-size="12" text-anchor="end">high</text>
-<rect x="283.8" y="740.4" width="22.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="258.9" y="739.5" width="24" height="12" class="pass" rx="2"/>
-<text x="312.9" y="750" class="t" font-size="13" font-weight="600">50%</text>
-<text x="353.1" y="750" class="m" font-size="11.5">15/30</text>
-<rect x="413.4" y="740.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
-<rect x="408.1" y="739.5" width="4.3" height="12" class="pass" rx="2"/>
-<rect x="420.7" y="739.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="433.3" y="739.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="451.1" y="740.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
-<rect x="445.8" y="739.5" width="4.3" height="12" class="pass" rx="2"/>
-<rect x="463.6" y="740.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
-<rect x="458.4" y="739.5" width="4.3" height="12" class="pass" rx="2"/>
-<rect x="470.9" y="739.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="483.5" y="739.5" width="13" height="12" class="pass" rx="2"/>
-<rect x="505" y="740.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
-<rect x="517.5" y="740.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<text x="205.4" y="750" class="m" font-size="12" text-anchor="end">high</text>
+<rect x="246.3" y="740.4" width="22.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="221.4" y="739.5" width="24" height="12" class="pass" rx="2"/>
+<text x="275.4" y="750" class="t" font-size="13" font-weight="600">50%</text>
+<text x="315.6" y="750" class="m" font-size="11.5">15/30</text>
+<rect x="375.8" y="740.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
+<rect x="370.6" y="739.5" width="4.3" height="12" class="pass" rx="2"/>
+<rect x="387.3" y="739.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="404.1" y="739.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="426" y="740.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
+<rect x="420.8" y="739.5" width="4.3" height="12" class="pass" rx="2"/>
+<rect x="442.8" y="740.4" width="6.9" height="10.2" class="fail" rx="1.5"/>
+<rect x="437.5" y="739.5" width="4.3" height="12" class="pass" rx="2"/>
+<rect x="454.3" y="739.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="471" y="739.5" width="13" height="12" class="pass" rx="2"/>
+<rect x="496.6" y="740.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
+<rect x="513.4" y="740.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="530.1" y="740.4" width="11.2" height="10.2" class="fail" rx="1.5"/>
 <rect x="581.7" y="739.5" width="6.1" height="12" class="tools"/>
 <path d="M589.3 739.5H609.3Q612.3 739.5 612.3 742.5V748.5Q612.3 751.5 609.3 751.5H589.3Z" class="out"/>

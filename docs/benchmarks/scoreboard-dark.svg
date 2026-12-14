@@ -9,8 +9,8 @@
 <text x="42" y="98" class="t2" font-size="12">passed</text>
 <rect x="102.7" y="89" width="12" height="10" class="fail" rx="2"/>
 <text x="120.7" y="98" class="t2" font-size="12">failed</text>
-<text x="198.9" y="128" class="t2" font-size="12" font-weight="600">DeepSeek v4.1 Flash 1214</text>
-<text x="527.4" y="128" class="t2" font-size="12" font-weight="600">DeepSeek v4.1 Flash 1017 (Together)</text>
+<text x="198.9" y="128" class="t2" font-size="12" font-weight="600">DeepSeek v4.1 1214</text>
+<text x="527.4" y="128" class="t2" font-size="12" font-weight="600">DeepSeek v4.1 1017 (Together)</text>
 <line x1="24" y1="140" x2="856" y2="140" class="axis"/>
 <text x="24" y="161.5" class="t" font-size="13" font-weight="600">Board-dnd</text>
 <rect x="199.8" y="152.9" width="54.2" height="8.2" class="fail" rx="1.5"/>
