@@ -5,6 +5,10 @@
 
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/event/EventBus.hpp>
+#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#endif
 
 #include <algorithm>
 #include <optional>
@@ -52,6 +56,40 @@ namespace hyprmasq::suspension {
             }
             return nullptr;
         }
+
+#if HYPRMASQ_HYPRLAND >= 58
+        // Hyprland main tells a window whether it is suspended as CWindow::moveToWorkspace moves it, before the layout
+        // gives it its size on the new workspace. CXDGToplevelResource::setSuspeneded schedules an xdg_surface.configure
+        // for a toplevel of an xdg_wm_base older than version 6 too, which has no such state, without the
+        // xdg_toplevel.configure that a state comes in. The size's xdg_surface.configure is that same scheduled one, so it
+        // goes out before the xdg_toplevel.configure with the size: the app acks it with its old size, and gets the new
+        // size without a configure that applies it. It keeps its old size, smaller than the window, which Hyprland then
+        // draws centred in it, and input to a point of the window can miss it. Once both have gone out, such a toplevel
+        // gets the size it was last given again, in a configure of its own.
+        CHyprSignalListener                   moved;
+        std::vector<WP<CXDGToplevelResource>> unsized;
+        UP<SEventLoopDoLaterLock>             resend;
+
+        void resendSize(const PHLWINDOW& window) {
+            const auto toplevel = toplevelOf(window);
+            if (!toplevel || !wireOf(*toplevel) || wireOf(*toplevel)->version() >= SUSPENDED_SINCE)
+                return;
+            unsized.emplace_back(toplevel);
+            if (resend)
+                return;
+            // Runs once Hyprland has handled the current batch of events, after the configure that the move scheduled.
+            resend = g_pEventLoopManager->doLaterLock([] {
+                resend.reset();
+                for (const auto& weak : std::exchange(unsized, {})) {
+                    const auto t       = weak.lock();
+                    const auto w       = t ? t->m_window.lock() : nullptr;
+                    const auto surface = t ? t->m_owner.lock() : nullptr;
+                    if (w && hl::mapped(w) && surface && surface->m_mapped && t->m_pendingApply.size.x > 0 && t->m_pendingApply.size.y > 0)
+                        w->backend().configure(CBox{{}, t->m_pendingApply.size}, w->m_monitor.lock(), true);
+                }
+            });
+        }
+#endif
 
         // Hyprland's CWindow::setSuspended calls this when its own state of the window changes. A held toplevel is not
         // told, and the state is kept for when the last hold ends.
@@ -104,6 +142,17 @@ namespace hyprmasq::suspension {
     void init(void* handle) {
         hooks::suspension.add(
             defineHook<SetSuspended, &setSuspended>(handle, "_ZN20CXDGToplevelResource13setSuspenededEb", "CXDGToplevelResource::setSuspeneded(bool)", originalSetSuspended));
+#if HYPRMASQ_HYPRLAND >= 58
+        moved = Event::bus()->m_events.window.moveToWorkspace.listen([](PHLWINDOW window, PHLWORKSPACE) { resendSize(window); });
+#endif
+    }
+
+    void shutdown() {
+#if HYPRMASQ_HYPRLAND >= 58
+        moved.reset();
+        resend.reset();
+        unsized.clear();
+#endif
     }
 }
 
