@@ -2,7 +2,7 @@
 """Spreads benchmark runs over several machines, into the results directory that run.py would write.
 
     dispatch.py --host HOST[,slots=N][,cores=N][,lock=FILE][,local-lock=FILE][,cid=N][,dir=DIR][,agents=A+B]
-                       [,api-keys][,bin=DIR][,label=NAME]...
+                       [,api-keys][,pi-keys][,bin=DIR][,label=NAME]...
                 [--source DIR]... [--out DIR]... [--task TASK[:VARIANT]]... [--variant NAME] [--display WxH@S]
                 [--agent HARNESS:MODEL[@EFFORT]]... [--reps N | --rep N...] [--timeout SECONDS] [--no-debrief]
                 [--balance] [--max-concurrent PATTERN=N[,PATTERN=N]...] [--task-max-calls TASK[:VARIANT]=N]...
@@ -15,7 +15,7 @@ keys. Each run, one agent's repetition, runs `run.py --rep N` on one host in a f
 copied back. agents= limits a host to the agents that match one of its patterns, HARNESS, HARNESS:MODEL or
 HARNESS:MODEL@EFFORT with *, a pattern without @ matching the agent at any effort. The harnesses that use this
 machine's API keys, claude-api and pi, run only on `local`, but claude-api also on a host with api-keys, which gets
-the key through the run's SSH session. The commits of this checkout and of each --source are shipped to every host:
+the key through the run's SSH session, and pi on a host with pi-keys, which has pi's keys and models of its own. The commits of this checkout and of each --source are shipped to every host:
 the checkouts must be clean. Each --source is a build with its own results directory, the --out in the same order;
 the runs of builds go to the same host one after the other, in an order that gives each build each place equally often
 for every agent (unit_order). A checkout given twice is two builds, the second a control arm that says how much two
@@ -53,8 +53,9 @@ EXTRA_PATH = ["$HOME/.local/bin", "$HOME/.local/share/mise/shims", "$HOME/.nix-p
               "/nix/var/nix/profiles/default/bin"]
 POLL_SECONDS = 10
 # The harnesses of run.LOCAL_ONLY whose key the dispatcher passes to a host with api-keys: pi reads its keys from its
-# files, which would have to be written there.
+# files, which the dispatcher does not write there. A host with pi-keys has them of its own.
 SENDS_KEY = ("claude-api",)
+OWN_KEYS = ("pi",)
 
 print_lock = threading.Lock()
 
@@ -106,11 +107,15 @@ class Host:
         self.agents = None  # the patterns of the agents it takes, or None for all
         self.cores = None  # the physical cores of each slot's VM, or None to let the VMs run on any
         self.api_keys = False  # whether it gets this machine's key for the harnesses of SENDS_KEY
+        self.pi_keys = False  # whether it has keys of its own for the harnesses of OWN_KEYS
         self.bin = None  # a directory first on its PATH, under its home unless absolute
         self.label = None  # the machine's name in its runs' data, by default the target
         for option in options:
             if option == "api-keys":
                 self.api_keys = True
+                continue
+            if option == "pi-keys":
+                self.pi_keys = True
                 continue
             key, sep, value = option.partition("=")
             if not sep or not value:
@@ -123,7 +128,7 @@ class Host:
                 self.agents = [p if ":" in p else f"{p}:*" for p in value.split("+") if p]
             else:
                 raise ValueError(f"unknown option {key} in {spec!r}: slots, cores, lock, local-lock, cid, dir, agents, "
-                                 "bin, label or api-keys")
+                                 "bin, label, api-keys or pi-keys")
         if self.slots < 1:
             raise ValueError(f"{spec!r} needs at least one slot")
         if self.cores is not None and self.cores < 1:
@@ -135,7 +140,8 @@ class Host:
             if harness in SENDS_KEY:
                 raise ValueError(f"{spec!r}: {harness} uses this machine's API key and runs only on local or on a "
                                  "host with api-keys")
-            raise ValueError(f"{spec!r}: {harness} uses this machine's key files and runs only on local")
+            raise ValueError(f"{spec!r}: {harness} uses this machine's key files and runs only on local or on a "
+                             "host with pi-keys")
         self.base = None  # the absolute directory on the host, once prepared
         self.cpus = None  # with cores, the CPUs of each slot, once prepared
         self.prepared = None  # True or False once prepare() ran
@@ -149,11 +155,12 @@ class Host:
 
     def local_only_here(self, harness):
         """Whether the harness uses this machine's API keys, which this host does not get."""
-        return harness in run.LOCAL_ONLY and not self.local and not (self.api_keys and harness in SENDS_KEY)
+        return (harness in run.LOCAL_ONLY and not self.local and not (self.api_keys and harness in SENDS_KEY)
+                and not (self.pi_keys and harness in OWN_KEYS))
 
     def takes(self, harness, model, effort=None):
         """Whether the host runs this agent: never a harness that uses this machine's API keys on another machine,
-        but for claude-api on one with api-keys. A pattern with @ matches the agent with its effort, and one without
+        but for claude-api on one with api-keys and pi on one with pi-keys. A pattern with @ matches the agent with its effort, and one without
         the agent at any effort."""
         if self.local_only_here(harness):
             return False
@@ -860,7 +867,7 @@ def main():
     run.add_run_options(parser, tasks=True)
     parser.add_argument("--host", action="append", required=True,
                         help="local or an SSH destination, with ,slots=N ,cores=N ,lock=FILE ,local-lock=FILE ,cid=N "
-                             ",dir=DIR ,agents=PATTERN+PATTERN ,api-keys")
+                             ",dir=DIR ,agents=PATTERN+PATTERN ,api-keys ,pi-keys")
     parser.add_argument("--source", action="append", help="hyprmasq checkout to run in the VM, repeatable: a build each")
     parser.add_argument("--out", action="append",
                         help="results directory, one per --source in the same order; with several --task, the "
@@ -896,6 +903,7 @@ def main():
         if not any(h.takes(*agent) for h in hosts):
             parser.error(f"no host takes {run.agent_spec(*agent)}"
                          + (": it runs only on local or a host with api-keys" if agent[0] in SENDS_KEY else
+                            ": it runs only on local or a host with pi-keys" if agent[0] in OWN_KEYS else
                             ": it runs only on local" if agent[0] in run.LOCAL_ONLY else ": see agents="))
     for h in hosts:
         if not any(h.takes(*agent) for agent in agents):
