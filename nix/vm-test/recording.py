@@ -89,6 +89,7 @@ with subtest("hyprmasq-mcp records video of an act at real speed, and the act se
 with subtest("hyprmasq-mcp captures the result while the video encoder is blocked"):
     # This server's first saved shot is the result of the act. Block the encoder's
     # pipe until that shot exists, with a timeout to catch a circular wait.
+    # Then make the final remux alone take longer than the stop act's deadline.
     rec_wrapper = "\n".join([
         '#!/bin/sh',
         'case " $* " in',
@@ -100,6 +101,7 @@ with subtest("hyprmasq-mcp captures the result while the video encoder is blocke
         '            sleep 0.02',
         '        done',
         '        ;;',
+        '    *" +faststart "*) sleep 2 ;;',
         'esac',
         'exec ffmpeg "$@"',
     ])
@@ -110,8 +112,9 @@ with subtest("hyprmasq-mcp captures the result while the video encoder is blocke
     rec_slow.initialize()
     rec_result = rec_slow.call("act", {"window": rec_two, "record": "video", "capture": "window", "wait": {"expect_change": True, "expect_ms": 700, "quiet_ms": 700}})
     assert not rec_result.is_error and rec_result.data["shot"]["id"] == "s1", rec_result
-    rec_stopped = rec_slow.call("act", {"window": rec_two, "record": "stop"})
+    rec_stopped = rec_slow.call("act", {"window": rec_two, "record": "stop", "deadline_ms": 1800})
     assert rec_stopped.data["recording"].startswith("recording saved: /tmp/hm-r-slow/"), rec_stopped
+    assert rec_stopped.received - rec_stopped.sent >= 2, rec_stopped
     assert rec_slow.stop() == 0
     rec_video = rec_probe("/tmp/hm-r-slow/*.mp4", "duration,nb_read_frames")
     assert float(rec_video["duration"]) >= 2.6 and int(rec_video["nb_read_frames"]) >= 26, rec_video
@@ -144,6 +147,21 @@ with subtest("hyprmasq-mcp stops a slow video encoder at the act's deadline"):
     assert rec_result.received - rec_result.sent < 4 and len(machine.succeed("cat /tmp/hm-r-reads").split()) >= 2, rec_result
     refused(rec_limited.call("act", {"window": rec_two, "record": "stop"}), "invalid_arguments")
     assert rec_limited.stop() == 0
+    assert snapshot() == (94, rec_user), snapshot()
+
+with subtest("hyprmasq-mcp saves a video when the session ends during an act"):
+    rec_shutdown = Mcp("rec-shutdown")
+    rec_shutdown.initialize()
+    rec_prior = set(rec_files())
+    rec_started = rec_shutdown.call("act", {"window": rec_one, "record": "video"})
+    assert not rec_started.is_error, rec_started
+    rec_shutdown.start("act", {"window": rec_one, "wait": {"expect_change": False, "quiet_ms": 8000}}, token="hm-r-running")
+    wait_for("the video act waits", lambda: any(p.get("message") == "waiting for the window to settle" for p in rec_shutdown.progress("hm-r-running")), timeout=10)
+    assert rec_shutdown.stop() == 0
+    rec_new = sorted(set(rec_files()) - rec_prior)
+    assert len(rec_new) == 2 and rec_new[0].endswith(".gif") and rec_new[1] == rec_new[0][:-4] + ".mp4", rec_new
+    assert float(rec_probe(f"{rec_dir}/{rec_new[1]}", "duration")["duration"]) >= 2
+    assert int(rec_probe(f"{rec_dir}/{rec_new[0]}", "nb_read_frames")["nb_read_frames"]) >= 1
     assert snapshot() == (94, rec_user), snapshot()
 
 with subtest("hyprmasq-mcp saves the recording when the session ends"):

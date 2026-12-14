@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,7 +43,7 @@ func startEncoder(ffmpeg, path string, width, height, rate int, mode Mode) (*enc
 		// Leave CPU time for the window. Keep B-frames to compress repeated
 		// pictures, which a real-time recording often has between captures.
 		args = append(args, "-preset", "ultrafast", "-bf", "3")
-		args = append(args, "-filter_threads", "1", "-threads", "3")
+		args = append(args, "-filter_threads", "1", "-threads", strconv.Itoa(min(3, max(1, runtime.NumCPU()-1))))
 	}
 	args = append(args, "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y", path)
 	cmd := exec.Command(ffmpeg, args...)
@@ -75,8 +76,20 @@ func (e *encoder) write(ctx context.Context, pix []byte) error {
 	if err := context.Cause(ctx); err != nil {
 		return fmt.Errorf("ffmpeg did not keep up with the recording: %w", err)
 	}
+	// Interrupt just this write. A timeout racing a completed frame must
+	// leave the pipe usable for the next step. Wait for any callback before
+	// the next write resets the deadline.
 	e.stdin.SetWriteDeadline(time.Now().Add(writeTimeout))
-	if _, err := e.stdin.Write(pix); err != nil {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		e.stdin.SetWriteDeadline(time.Now())
+		close(done)
+	})
+	_, err := e.stdin.Write(pix)
+	if !stop() {
+		<-done
+	}
+	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return fmt.Errorf("ffmpeg did not keep up with the recording: %w", cause)
 		}
@@ -107,7 +120,8 @@ func (e *encoder) close(ctx context.Context) error {
 	e.stdin.Close()
 	select {
 	case <-e.exited:
-		if e.err != nil {
+		// ErrWaitDelay means the process succeeded but a child held stderr open.
+		if e.err != nil && !errors.Is(e.err, exec.ErrWaitDelay) {
 			return e.failure(e.err)
 		}
 		return nil
@@ -149,9 +163,10 @@ func (t *tail) String() string {
 func run(ctx context.Context, ffmpeg string, args ...string) error {
 	cmd := exec.CommandContext(ctx, ffmpeg, append([]string{"-hide_banner", "-loglevel", "error", "-nostats", "-nostdin"}, args...)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if ctx.Err() != nil {
 			return fmt.Errorf("ffmpeg did not finish in time: %w", ctx.Err())
 		}

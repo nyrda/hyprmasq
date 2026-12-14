@@ -165,6 +165,53 @@ exec sleep 60`)
 	}
 }
 
+// Force the timeout callback to run after the last sample, before End
+// returns. A refused step after the first has no more frames to write.
+func TestVideoTimeoutBetweenWrites(t *testing.T) {
+	r, err := Start(Video, fakeFFmpeg(t, "exec cat >/dev/null"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Abort()
+	writeStep := func() {
+		t.Helper()
+		st, err := r.Begin("0xa1", bigFrame(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.End(nil, time.Now(), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeStep()
+	st, err := r.Begin("0xa1", bigFrame(), []Mark{{Kind: "keys"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	stop := st.BoundWrites(ctx)
+	cancel()
+	<-st.writes.Done()
+	if err := st.End(nil, time.Now(), 0); err != nil || stop() {
+		t.Fatalf("the timeout should have fired without interrupting a write, got %v", err)
+	}
+	writeStep()
+}
+
+// A successful wrapper can exit with its stderr still open in a child.
+func TestEncoderInheritedStderr(t *testing.T) {
+	opts := fakeFFmpeg(t, "cat >/dev/null\nsleep 3 &")
+	enc, err := startEncoder(opts.FFmpeg, filepath.Join(opts.Dir, "video"), 320, 200, 10, Video)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := enc.close(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Recordings that start in the same second get names of their own, also in two sessions.
 func TestStartReservesNames(t *testing.T) {
 	opts := fakeFFmpeg(t, "exit 0")

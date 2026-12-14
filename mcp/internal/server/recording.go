@@ -212,12 +212,8 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 
 	res := s.act(ctx, r, start, p)
 
+	// Cancelling one act must not abandon the recording of the session.
 	recordCtx := context.WithoutCancel(ctx)
-	if rec.Mode() == record.Video {
-		var cancel context.CancelFunc
-		recordCtx, cancel = context.WithDeadline(ctx, end)
-		defer cancel()
-	}
 	if rs != nil {
 		rs.finishing()
 		out, _ := res.StructuredContent.(*actOut)
@@ -226,25 +222,17 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		if out != nil && out.Actions != nil && out.Actions.Delivery != "none" {
 			delivered = out.Actions.Done
 		}
-		// Share one deadline across the pending sample, catch-up frames and
-		// result hold. A slow reader can make progress on every write and
-		// still fall arbitrarily far behind.
-		capture, cancel := context.WithTimeout(recordCtx, recordFrameTime)
 		var after *record.Frame
-		if (out == nil || !out.WindowClosed) && capture.Err() == nil {
+		if out == nil || !out.WindowClosed {
+			budget := recordFrameTime
+			if rs.encoded != nil {
+				budget = min(budget, time.Until(end))
+			}
+			capture, cancel := context.WithTimeout(recordCtx, budget)
 			after = s.afterFrame(capture, window, rs.finishAt)
+			cancel()
 		}
-		var stop func() bool
-		if rs.encoded != nil {
-			stop = rec.BoundWrites(capture)
-			<-rs.encoded
-		}
-		err := rs.step.End(after, rs.finishAt, delivered)
-		if stop != nil && !stop() && err == nil {
-			err = capture.Err()
-		}
-		cancel()
-		if err != nil {
+		if err := rs.end(recordCtx, end, after, delivered); err != nil {
 			line = s.recordingFailed(rec, err)
 		}
 	}
@@ -257,6 +245,20 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		}
 	}
 	return withRecording(res, line)
+}
+
+// end gives video a bounded time to drain the pending sample, catch up and
+// write the result hold. The act's own capture can use all of its deadline,
+// so give the encoder at least the same reserve after the result is ready.
+func (rs *recStep) end(ctx context.Context, end time.Time, after *record.Frame, delivered int) error {
+	if rs.encoded != nil {
+		budget := min(recordFrameTime, max(captureReserve, time.Until(end)))
+		drain, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		defer rs.step.BoundWrites(drain)()
+		<-rs.encoded
+	}
+	return rs.step.End(after, rs.finishAt, delivered)
 }
 
 // stopRecording finishes the recording, and returns the line of the result that tells what it saved. limit, when set,
@@ -372,6 +374,9 @@ func (s *Server) afterFrame(ctx context.Context, window string, since time.Time)
 	s.recMu.Unlock()
 	if last != nil && !last.frame.At.Before(since) {
 		return last.frame
+	}
+	if ctx.Err() != nil || s.stopping() {
+		return nil
 	}
 	f, err := s.recordShot(ctx, window)
 	if err != nil {

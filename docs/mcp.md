@@ -310,7 +310,7 @@ page.
 | `actions` | `[]` | Up to 1000 actions, run in order. An empty list waits for a change since the shot, then captures. |
 | `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
-| `deadline_ms` | 15000 | 1000 to 30000. Covers the whole call, and the last second is reserved for the capture. |
+| `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
 | `caption` | unchanged | Up to 120 characters to show from this step on. An empty string clears the caption. |
 
@@ -609,11 +609,16 @@ with `recording_failed`. A recording stops itself after `record.max-steps`
 steps or `record.max-minutes` minutes of video and says so in that act's
 result, and when the session ends, the server saves it as a stop would.
 
-After a video step, the encoder has up to five seconds to catch up and write
-the result, within the time left in `deadline_ms`. If it runs out of time,
-the act still returns its result and reports that the recording stopped.
-The server keeps the partial video. A short recording may have ended before
-ffmpeg wrote the first playable fragment.
+Cancelling an act leaves the recording running. Once the act's result is
+ready, the video encoder gets the time left in `deadline_ms` to catch up
+and write the result, with a minimum of one second and a maximum of five.
+If a write times out, the act still returns its result and reports that the
+recording stopped. The server keeps the partial video. A short recording
+may have ended before ffmpeg wrote the first playable fragment.
+
+Saving the files on `stop` or at a recording limit gets a separate 30 seconds,
+including the GIF when enabled. When the session ends, the server allows
+10 seconds to save the files.
 
 The video is a silent H.264 MP4 in `record.dir`, `~/Videos/hyprmasq` by
 default, named after the time the recording started. The first frame sets
