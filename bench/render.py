@@ -701,10 +701,13 @@ def glance(data):
     effort_w = max(text_width(k[1], 12) for k in keys) + 10 if efforts else 0
     label_w = name_w + effort_w + 16
     pct_w = text_width("100%", 13, True)
+    # The system fonts that draw the figures, such as Apple's, set a bold "100%" wider than Helvetica's widths measure
+    # it: a gap of 5 left it touching the runs passed beside it.
+    pct_gap = 10
     count_w = max([text_width(f"{sum(r['passed'] for r in of[k])}/{len(of[k])}", 11.5) for k in keys]
                   + [text_width("passed", 12, True)])
     bar_w, cell_bar = 48, 13
-    passed_w = bar_w + 6 + pct_w + 5 + count_w + 14
+    passed_w = bar_w + 6 + pct_w + pct_gap + count_w + 14
     time_texts = {photo: {k: f"{wall[photo][k] / 60:.0f} min" for k in keys} for photo in (False, True)}
     cost_texts = {k: f"${cost[k]:.2f}" if cost[k] is not None else "–" for k in keys}
     time_bar, cost_bar = 48, 30
@@ -726,7 +729,7 @@ def glance(data):
 
     head_h = max(text_width(task_title(t), 10.5, True) for t in ts) * 0.71 + 6
     base = top + head_h
-    x_count = x_passed + bar_w + 6 + pct_w + 5
+    x_count = x_passed + bar_w + 6 + pct_w + pct_gap
     column_heads(svg, [(x_passed, ["Pass rate,", "mean of tasks"]), (x_count, ["Runs", "passed"]),
                        (x_times[False], ["Time, other", f"{plain_count} tasks"]),
                        (x_times[True], ["Time, the", f"{len(ts) - plain_count} with a photo"]),
