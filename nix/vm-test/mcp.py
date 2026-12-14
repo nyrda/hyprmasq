@@ -14,6 +14,7 @@ def probe_leaves(start):
 with subtest("hyprmasq-mcp introduces itself and its tools"):
     first_view_hint = (
         "For a short scroll, notch scrolling is enough; for a long page, next_page can follow your visible edits in the same act and keeps an overlap, and its changes show the edits before the next view. "
+        "The x and y of next_page are pixels of that act's shot, as the actions' are, or of the shot that next_page.shot names: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out. "
         "A menu that is still open shows in the shot: clicking its entry picks it, clicking its opener closes it, and a closed menu can be opened and picked by keyboard in one batch. "
         "Typing takes 15 ms a key, more through Compose: one act types about 600 characters, or 1400 with deadline_ms 30000. "
         "A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed."
@@ -44,6 +45,7 @@ with subtest("hyprmasq-mcp introduces itself and its tools"):
     # The compact array form only: Gemini's API ends turns with MALFORMED_FUNCTION_CALL on an anyOf of both forms.
     assert act_schema["properties"]["actions"]["items"]["type"] == "array" and "anyOf" not in act_schema["properties"]["actions"]["items"], act_schema
     assert act_schema["properties"]["next_page"]["required"] == ["x", "y"], act_schema
+    assert set(act_schema["properties"]["next_page"]["properties"]) == {"x", "y", "direction", "shot"}, act_schema
     assert tools["screenshot"]["inputSchema"]["required"] == ["window"], tools["screenshot"]
     assert tools["launch"]["inputSchema"]["required"] == ["command"], tools["launch"]
 

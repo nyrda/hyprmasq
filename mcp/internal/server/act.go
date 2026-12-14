@@ -68,6 +68,8 @@ type actRequest struct {
 	record  string
 	caption *string
 	rec     *recStep
+	// The shot that next_page names for its point, when it is not the call's shot, or "".
+	pageShotID string
 	// The serial of the agent's last copy that the result does not report, and whether it is known. See copy.go.
 	copyBase  uint64
 	copyKnown bool
@@ -119,12 +121,13 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 			X         *float64 `json:"x"`
 			Y         *float64 `json:"y"`
 			Direction string   `json:"direction"`
+			Shot      string   `json:"shot"`
 		}
 		if err := decodeStrict(args.NextPage, &next, "next_page"); err != nil {
 			return nil, total, err
 		}
 		if next.X == nil || next.Y == nil {
-			return nil, total, invalidf("next_page needs x and y on the scrolling background, in shot pixels")
+			return nil, total, invalidf("next_page needs x and y on the scrolling background, in pixels of the act's shot, or of the shot that next_page.shot names")
 		}
 		dy := 1.0
 		if next.Direction == "up" {
@@ -132,8 +135,11 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 		} else if next.Direction != "" && next.Direction != "down" {
 			return nil, total, invalidf("next_page.direction must be down or up")
 		}
-		r.batch = append(r.batch, action{Kind: "scroll", X: *next.X, Y: *next.Y, DY: dy, Unit: "page"})
+		r.batch = append(r.batch, action{Kind: "scroll", X: *next.X, Y: *next.Y, DY: dy, Unit: "page", NextPage: true})
 		total++
+		if next.Shot != args.Shot {
+			r.pageShotID = next.Shot
+		}
 	}
 	w := &waitArgs{}
 	if len(args.Wait) > 0 && string(args.Wait) != "null" {
@@ -199,10 +205,12 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 	}
 	if r.shotID == "" {
 		for i, a := range r.batch {
-			if a.hasCoordinates() {
+			if a.hasCoordinates() && (!a.NextPage || r.pageShotID == "") {
 				return nil, total, invalidf("shot is missing: %s has coordinates, which are pixels of the shot they were read from", describe(i, a))
 			}
 		}
+		// Only next_page has coordinates, and names their shot, which is the call's then.
+		r.shotID, r.pageShotID = r.pageShotID, ""
 	}
 	return r, total, nil
 }
@@ -280,6 +288,14 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	if r.shotID != "" {
 		if sh, err = s.checkShot(r.shotID, r.window, st, coordinates); err != nil {
 			return failShot(err)
+		}
+	}
+	if r.pageShotID != "" {
+		page := &r.batch[len(r.batch)-1]
+		if page.Shot, err = s.checkShot(r.pageShotID, r.window, st, true); err != nil {
+			te := *asToolError(err)
+			te.Message = "next_page.shot: " + te.Message
+			return failShot(&te)
 		}
 	}
 	// What the agent has seen of the window when the call starts.

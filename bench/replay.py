@@ -521,8 +521,13 @@ class Mapping:
             if point and isinstance(args.get("actions"), list):
                 args["actions"] = [map_action(a, point) for a in args["actions"]]
             page = args.get("next_page")
-            if point and isinstance(page, dict) and is_number(page.get("x")) and is_number(page.get("y")):
-                page["x"], page["y"] = point(page["x"], page["y"])
+            if isinstance(page, dict):
+                # next_page can name the shot of its point itself.
+                page_point = point
+                if isinstance(page.get("shot"), str):
+                    page["shot"], page_point = self.shot(page["shot"])
+                if page_point and is_number(page.get("x")) and is_number(page.get("y")):
+                    page["x"], page["y"] = page_point(page["x"], page["y"])
             capture = args.get("capture")
             if isinstance(capture, dict):
                 if isinstance(capture.get("region"), dict):

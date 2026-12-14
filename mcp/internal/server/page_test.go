@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 	"image"
 	"math"
@@ -241,6 +242,106 @@ func TestInvalidPageRequestsSendNothing(t *testing.T) {
 		if errorCode(t, res) == "" || get(t, res, "actions.delivery") != "none" || len(e.inputs()) != 0 {
 			t.Fatal(fields, text(res), e.inputs())
 		}
+	}
+}
+
+// An agent that clicks in a zoom tends to give next_page the point it read from a full shot: Terra did in most
+// benchmark runs of a long form, after it picked an entry of a menu that a zoom showed. Such a point is refused, as any
+// point outside the act's shot is, with next_page named and with the way to say whose pixels it is in.
+func TestPagePointOutsideAZoomSendsNothing(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	zoom := shotID(t, e.screenshot(`{"window":"0xa1","region":{"shot":"s1","x":40,"y":20,"width":100,"height":50}}`))
+	res := e.act(fmt.Sprintf(`{"shot":%q,"actions":[[10,20]],"next_page":{"x":400,"y":300}}`, zoom))
+	if errorCode(t, res) != "out_of_bounds" || get(t, res, "actions.delivery") != "none" || len(e.inputs()) != 0 {
+		t.Fatal(text(res), e.inputs())
+	}
+	if got, want := get(t, res, "error.message"), "next_page: 400,300 lies outside shot "+zoom+" (100×50)"; got != want {
+		t.Errorf("message %q, want %q", got, want)
+	}
+	sh := e.server.shots.get(zoom)
+	if got, want := get(t, res, "hint"), pageBoundsHint(action{NextPage: true}, sh)+" "+hintNothingSent; got != want {
+		t.Errorf("hint %q, want %q", got, want)
+	}
+	// The explicit page scroll is an action, and is named as one.
+	res = e.act(fmt.Sprintf(`{"shot":%q,"actions":[[10,20],["scroll",400,300,1,"page"]]}`, zoom))
+	if got, want := get(t, res, "error.message"), "actions[1] (scroll): 400,300 lies outside shot "+zoom+" (100×50)"; got != want || len(e.inputs()) != 0 {
+		t.Errorf("message %q, want %q, inputs %v", got, want, e.inputs())
+	}
+}
+
+// next_page.shot names the shot that its point was read from, so that a click in a zoom and a page scroll over the
+// background that only the full shot shows go in one call. Without it, a point inside the zoom is the zoom's.
+func TestPagePointInItsOwnShot(t *testing.T) {
+	for _, c := range []struct {
+		name, shot, actions, page string
+		want                      []string
+	}{
+		{"a full shot's point after a click in a zoom", "zoom", `[[10,20]]`, `{"shot":"s1","x":400,"y":300}`, []string{"move 25 20 click left 1 -", "move 200 150 wheel 0 1"}},
+		{"a zoom's point after a click in the full shot", "s1", `[[10,20]]`, `{"shot":"zoom","x":60,"y":40}`, []string{"move 5 10 click left 1 -", "move 50 30 wheel 0 1"}},
+		{"the act's own shot, named again", "zoom", `[]`, `{"shot":"zoom","x":60,"y":40}`, []string{"move 50 30 wheel 0 1"}},
+		{"no shot of its own", "zoom", `[]`, `{"x":60,"y":40}`, []string{"move 50 30 wheel 0 1"}},
+		{"the only shot of the call", "", `[["key","a"]]`, `{"shot":"zoom","x":60,"y":40}`, []string{"keys a 1", "move 50 30 wheel 0 1"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+			e.screenshot(`{"window":"0xa1"}`)
+			zoom := shotID(t, e.screenshot(`{"window":"0xa1","region":{"shot":"s1","x":40,"y":20,"width":100,"height":50}}`))
+			paintOnWaits(e, nil, page(300), page(315), page(390), page(450))
+			name := func(s string) string { return strings.ReplaceAll(s, `"zoom"`, `"`+zoom+`"`) }
+			shot := `"window":"0xa1"`
+			if c.shot != "" {
+				shot = name(`"shot":"` + c.shot + `"`)
+			}
+			res := e.act(`{` + shot + `,"actions":` + c.actions + `,"next_page":` + name(c.page) + `}`)
+			if res.IsError || errorCode(t, res) != "" || get(t, res, "scroll.ended") != "page" || get(t, res, "scroll.moved_px") != 150.0 {
+				t.Fatal(text(res))
+			}
+			inputs := e.inputs()
+			if len(inputs) < len(c.want) {
+				t.Fatal(inputs)
+			}
+			for i, want := range c.want {
+				if got := strings.Join(inputs[i], " "); got != want {
+					t.Errorf("input %d: %q, want %q", i, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestPageShotIsChecked(t *testing.T) {
+	for _, c := range []struct{ name, request, code, message string }{
+		{"a shot that is not there", `{"shot":"s2","actions":[[10,20]],"next_page":{"shot":"s9","x":400,"y":300}}`,
+			"stale_shot", "next_page.shot: there is no shot s9; this server keeps the last 64 shots of each window"},
+		{"a shot of another window", `{"shot":"s2","actions":[[10,20]],"next_page":{"shot":"s3","x":400,"y":300}}`,
+			"stale_shot", "next_page.shot: shot s3 is of window 0xb2, not 0xa1"},
+		{"a point outside it", `{"shot":"s2","actions":[[10,20]],"next_page":{"shot":"s1","x":640,"y":300}}`,
+			"out_of_bounds", "next_page: 640,300 lies outside shot s1 (640×400)"},
+		{"an action without a shot", `{"window":"0xa1","actions":[[10,20]],"next_page":{"shot":"s1","x":400,"y":300}}`,
+			"invalid_arguments", "shot is missing: actions[0] (click) has coordinates, which are pixels of the shot they were read from"},
+		{"a shot that is no string", `{"shot":"s2","next_page":{"shot":1,"x":400,"y":300}}`,
+			"invalid_arguments", "next_page.shot must be a string, not a number"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+			e.window("0xb2", "2b", 320, 200)
+			e.screenshot(`{"window":"0xa1"}`)
+			e.screenshot(`{"window":"0xa1","region":{"shot":"s1","x":40,"y":20,"width":100,"height":50}}`)
+			e.screenshot(`{"window":"0xb2"}`)
+			res := e.act(c.request)
+			if errorCode(t, res) != c.code || get(t, res, "error.message") != c.message || get(t, res, "actions.delivery") != "none" || len(e.inputs()) != 0 {
+				t.Fatal(text(res), e.inputs())
+			}
+			if c.code == "out_of_bounds" {
+				if got, want := get(t, res, "hint"), pageBoundsHint(action{NextPage: true, Shot: e.server.shots.get("s1")}, nil)+" "+hintNothingSent; got != want {
+					t.Errorf("hint %q, want %q", got, want)
+				}
+			}
+		})
 	}
 }
 
