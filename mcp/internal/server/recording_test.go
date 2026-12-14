@@ -367,8 +367,14 @@ exec cat >> "$0.raw"
 	}
 	if !e.waitFor(func() bool {
 		_, err := os.Stat(ffmpeg + ".ready")
-		return err == nil && frames() >= 6
+		return err == nil
 	}) {
+		t.Fatal("the encoder never started reading the first frame")
+	}
+	// The encoder may have missed a sample before it started. Give it several
+	// more while it is blocked so the pending frame must be replaced.
+	atReady := frames()
+	if !e.waitFor(func() bool { return frames() >= atReady+3 }) {
 		t.Fatal("sampling stalled while writing the first frame")
 	}
 	done := make(chan struct{})
@@ -401,8 +407,12 @@ exec cat >> "$0.raw"
 		seen = append(seen, raw[i])
 	}
 	want := int(rs.finishAt.Sub(before.At)*fps/time.Second) + 2*fps
-	if len(seen) != want || !slices.Equal(slices.Compact(seen), []byte{1, 2, byte(frames())}) {
-		t.Fatalf("want %d frames showing the first, in-flight and last of %d captures, got %v", want, frames(), seen)
+	if len(seen) != want {
+		t.Fatalf("got %d frames, want %d", len(seen), want)
+	}
+	got := slices.Compact(seen)
+	if len(got) != 3 || got[0] != 1 || got[1] < 2 || int(got[1]) > atReady || int(got[2]) != frames() {
+		t.Fatalf("want the first capture, one from 2 to %d and the last of %d, got %v", atReady, frames(), got)
 	}
 }
 
