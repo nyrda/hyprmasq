@@ -296,6 +296,17 @@ another workspace. For an app that binds `xdg_wm_base` below version 6, that
 sends the size configure of the move out of order, and the app keeps its old
 size. On 58, `src/Suspension.cpp` sends such a toplevel its size once more
 after the move.
+Hyprland main also moved its managers out of `src/managers` and its globals
+into namespaces behind getters, such as `Core::compositor()` for
+`g_pCompositor` and `Seat::mgr()` for `g_pSeatManager`. The plugin reaches
+them through the getters of `src/Hyprland.hpp`, `hl::compositor()`,
+`hl::seat()` and the like, which `src/Hyprland.cpp` defines for each release,
+and names the classes that moved, such as `Seat::CSeatManager` and
+`XWayland::CXWM`, by the names that the releases give them. The functions that
+it hooks on those classes have other symbols on 58, and `hyprctl hyprmasq
+hooks` names them with their namespace there. `src/HookChain.cpp` and the
+test's plugins, which do not include `src/HyprlandVersion.hpp`, tell Hyprland
+main apart by `src/seat/SeatManager.hpp`.
 
 Where Hyprland main draws differently but through the same API, the plugin
 follows the drawing for every release without a version check.

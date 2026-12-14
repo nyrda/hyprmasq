@@ -137,7 +137,7 @@ namespace hyprmasq {
             originalBytesOf(function)    = hook.replaced;
             activeOf(function)           = true;
             function.m_original          = hook.land;
-            activeHooksOf(*g_pFunctionHookSystem).emplace(rc<uint64_t>(hook.address));
+            activeHooksOf(*hl::hookSystem()).emplace(rc<uint64_t>(hook.address));
             return std::nullopt;
         }
 
@@ -197,8 +197,8 @@ namespace hyprmasq {
         }
 
         void scheduleRemovals() {
-            if (!removals && g_pCompositor)
-                removals = wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, [](void* data) { flushRemovals(data); }, nullptr);
+            if (!removals && hl::compositor())
+                removals = wl_event_loop_add_idle(hl::compositor()->m_wlEventLoop, [](void* data) { flushRemovals(data); }, nullptr);
         }
 
         // The hook's function runs through it now, as one of the plugin's hooks runs.
