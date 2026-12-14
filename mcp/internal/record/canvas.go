@@ -49,6 +49,8 @@ type canvas struct {
 	// The last frame drawn, without its overlay, which video draws again and again.
 	baseOf *Frame
 	base   *image.RGBA
+	// Intermediate video frames are written to the pipe before the next one is drawn.
+	video *image.RGBA
 }
 
 var (
@@ -120,13 +122,32 @@ type ripple struct {
 	label    string
 }
 
-// compose draws the frame and the overlay into a new picture.
+// compose gives each slide its own picture, since several can be waiting to be written.
 func (c *canvas) compose(f *Frame, ov overlay) *image.RGBA {
+	return c.composeInto(image.NewRGBA(image.Rect(0, 0, c.width, c.height)), f, ov)
+}
+
+// videoFrame reuses its picture on the next call.
+func (c *canvas) videoFrame(f *Frame, ov overlay) *image.RGBA {
+	if c.video == nil {
+		c.video = image.NewRGBA(image.Rect(0, 0, c.width, c.height))
+	}
+	if ov.pointer == nil && len(ov.paths)+len(ov.ripples)+len(ov.chips) == 0 && ov.caption == "" {
+		// Passive video needs no extra copy for the overlay.
+		c.drawBase(c.video, f)
+		return c.video
+	}
+	return c.composeInto(c.video, f, ov)
+}
+
+func (c *canvas) composeInto(img *image.RGBA, f *Frame, ov overlay) *image.RGBA {
 	if c.baseOf != f {
-		c.base = c.drawBase(f)
+		if c.base == nil {
+			c.base = image.NewRGBA(img.Rect)
+		}
+		c.drawBase(c.base, f)
 		c.baseOf = f
 	}
-	img := image.NewRGBA(c.base.Rect)
 	copy(img.Pix, c.base.Pix)
 	p := c.place(f)
 	for _, path := range ov.paths {
@@ -157,20 +178,35 @@ func (c *canvas) compose(f *Frame, ov overlay) *image.RGBA {
 }
 
 // drawBase draws the frame on the backdrop, and the empty bar.
-func (c *canvas) drawBase(f *Frame) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, c.width, c.height))
-	draw.Draw(img, image.Rect(0, 0, c.frameW, c.frameH), image.NewUniform(backdrop), image.Point{}, draw.Src)
-	draw.Draw(img, image.Rect(0, c.frameH, c.width, c.height), image.NewUniform(barColor), image.Point{}, draw.Src)
+func (c *canvas) drawBase(img *image.RGBA, f *Frame) {
 	p := c.place(f)
 	w, h := f.Image.Rect.Dx(), f.Image.Rect.Dy()
 	at := image.Pt(int(math.Round(p.offset[0])), int(math.Round(p.offset[1])))
+	full := w == c.frameW && h == c.frameH
+	if !full {
+		draw.Draw(img, image.Rect(0, 0, c.frameW, c.frameH), image.NewUniform(backdrop), image.Point{}, draw.Src)
+	}
+	draw.Draw(img, image.Rect(0, c.frameH, c.width, c.height), image.NewUniform(barColor), image.Point{}, draw.Src)
 	if p.scale == 1 {
-		draw.Draw(img, image.Rectangle{at, at.Add(image.Pt(w, h))}, f.Image, f.Image.Rect.Min, draw.Over)
+		// NRGBA and RGBA have identical bytes for opaque pixels. A rounded window size
+		// can leave one transparent row even when the rest can be copied as is.
+		row := image.NRGBA{Rect: image.Rect(0, 0, w, 1), Stride: f.Image.Stride}
+		for y := range h {
+			row.Pix = f.Image.Pix[y*row.Stride:][:4*w]
+			if row.Opaque() {
+				copy(img.Pix[img.PixOffset(at.X, at.Y+y):], row.Pix)
+			} else {
+				dst := row.Rect.Add(image.Pt(at.X, at.Y+y))
+				if full {
+					draw.Draw(img, dst, image.NewUniform(backdrop), image.Point{}, draw.Src)
+				}
+				draw.Draw(img, dst, &row, image.Point{}, draw.Over)
+			}
+		}
 	} else {
 		size := image.Pt(int(math.Round(float64(w)*p.scale)), int(math.Round(float64(h)*p.scale)))
 		xdraw.ApproxBiLinear.Scale(img, image.Rectangle{at, at.Add(size)}, f.Image, f.Image.Rect, xdraw.Over, nil)
 	}
-	return img
 }
 
 // drawBar writes the caption on the left of the bar and the chips on its right, which leave out what does not fit.

@@ -94,6 +94,11 @@ type Recording struct {
 	path, part, gifPath string
 	ffmpeg              string
 
+	// Finish can run out of time while a sample holds mu. Each step has its
+	// own child context so its deadline cannot affect a later step.
+	writes     context.Context
+	stopWrites context.CancelCauseFunc
+
 	mu      sync.Mutex
 	canvas  *canvas
 	enc     *encoder
@@ -145,6 +150,7 @@ func Start(mode Mode, opts Options, now time.Time) (*Recording, error) {
 	}
 	r := &Recording{mode: mode, opts: opts, ffmpeg: ffmpeg, pointer: map[string][2]float64{},
 		path: filepath.Join(dir, name+".mp4"), part: filepath.Join(dir, name+".part.mp4")}
+	r.writes, r.stopWrites = context.WithCancelCause(context.Background())
 	r.rate = slidesRate
 	if mode == Video {
 		r.rate = opts.FPS
@@ -177,7 +183,7 @@ func CheckFFmpeg(ctx context.Context, name string) (string, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-	if err != nil {
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if ctx.Err() != nil {
 			return ffmpeg, fmt.Errorf("%s did not list its encoders in time: %w", ffmpeg, ctx.Err())
 		}
@@ -268,10 +274,16 @@ func (r *Recording) recorded() time.Duration {
 // A Step is the recording of one act: the frame before its input, with the input drawn on it, the frames during the act
 // in video mode, and the frame of its result.
 type Step struct {
-	rec    *Recording
-	window string
-	marks  []Mark
-	before *Frame
+	rec        *Recording
+	window     string
+	before     *Frame
+	writes     context.Context
+	stopWrites context.CancelCauseFunc
+	// Timed runs just before the sender starts. It must not wait for the recording
+	// lock, which the encoder holds while drawing frames and writing to ffmpeg.
+	marksMu sync.Mutex
+	marks   []Mark
+	ended   bool
 	// Video: the frame that is shown until the next one, when the step's first frame came, and how many frames the step
 	// has written since.
 	current *Frame
@@ -290,16 +302,23 @@ func (r *Recording) Begin(window string, before *Frame, marks []Mark) (*Step, er
 	if r.done {
 		return nil, errors.New("the recording has finished")
 	}
-	st := &Step{rec: r, window: window, marks: marks, before: before}
 	if before != nil {
 		if err := r.ensureCanvas(before); err != nil {
 			return nil, r.fail(err)
 		}
-		if r.mode == Video {
-			st.push(before)
-		}
+	}
+	st := &Step{rec: r, window: window, marks: marks, before: before}
+	st.writes, st.stopWrites = context.WithCancelCause(r.writes)
+	if before != nil && r.mode == Video {
+		st.push(before)
 	}
 	return st, nil
+}
+
+// BoundWrites applies ctx to the rest of this step, including an in-flight
+// sample. Only a write that actually fails stops the recording.
+func (st *Step) BoundWrites(ctx context.Context) func() bool {
+	return context.AfterFunc(ctx, func() { st.stopWrites(ctx.Err()) })
 }
 
 // fail stops the recording with err, and returns it. Under r.mu.
@@ -343,26 +362,27 @@ func (r *Recording) ensureCanvas(f *Frame) error {
 
 // Timed sets when the input of the action at index began and how long it took.
 func (st *Step) Timed(index int, at time.Time, d time.Duration) {
-	st.rec.mu.Lock()
-	defer st.rec.mu.Unlock()
-	if index >= 0 && index < len(st.marks) {
+	st.marksMu.Lock()
+	defer st.marksMu.Unlock()
+	if !st.ended && index >= 0 && index < len(st.marks) {
 		st.marks[index].At, st.marks[index].Duration = at, d
 	}
 }
 
-// Sample adds a frame of the window during the act, in video mode.
-func (st *Step) Sample(f *Frame) {
+// Sample adds a frame of the window during the act. It returns false when sampling should stop.
+func (st *Step) Sample(f *Frame) bool {
 	r := st.rec
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.err != nil || r.done || r.mode != Video {
-		return
+	if r.err != nil || r.done || st.ended || r.mode != Video {
+		return false
 	}
 	if err := r.ensureCanvas(f); err != nil {
 		r.fail(err)
-		return
+		return false
 	}
 	st.push(f)
+	return r.err == nil
 }
 
 // push writes the frame that is shown until f came, and makes f the current one. Under r.mu.
@@ -379,25 +399,37 @@ func (st *Step) push(f *Frame) {
 func (st *Step) writeUntil(t time.Time) {
 	r := st.rec
 	target := int(t.Sub(st.t0) * time.Duration(r.rate) / time.Second)
+	// Without actions, the picture and caption stay the same between samples.
+	if len(st.marks) == 0 && st.written < target && r.err == nil {
+		r.write(st.writes, r.canvas.videoFrame(st.current, st.overlayResult()), target-st.written)
+		st.written = target
+		return
+	}
 	for ; st.written < target && r.err == nil; st.written++ {
 		at := st.t0.Add(time.Duration(st.written) * time.Second / time.Duration(r.rate))
-		r.write(r.canvas.compose(st.current, st.overlayAt(at)), 1)
+		r.write(st.writes, r.canvas.videoFrame(st.current, st.overlayAt(at)), 1)
 	}
 }
 
-// End finishes the step with after, the window's frame after the act, or nil when there is none, such as for a window
-// that closed. delivered is how many of the act's actions went out, from the first: the others are not drawn. Without
+// End finishes the step with after, or uses the time sampling stopped when the window closed or no result was
+// captured. delivered is how many of the act's actions went out, from the first: the others are not drawn. Without
 // any, nothing changed, and the step only adds its first frame when it is the recording's first.
-func (st *Step) End(after *Frame, delivered int) error {
+func (st *Step) End(after *Frame, stopped time.Time, delivered int) error {
 	r := st.rec
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	defer st.stopWrites(nil)
 	if r.err != nil {
 		return r.err
 	}
-	if r.done {
+	if r.done || st.ended {
 		return nil
 	}
+	// Freeze the marks before using them for the result. The recording lock
+	// excludes Sample, and Timed no longer touches the marks after this point.
+	st.marksMu.Lock()
+	st.ended = true
+	st.marksMu.Unlock()
 	first := r.steps == 0
 	refused := delivered <= 0 && hasInput(st.marks)
 	if refused {
@@ -425,15 +457,15 @@ func (st *Step) End(after *Frame, delivered int) error {
 			st.writeUntil(after.At)
 			st.current = after
 		case st.current != nil:
-			st.writeUntil(time.Now())
+			st.writeUntil(stopped)
 		}
 		if st.current != nil {
-			r.write(r.canvas.compose(st.current, st.overlayResult()), frames(videoResult, r.rate))
+			r.write(st.writes, r.canvas.compose(st.current, st.overlayResult()), frames(videoResult, r.rate))
 			wrote = true
 		}
 	} else if r.mode == Slides {
 		for _, s := range slides {
-			r.write(s.img, frames(s.hold, r.rate))
+			r.write(st.writes, s.img, frames(s.hold, r.rate))
 		}
 		wrote = len(slides) > 0
 	}
@@ -503,12 +535,12 @@ func hasInput(marks []Mark) bool {
 }
 
 // write writes img count times. Under r.mu.
-func (r *Recording) write(img *image.RGBA, count int) {
+func (r *Recording) write(ctx context.Context, img *image.RGBA, count int) {
 	if r.err != nil || count <= 0 {
 		return
 	}
 	for range count {
-		if err := r.enc.write(img.Pix); err != nil {
+		if err := r.enc.write(ctx, img.Pix); err != nil {
 			r.fail(err)
 			return
 		}
@@ -532,6 +564,7 @@ type Files struct {
 // as players on the web want it, and the GIF is made. A recording that failed keeps what ffmpeg wrote, and the error
 // names the file.
 func (r *Recording) Finish(ctx context.Context) (Files, error) {
+	defer context.AfterFunc(ctx, func() { r.stopWrites(ctx.Err()) })()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.done {
@@ -550,7 +583,7 @@ func (r *Recording) Finish(ctx context.Context) (Files, error) {
 		return files, errors.New("the recording has no frames: no act was recorded")
 	}
 	if r.err == nil && r.last != nil {
-		r.write(r.last, frames(finalHold, r.rate))
+		r.write(ctx, r.last, frames(finalHold, r.rate))
 		files.Duration = r.recorded()
 	}
 	if err := r.enc.close(ctx); err != nil && r.err == nil {

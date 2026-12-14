@@ -310,7 +310,7 @@ page.
 | `actions` | `[]` | Up to 1000 actions, run in order. An empty list waits for a change since the shot, then captures. |
 | `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
-| `deadline_ms` | 15000 | 1000 to 30000. Covers the whole call, and the last second is reserved for the capture. |
+| `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
 | `caption` | unchanged | Up to 120 characters to show from this step on. An empty string clears the caption. |
 
@@ -582,9 +582,10 @@ without actions to wait for a change. You can include actions in the
 
 - **video** plays each step at real speed and holds its result for a second.
   `record.fps` sets the MP4 frame rate and the sampling limit (10 frames per
-  second by default, configurable from 1 to 30). When rendering is slow,
-  the server samples less often and repeats frames to keep time. It can
-  miss brief changes.
+  second by default, configurable from 1 to 30). While the encoder works,
+  one more frame can wait for it. Until the encoder takes that frame, the
+  server skips further captures. When capture or encoding is slow, the
+  video repeats frames to keep time and can miss brief changes.
 - **slides** mode uses the stills that `act` already captures. It shows
   the input drawn on the starting frame for a second, then the result for
   a second and a half, longer for a new caption that needs time to read.
@@ -608,11 +609,27 @@ with `recording_failed`. A recording stops itself after `record.max-steps`
 steps or `record.max-minutes` minutes of video and says so in that act's
 result, and when the session ends, the server saves it as a stop would.
 
+Cancelling an act leaves the recording running unless the act stops it
+or reaches a recording limit. Once the act's result is ready, the video
+encoder gets the time left in `deadline_ms` to catch up
+and write the result, with a minimum of one second and a maximum of five.
+If a write times out, the act still returns its result and reports that the
+recording stopped. The server keeps the partial video. A short recording
+may have ended before ffmpeg wrote the first playable fragment.
+
+Saving the files on `stop` or at a recording limit gets a separate 30 seconds,
+including the GIF when enabled. If the session ends during a save, the
+server waits for it to finish. If a recording is still running when the
+session ends, the server allows 10 seconds to save it.
+
 The video is a silent H.264 MP4 in `record.dir`, `~/Videos/hyprmasq` by
 default, named after the time the recording started. The first frame sets
 the size of the picture above the caption bar. A bigger window is shrunk to
 fit, and a smaller one is centred. Enable `record.gif` in the
 [configuration](#configuration) to save a GIF of the steps next to the MP4.
+Video mode uses x264's `ultrafast` preset with up to three B-frames to reduce
+CPU use during capture. This can produce larger files.
+
 While the recording runs, ffmpeg writes a fragmented `.part.mp4`, which plays
 up to its last fragment even when the server is killed. The agent passes no
 path, and the server never deletes a recording.
@@ -713,10 +730,10 @@ gif = true
 | `record.dir` | | `~/Videos/hyprmasq` | The directory of [recordings](#recording-a-demo), created with mode `0700` when it is missing. A leading `~` and variables such as `$HOME` are expanded when a recording starts. |
 | `record.gif` | | `false` | Also save a GIF of the steps next to each video. |
 | `record.gif-width` | | `800` | The most pixels the GIF is wide, 128 to 3840. |
-| `record.fps` | | `10` | The most frames a second that video mode records, 1 to 30. Each frame renders the window on Hyprland's main thread, so the server records fewer when a frame takes long. |
+| `record.fps` | | `10` | The video frame rate, 1 to 30. Each capture renders the window on Hyprland's main thread. The server allows one capture at a time and waits at least as long as that capture took before starting another, so the video can have fewer distinct frames. |
 | `record.max-steps` | | `500` | The steps after which a recording stops, 1 to 10000. |
 | `record.max-minutes` | | `10` | The minutes of video after which a recording stops, 1 to 120. |
-| `record.ffmpeg` | | `ffmpeg` on `PATH` | The ffmpeg to run, which needs libx264. The Nix package's wrapper puts one on `PATH`. |
+| `record.ffmpeg` | | `ffmpeg` on `PATH` | The ffmpeg to run, which needs libx264. The Nix package's wrapper puts one on `PATH`. A custom wrapper must run ffmpeg in the foreground and return its exit status. |
 | | `--config FILE` | | Read this file instead of searching for one. It must exist. |
 | | `--check` | | Check the installation without starting the server, print a line for each check and exit, see below. |
 | | `--version` | | Print the version and exit. |

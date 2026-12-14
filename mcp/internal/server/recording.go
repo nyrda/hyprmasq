@@ -45,6 +45,8 @@ type recStep struct {
 	// Stops the sampling of video mode, once.
 	stopSampling func()
 	once         sync.Once
+	// The encoder can drain the last sample while act captures its result.
+	encoded <-chan struct{}
 	// When the act began its capture, after which its frames show its result.
 	finishAt time.Time
 }
@@ -158,7 +160,8 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 	if err := s.recordCheck(r); err != nil {
 		return refuse(asToolError(err))
 	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFrameTime)
+	end := start.Add(r.deadline)
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(time.Until(end), recordFrameTime))
 	defer cancel()
 
 	if starting {
@@ -201,7 +204,7 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		default:
 			rs = &recStep{step: step}
 			if rec.Mode() == record.Video {
-				rs.stopSampling = s.sample(window, step, start.Add(r.deadline-captureReserve), before == nil)
+				rs.stopSampling, rs.encoded = s.sample(window, step, end.Add(-captureReserve), before == nil)
 			}
 			r.rec = rs
 		}
@@ -209,6 +212,8 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 
 	res := s.act(ctx, r, start, p)
 
+	// Cancelling one act must not abandon the recording of the session.
+	recordCtx := context.WithoutCancel(ctx)
 	if rs != nil {
 		rs.finishing()
 		out, _ := res.StructuredContent.(*actOut)
@@ -219,24 +224,41 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		}
 		var after *record.Frame
 		if out == nil || !out.WindowClosed {
-			// The act may have taken longer than the frame before it was given.
-			capture, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFrameTime)
+			budget := recordFrameTime
+			if rs.encoded != nil {
+				budget = min(budget, time.Until(end))
+			}
+			capture, cancel := context.WithTimeout(recordCtx, budget)
 			after = s.afterFrame(capture, window, rs.finishAt)
 			cancel()
 		}
-		if err := rs.step.End(after, delivered); err != nil {
+		if err := rs.end(recordCtx, end, after, delivered); err != nil {
 			line = s.recordingFailed(rec, err)
 		}
 	}
 	if line == "" {
 		switch limit := rec.Limit(); {
 		case r.record == "stop" || limit != "":
-			line = s.stopRecording(ctx, rec, limit)
+			line = s.stopRecording(recordCtx, rec, limit)
 		case starting:
 			line = fmt.Sprintf("recording %s to %s; an act with record \"stop\" saves it", r.record, rec.Path())
 		}
 	}
 	return withRecording(res, line)
+}
+
+// end gives video a bounded time to drain the pending sample, catch up and
+// write the result hold. The act's own capture can use all of its deadline,
+// so give the encoder at least the same reserve after the result is ready.
+func (rs *recStep) end(ctx context.Context, end time.Time, after *record.Frame, delivered int) error {
+	if rs.encoded != nil {
+		budget := min(recordFrameTime, max(captureReserve, time.Until(end)))
+		drain, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		defer rs.step.BoundWrites(drain)()
+		<-rs.encoded
+	}
+	return rs.step.End(after, rs.finishAt, delivered)
 }
 
 // stopRecording finishes the recording, and returns the line of the result that tells what it saved. limit, when set,
@@ -245,7 +267,7 @@ func (s *Server) stopRecording(ctx context.Context, rec *record.Recording, limit
 	if !s.takeRecording(rec) {
 		return ""
 	}
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFinishTime)
+	finish, cancel := context.WithTimeout(ctx, recordFinishTime)
 	defer cancel()
 	files, err := rec.Finish(finish)
 	if err != nil {
@@ -353,6 +375,9 @@ func (s *Server) afterFrame(ctx context.Context, window string, since time.Time)
 	if last != nil && !last.frame.At.Before(since) {
 		return last.frame
 	}
+	if ctx.Err() != nil || s.stopping() {
+		return nil
+	}
 	f, err := s.recordShot(ctx, window)
 	if err != nil {
 		return nil
@@ -406,15 +431,28 @@ func (s *Server) recordShot(ctx context.Context, window string) (*record.Frame, 
 	return f, nil
 }
 
-// sample records frames of the window for video mode until the returned function is called or until, at most fps a
-// second, and fewer when a frame takes long, so that the recording takes at most half of Hyprland's time. A frame that
-// is being rendered when it stops is waited for, since the plugin would write its file after the server deleted it.
-func (s *Server) sample(window string, step *record.Step, until time.Time, immediate bool) func() {
+// sample runs one capture at a time until stopped or the deadline. The stop function waits for an in-flight
+// capture, since the plugin would otherwise write its file after the server deleted it. Only the end of the
+// step needs to wait for the encoder as well.
+func (s *Server) sample(window string, step *record.Step, until time.Time, immediate bool) (func(), <-chan struct{}) {
 	ctx, cancel := context.WithDeadline(context.Background(), until)
 	stop, done := make(chan struct{}), make(chan struct{})
+	// A single sender can fill the slot only after the encoder has taken its
+	// previous contents. Don't render another window just to discard a sample.
+	pending := make(chan *record.Frame, 1)
+	encoded := make(chan struct{})
+	go func() {
+		defer close(encoded)
+		for f := range pending {
+			if !step.Sample(f) {
+				return
+			}
+		}
+	}()
 	interval := time.Second / time.Duration(max(1, s.cfg.Record.FPS))
 	go func() {
 		defer close(done)
+		defer close(pending)
 		defer cancel()
 		next := time.Now().Add(interval)
 		if immediate {
@@ -429,24 +467,33 @@ func (s *Server) sample(window string, step *record.Step, until time.Time, immed
 			case <-ctx.Done():
 				timer.Stop()
 				return
+			case <-encoded:
+				timer.Stop()
+				return
 			case <-timer.C:
+			}
+			if len(pending) != 0 {
+				next = time.Now().Add(interval)
+				continue
 			}
 			t0 := time.Now()
 			f, err := s.recordShot(ctx, window)
+			// Leave at least one capture's worth of time free between requests. The encoder's
+			// time drawing overlays or waiting for ffmpeg does not use Hyprland.
+			next = t0.Add(max(interval, 2*time.Since(t0)))
 			if err != nil {
 				if ctx.Err() != nil || asToolError(err).Code == "window_gone" {
 					return
 				}
-			} else {
-				step.Sample(f)
+				continue
 			}
-			next = t0.Add(max(interval, 2*time.Since(t0)))
+			pending <- f
 		}
 	}()
 	return func() {
 		close(stop)
 		<-done
-	}
+	}, encoded
 }
 
 // recordMarks are the actions of a batch as the recording draws them, in window-local logical pixels.

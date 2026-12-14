@@ -50,6 +50,8 @@ func (st *Step) lastPointer() *[2]float64 {
 // overlayAt draws the input as it is at t, for video: the actions that began by then, a ripple and a chip for a moment
 // after each, and a path as far as the pointer has gone along it.
 func (st *Step) overlayAt(t time.Time) overlay {
+	st.marksMu.Lock()
+	defer st.marksMu.Unlock()
 	ov := overlay{caption: st.rec.caption}
 	if p, ok := st.rec.pointer[st.window]; ok {
 		ov.pointer = &p

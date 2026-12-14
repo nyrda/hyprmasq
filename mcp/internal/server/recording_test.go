@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/draw"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/nyrda/hyprmasq/mcp/internal/record"
 )
 
@@ -263,25 +265,145 @@ func TestSessionEndSavesTheRecording(t *testing.T) {
 	}
 }
 
+// Both a client cancelling a call and a session ending cancel the running
+// act. Neither should discard the steps already recorded.
+func TestCancelledVideoAct(t *testing.T) {
+	for _, which := range []string{"call", "session"} {
+		t.Run(which, func(t *testing.T) {
+			e, dir := recordingEnv(t)
+			e.window("0xa1", "1a", 320, 200)
+			if res := e.act(`{"window":"0xa1","record":"video"}`); res.IsError {
+				t.Fatal(text(res))
+			}
+			path := e.server.recording().Path()
+			waits := len(e.fake.requestsMatching("j/hyprmasq wait"))
+			e.fake.with(func() { e.fake.onWait = blockingWait(make(chan struct{})) })
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			done := make(chan *mcp.CallToolResult, 1)
+			go func() {
+				args := json.RawMessage(`{"window":"0xa1","wait":{"expect_change":false,"quiet_ms":5000}}`)
+				done <- e.server.run(ctx, &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Arguments: args}}, e.server.actTool)
+			}()
+			if !e.waitFor(func() bool { return len(e.fake.requestsMatching("j/hyprmasq wait")) > waits }) {
+				t.Fatal("the second act never waited")
+			}
+			if which == "session" {
+				e.server.Shutdown(t.Context())
+			} else {
+				cancel()
+			}
+			if res := <-done; !strings.Contains(text(res), "cancelled") || strings.Contains(text(res), "recording failed") {
+				t.Fatal(text(res))
+			}
+			if which == "call" {
+				e.fake.with(func() { e.fake.onWait = nil })
+				if res := e.act(`{"window":"0xa1","capture":"window"}`); res.IsError {
+					t.Fatal(text(res))
+				}
+				if res := e.act(`{"window":"0xa1","record":"stop"}`); !strings.Contains(text(res), "recording saved: "+path) {
+					t.Fatal(text(res))
+				}
+			}
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(path) {
+				t.Fatalf("want only %s, got %v, %v", path, entries, err)
+			}
+			if duration, _ := strconv.ParseFloat(probe(t, path, "duration"), 64); duration < 2 {
+				t.Fatalf("lost the first step, duration %v", duration)
+			}
+		})
+	}
+}
+
+// The act's own capture can finish past the deadline. Reuse its frame
+// without a new render and give the encoder time to write it.
+func TestVideoLateResult(t *testing.T) {
+	e, _ := recordingEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	if res := e.act(`{"window":"0xa1","record":"video"}`); res.IsError {
+		t.Fatal(text(res))
+	}
+	rec := e.server.recording()
+	step, err := rec.Begin("0xa1", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded := make(chan struct{})
+	close(encoded)
+	end := time.Now().Add(-time.Second)
+	rs := &recStep{step: step, encoded: encoded, finishAt: end}
+	frame := &record.Frame{Image: image.NewNRGBA(image.Rect(0, 0, 320, 200)), Scale: 1, At: time.Now()}
+	e.server.noteFrame("0xa1", frame, nil, nil)
+	expired, cancel := context.WithDeadline(t.Context(), end)
+	defer cancel()
+	after := e.server.afterFrame(expired, "0xa1", rs.finishAt)
+	if after != frame {
+		t.Fatal("the result was not reused")
+	}
+	if err := rs.end(t.Context(), end, after, 0); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.act(`{"window":"0xa1","record":"stop"}`); !strings.Contains(text(res), "2 steps") {
+		t.Fatal(text(res))
+	}
+	if duration, _ := strconv.ParseFloat(probe(t, rec.Path(), "duration"), 64); duration < 3 {
+		t.Fatalf("lost a step, duration %v", duration)
+	}
+}
+
+// An automatic stop needs time to remux and make the GIF even if the
+// recording reached its limit on an act with a short deadline.
+func TestVideoLimitSavesPastDeadline(t *testing.T) {
+	wrapper := filepath.Join(t.TempDir(), "ffmpeg")
+	const script = `#!/bin/sh
+case " $* " in
+    *" +faststart "*) sleep 2 ;;
+esac
+exec ffmpeg "$@"
+`
+	if err := os.WriteFile(wrapper, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e, dir := recordingEnv(t, func(o *record.Options) { o.FFmpeg, o.GIF, o.MaxSteps = wrapper, true, 1 })
+	e.window("0xa1", "1a", 320, 200)
+	res := e.act(`{"window":"0xa1","record":"video","deadline_ms":1800}`)
+	if res.IsError || !strings.Contains(text(res), "recording stopped at its limit of 1 step and saved: "+dir) {
+		t.Fatal(text(res))
+	}
+	for _, ext := range []string{"mp4", "gif"} {
+		paths, _ := filepath.Glob(filepath.Join(dir, "*."+ext))
+		if len(paths) != 1 || strings.HasSuffix(paths[0], ".part.mp4") || probe(t, paths[0], "width") == "" {
+			t.Fatalf("missing finished %s, got %v", ext, paths)
+		}
+	}
+}
+
 // Video mode records the window while the act runs, at real speed, also what it shows only during the wait.
 func TestVideoRecordsTheActAtRealSpeed(t *testing.T) {
 	slow(t)
 	e, _ := recordingEnv(t)
+	e.server.cfg.NewWindowGrace = 500 * time.Millisecond
 	dark := func(x, y float64) uint8 { return 20 }
 	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = dark })
-	waited := false
 	e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
-		if !waited {
-			waited = true
+		if args["ignore"] != "animations" {
 			// Light for a moment during the act's wait, dark again before its end, so only frames during the wait
 			// show it.
 			e.fake.with(func() { w.Paint = func(x, y float64) uint8 { return 230 } })
-			time.Sleep(1500 * time.Millisecond)
+			time.Sleep(time.Second)
 			e.fake.with(func() { w.Paint = dark })
 			time.Sleep(500 * time.Millisecond)
+		} else {
+			// A second change only during the watch for late redraws.
+			e.fake.with(func() { w.Paint = func(x, y float64) uint8 { return 120 } })
+			time.Sleep(500 * time.Millisecond)
+			e.fake.with(func() { w.Paint = dark })
 		}
 		var reply string
-		e.fake.with(func() { reply = quietReply(w) })
+		e.fake.with(func() {
+			reply = quietReply(w)
+			w.Commits += 3
+		})
 		return reply
 	}
 	res := e.act(`{"window":"0xa1","actions":[["key","a"]],"record":"video"}`)
@@ -306,8 +428,147 @@ func TestVideoRecordsTheActAtRealSpeed(t *testing.T) {
 	for i := 0; i < len(out); i += 4 {
 		middle = append(middle, out[i])
 	}
-	if first, last := middle[0], middle[len(middle)-1]; first > 40 || last > 40 || slices.Max(middle) < 200 {
+	watched := slices.ContainsFunc(middle, func(v uint8) bool { return v > 90 && v < 150 })
+	if first, last := middle[0], middle[len(middle)-1]; first > 40 || last > 40 || slices.Max(middle) < 200 || !watched {
 		t.Errorf("the middle of the frames is %v", middle)
+	}
+}
+
+// Hold the encoder partway through its first frame. Input timing and the act's
+// result capture must still proceed, with at most one more capture queued.
+func TestVideoSlowEncoder(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	const script = `#!/bin/sh
+case " $* " in
+    *" rawvideo "*) ;;
+    *) exit 0 ;;
+esac
+head -c 1 > "$0.raw"
+touch "$0.ready"
+while [ ! -e "$0.release" ]; do sleep 0.01; done
+exec cat >> "$0.raw"
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := newTestEnv(t)
+	w := e.window("0xa1", "1a", 160, 100, func(w *fakeWindow) {
+		w.Paint = func(x, y float64) uint8 { return uint8(w.Frames) }
+	})
+	const fps = 20
+	e.server.cfg.Record = record.Options{Dir: dir, FFmpeg: ffmpeg, FPS: fps}
+	r, err := record.Start(record.Video, e.server.cfg.Record, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Abort()
+	before, err := e.server.recordShot(t.Context(), "0xa1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before.At = time.Now().Add(-time.Second / fps)
+	step, err := r.Begin("0xa1", before, []record.Mark{{Kind: "keys", Label: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := &recStep{step: step}
+	rs.stopSampling, rs.encoded = e.server.sample("0xa1", step, time.Now().Add(4*time.Second), true)
+	defer rs.finishing()
+	defer os.WriteFile(ffmpeg+".release", nil, 0o600)
+	frames := func() (n int) {
+		e.fake.with(func() { n = w.Frames })
+		return n
+	}
+	if !e.waitFor(func() bool {
+		_, err := os.Stat(ffmpeg + ".ready")
+		return err == nil
+	}) {
+		t.Fatal("the encoder never started reading the first frame")
+	}
+	// One initial shot, one being encoded, one pending. Give the sampler
+	// several more ticks while the pipe stays blocked.
+	if !e.waitFor(func() bool { return frames() >= 3 }) {
+		t.Fatal("no sample queued while the encoder was busy")
+	}
+	time.Sleep(3 * time.Second / fps)
+	if n := frames(); n != 3 {
+		t.Fatalf("got %d captures while the encoder was blocked, want 3", n)
+	}
+	done := make(chan struct{})
+	go func() {
+		rs.inputStarted(time.Now(), []inputStep{{Argv: []string{"key", "a"}}})
+		rs.finishing()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("input or stopping capture waited for the encoder")
+	}
+	if err := os.WriteFile(ffmpeg+".release", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	<-rs.encoded
+	if err := step.End(nil, rs.finishAt, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Finish(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(ffmpeg + ".raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []byte
+	for i := 0; i < len(raw); i += 320 * 240 * 4 {
+		seen = append(seen, raw[i])
+	}
+	want := int(rs.finishAt.Sub(before.At)*fps/time.Second) + 2*fps
+	if len(seen) != want {
+		t.Fatalf("got %d frames, want %d", len(seen), want)
+	}
+	got := slices.Compact(seen)
+	if !slices.Equal(got, []byte{1, 2, 3}) {
+		t.Fatalf("want the initial, in-flight and queued captures, got %v", got)
+	}
+}
+
+// Each read completes well within the per-write timeout. Catch-up and the
+// result hold together would take several seconds longer than the act allows.
+func TestVideoSlowProgress(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	const script = `#!/bin/sh
+while [ "$(head -c 307200 | wc -c)" -eq 307200 ]; do
+    echo frame >> "$0.frames"
+    sleep 0.15
+done
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := newTestEnv(t)
+	// A 320 by 200 frame with a 40 pixel bar, four bytes per pixel.
+	e.window("0xa1", "1a", 160, 100)
+	e.server.cfg.Record = record.Options{Dir: dir, FFmpeg: ffmpeg, FPS: 20, MaxSteps: 100}
+	e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+		time.Sleep(600 * time.Millisecond)
+		var reply string
+		e.fake.with(func() { reply = quietReply(w) })
+		return reply
+	}
+	start := time.Now()
+	res := e.act(`{"window":"0xa1","record":"video","wait":{"expect_change":false,"quiet_ms":600},"capture":"window","deadline_ms":2000}`)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("the slow encoder held the act for %v", took)
+	}
+	if res.IsError || get(t, res, "shot.id") != "s1" || !strings.Contains(text(res), "recording failed and stopped") ||
+		!strings.Contains(text(res), "deadline exceeded") || e.server.recording() != nil {
+		t.Fatal(text(res))
+	}
+	if data, err := os.ReadFile(ffmpeg + ".frames"); err != nil || len(strings.Fields(string(data))) < 2 {
+		t.Fatalf("the encoder read fewer than two frames: %q, %v", data, err)
 	}
 }
 

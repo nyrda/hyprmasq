@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,11 +19,16 @@ import (
 	"time"
 )
 
+type framePipe interface {
+	io.WriteCloser
+	SetWriteDeadline(time.Time) error
+}
+
 // An encoder is the ffmpeg that writes the video while it is recorded, from raw RGBA frames on its stdin. It writes a
 // fragmented MP4, which plays up to its last fragment also when ffmpeg never finishes it.
 type encoder struct {
 	cmd    *exec.Cmd
-	stdin  *os.File
+	stdin  framePipe
 	stderr *tail
 	// Closed once ffmpeg has exited, with its exit in err.
 	exited chan struct{}
@@ -35,14 +42,21 @@ const writeTimeout = 5 * time.Second
 func startEncoder(ffmpeg, path string, width, height, rate int, mode Mode) (*encoder, error) {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostats",
 		"-f", "rawvideo", "-pix_fmt", "rgba", "-s", fmt.Sprintf("%dx%d", width, height), "-framerate", strconv.Itoa(rate), "-i", "pipe:0",
-		"-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-g", strconv.Itoa(2 * rate)}
+		"-an", "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", "-g", strconv.Itoa(2 * rate)}
 	if mode == Slides {
-		args = append(args, "-tune", "stillimage")
+		args = append(args, "-preset", "veryfast", "-tune", "stillimage")
+	} else {
+		// Leave CPU time for the window. Keep B-frames to compress repeated
+		// pictures, which a real-time recording often has between captures.
+		args = append(args, "-preset", "ultrafast", "-bf", "3")
+		args = append(args, "-filter_threads", "1", "-threads", strconv.Itoa(min(3, max(1, runtime.NumCPU()-1))))
 	}
 	args = append(args, "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y", path)
 	cmd := exec.Command(ffmpeg, args...)
 	// A signal to the server's process group, such as the client's Ctrl+C, leaves ffmpeg to finish the video.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// A wrapper may leave a child holding stderr when it is killed.
+	cmd.WaitDelay = time.Second
 	// A pipe of its own, whose writes can time out, which those of cmd.StdinPipe cannot.
 	frames, stdin, err := os.Pipe()
 	if err != nil {
@@ -64,9 +78,27 @@ func startEncoder(ffmpeg, path string, width, height, rate int, mode Mode) (*enc
 	return e, nil
 }
 
-func (e *encoder) write(pix []byte) error {
+func (e *encoder) write(ctx context.Context, pix []byte) error {
+	if err := context.Cause(ctx); err != nil {
+		return fmt.Errorf("ffmpeg did not keep up with the recording: %w", err)
+	}
+	// Interrupt just this write. A timeout racing a completed frame must
+	// leave the pipe usable for the next step. Wait for any callback before
+	// the next write resets the deadline.
 	e.stdin.SetWriteDeadline(time.Now().Add(writeTimeout))
-	if _, err := e.stdin.Write(pix); err != nil {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		e.stdin.SetWriteDeadline(time.Now())
+		close(done)
+	})
+	_, err := e.stdin.Write(pix)
+	if !stop() {
+		<-done
+	}
+	if err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return fmt.Errorf("ffmpeg did not keep up with the recording: %w", cause)
+		}
 		if errors.Is(err, os.ErrDeadlineExceeded) {
 			e.kill()
 			return fmt.Errorf("ffmpeg read no frame for %v, and was stopped", writeTimeout)
@@ -74,6 +106,7 @@ func (e *encoder) write(pix []byte) error {
 		// ffmpeg stopped reading, so it has exited or is about to: its message says why.
 		select {
 		case <-e.exited:
+		case <-ctx.Done():
 		case <-time.After(time.Second):
 		}
 		return e.failure(err)
@@ -93,7 +126,9 @@ func (e *encoder) close(ctx context.Context) error {
 	e.stdin.Close()
 	select {
 	case <-e.exited:
-		if e.err != nil {
+		// Wrappers must wait for ffmpeg. After a successful exit another
+		// child holding stderr open need not prevent us from saving the file.
+		if e.err != nil && !errors.Is(e.err, exec.ErrWaitDelay) {
 			return e.failure(e.err)
 		}
 		return nil
@@ -135,9 +170,10 @@ func (t *tail) String() string {
 func run(ctx context.Context, ffmpeg string, args ...string) error {
 	cmd := exec.CommandContext(ctx, ffmpeg, append([]string{"-hide_banner", "-loglevel", "error", "-nostats", "-nostdin"}, args...)...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if ctx.Err() != nil {
 			return fmt.Errorf("ffmpeg did not finish in time: %w", ctx.Err())
 		}
