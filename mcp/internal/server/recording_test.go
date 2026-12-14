@@ -320,7 +320,7 @@ func TestVideoRecordsTheActAtRealSpeed(t *testing.T) {
 }
 
 // Hold the encoder partway through its first frame. Input timing and the act's
-// result capture must still proceed, and only the latest pending sample survives.
+// result capture must still proceed, with at most one more capture queued.
 func TestVideoSlowEncoder(t *testing.T) {
 	dir := t.TempDir()
 	ffmpeg := filepath.Join(dir, "ffmpeg")
@@ -371,11 +371,14 @@ exec cat >> "$0.raw"
 	}) {
 		t.Fatal("the encoder never started reading the first frame")
 	}
-	// The encoder may have missed a sample before it started. Give it several
-	// more while it is blocked so the pending frame must be replaced.
-	atReady := frames()
-	if !e.waitFor(func() bool { return frames() >= atReady+3 }) {
-		t.Fatal("sampling stalled while writing the first frame")
+	// One initial shot, one being encoded, one pending. Give the sampler
+	// several more ticks while the pipe stays blocked.
+	if !e.waitFor(func() bool { return frames() >= 3 }) {
+		t.Fatal("no sample queued while the encoder was busy")
+	}
+	time.Sleep(3 * time.Second / fps)
+	if n := frames(); n != 3 {
+		t.Fatalf("got %d captures while the encoder was blocked, want 3", n)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -411,8 +414,46 @@ exec cat >> "$0.raw"
 		t.Fatalf("got %d frames, want %d", len(seen), want)
 	}
 	got := slices.Compact(seen)
-	if len(got) != 3 || got[0] != 1 || got[1] < 2 || int(got[1]) > atReady || int(got[2]) != frames() {
-		t.Fatalf("want the first capture, one from 2 to %d and the last of %d, got %v", atReady, frames(), got)
+	if !slices.Equal(got, []byte{1, 2, 3}) {
+		t.Fatalf("want the initial, in-flight and queued captures, got %v", got)
+	}
+}
+
+// Each read completes well within the per-write timeout. Catch-up and the
+// result hold together would take several seconds longer than the act allows.
+func TestVideoSlowProgress(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	const script = `#!/bin/sh
+while [ "$(head -c 307200 | wc -c)" -eq 307200 ]; do
+    echo frame >> "$0.frames"
+    sleep 0.15
+done
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := newTestEnv(t)
+	// A 320 by 200 frame with a 40 pixel bar, four bytes per pixel.
+	e.window("0xa1", "1a", 160, 100)
+	e.server.cfg.Record = record.Options{Dir: dir, FFmpeg: ffmpeg, FPS: 20, MaxSteps: 100}
+	e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+		time.Sleep(600 * time.Millisecond)
+		var reply string
+		e.fake.with(func() { reply = quietReply(w) })
+		return reply
+	}
+	start := time.Now()
+	res := e.act(`{"window":"0xa1","record":"video","wait":{"expect_change":false,"quiet_ms":600},"capture":"window","deadline_ms":2000}`)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("the slow encoder held the act for %v", took)
+	}
+	if res.IsError || get(t, res, "shot.id") != "s1" || !strings.Contains(text(res), "recording failed and stopped") ||
+		!strings.Contains(text(res), "deadline exceeded") || e.server.recording() != nil {
+		t.Fatal(text(res))
+	}
+	if data, err := os.ReadFile(ffmpeg + ".frames"); err != nil || len(strings.Fields(string(data))) < 2 {
+		t.Fatalf("the encoder read fewer than two frames: %q, %v", data, err)
 	}
 }
 

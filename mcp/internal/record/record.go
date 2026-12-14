@@ -94,6 +94,11 @@ type Recording struct {
 	path, part, gifPath string
 	ffmpeg              string
 
+	// A step or Finish can run out of time while the writer holds mu. Closing
+	// the pipe must be possible without taking that lock.
+	writes     context.Context
+	stopWrites context.CancelCauseFunc
+
 	mu      sync.Mutex
 	canvas  *canvas
 	enc     *encoder
@@ -145,6 +150,7 @@ func Start(mode Mode, opts Options, now time.Time) (*Recording, error) {
 	}
 	r := &Recording{mode: mode, opts: opts, ffmpeg: ffmpeg, pointer: map[string][2]float64{},
 		path: filepath.Join(dir, name+".mp4"), part: filepath.Join(dir, name+".part.mp4")}
+	r.writes, r.stopWrites = context.WithCancelCause(context.Background())
 	r.rate = slidesRate
 	if mode == Video {
 		r.rate = opts.FPS
@@ -228,6 +234,12 @@ func ExpandDir(dir string, getenv func(string) string) (string, error) {
 func (r *Recording) Path() string { return r.path }
 
 func (r *Recording) Mode() Mode { return r.mode }
+
+// BoundWrites interrupts even an in-flight write when ctx ends. Disarm it
+// before cancelling ctx on success. A false return means the timeout won.
+func (r *Recording) BoundWrites(ctx context.Context) func() bool {
+	return context.AfterFunc(ctx, func() { r.stopWrites(ctx.Err()) })
+}
 
 // SetCaption shows text from the next step on, until another caption. "" removes it.
 func (r *Recording) SetCaption(text string) {
@@ -335,6 +347,7 @@ func (r *Recording) ensureCanvas(f *Frame) error {
 		return err
 	}
 	r.canvas, r.enc = c, enc
+	context.AfterFunc(r.writes, func() { enc.stdin.Close() })
 	if r.gifPath != "" {
 		dir, err := os.MkdirTemp(filepath.Dir(r.path), "."+strings.TrimSuffix(filepath.Base(r.path), ".mp4")+"-gif-")
 		if err != nil {
@@ -384,6 +397,12 @@ func (st *Step) push(f *Frame) {
 func (st *Step) writeUntil(t time.Time) {
 	r := st.rec
 	target := int(t.Sub(st.t0) * time.Duration(r.rate) / time.Second)
+	// Without actions, the picture and caption stay the same between samples.
+	if len(st.marks) == 0 && st.written < target && r.err == nil {
+		r.write(r.canvas.videoFrame(st.current, st.overlayResult()), target-st.written)
+		st.written = target
+		return
+	}
 	for ; st.written < target && r.err == nil; st.written++ {
 		at := st.t0.Add(time.Duration(st.written) * time.Second / time.Duration(r.rate))
 		r.write(r.canvas.videoFrame(st.current, st.overlayAt(at)), 1)
@@ -518,7 +537,7 @@ func (r *Recording) write(img *image.RGBA, count int) {
 		return
 	}
 	for range count {
-		if err := r.enc.write(img.Pix); err != nil {
+		if err := r.enc.write(r.writes, img.Pix); err != nil {
 			r.fail(err)
 			return
 		}
@@ -542,6 +561,7 @@ type Files struct {
 // as players on the web want it, and the GIF is made. A recording that failed keeps what ffmpeg wrote, and the error
 // names the file.
 func (r *Recording) Finish(ctx context.Context) (Files, error) {
+	defer r.BoundWrites(ctx)()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.done {

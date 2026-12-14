@@ -117,6 +117,35 @@ with subtest("hyprmasq-mcp captures the result while the video encoder is blocke
     assert float(rec_video["duration"]) >= 2.6 and int(rec_video["nb_read_frames"]) >= 26, rec_video
     assert snapshot() == (94, rec_user), snapshot()
 
+with subtest("hyprmasq-mcp stops a slow video encoder at the act's deadline"):
+    # Read a frame at a time, always well within the timeout for one write.
+    # Even just the result hold would take 10 frames at half a second each.
+    rec_throttle = "\n".join([
+        '#!/bin/sh',
+        'case " $* " in',
+        '    *" rawvideo "*)',
+        '        frame=$((640 * 520 * 4))',
+        '        while [ "$(head -c "$frame" | wc -c)" -eq "$frame" ]; do',
+        '            echo frame >> /tmp/hm-r-reads',
+        '            sleep 0.5',
+        '        done',
+        '        exit 0 ;;',
+        'esac',
+        'exec ffmpeg "$@"',
+    ])
+    alice(f"printf %s {shlex.quote(rec_throttle)} > /tmp/hm-r-throttle && chmod +x /tmp/hm-r-throttle")
+    rec_config = '[record]\ndir = "/tmp/hm-r-limited"\nffmpeg = "/tmp/hm-r-throttle"\n'
+    alice(f"printf %s {shlex.quote(rec_config)} > /tmp/hm-r-limited.toml")
+    rec_limited = Mcp("rec-limited", "--config", "/tmp/hm-r-limited.toml")
+    rec_limited.initialize()
+    rec_result = rec_limited.call("act", {"window": rec_two, "record": "video", "capture": "window", "deadline_ms": 2000, "wait": {"expect_change": False, "quiet_ms": 600}})
+    assert not rec_result.is_error and rec_result.data["shot"]["id"] == "s1", rec_result
+    assert "recording failed and stopped" in rec_result.data["recording"] and "deadline exceeded" in rec_result.text, rec_result
+    assert rec_result.received - rec_result.sent < 4 and len(machine.succeed("cat /tmp/hm-r-reads").split()) >= 2, rec_result
+    refused(rec_limited.call("act", {"window": rec_two, "record": "stop"}), "invalid_arguments")
+    assert rec_limited.stop() == 0
+    assert snapshot() == (94, rec_user), snapshot()
+
 with subtest("hyprmasq-mcp saves the recording when the session ends"):
     rec_count = len(rec_files())
     rec_ended = rec_agent.call("act", {"window": rec_two, "actions": rec_typed("echo end"), "record": "slides"})

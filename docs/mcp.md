@@ -582,10 +582,10 @@ without actions to wait for a change. You can include actions in the
 
 - **video** plays each step at real speed and holds its result for a second.
   `record.fps` sets the MP4 frame rate and the sampling limit (10 frames per
-  second by default, configurable from 1 to 30). When rendering is slow,
-  the server samples less often and repeats frames to keep time. It can
-  miss brief changes. Capture continues while the encoder works. If it
-  falls behind, only the newest frame waits for it.
+  second by default, configurable from 1 to 30). While the encoder works,
+  one more frame can wait for it. Until the encoder takes that frame, the
+  server skips further captures. When capture or encoding is slow, the
+  video repeats frames to keep time and can miss brief changes.
 - **slides** mode uses the stills that `act` already captures. It shows
   the input drawn on the starting frame for a second, then the result for
   a second and a half, longer for a new caption that needs time to read.
@@ -609,11 +609,20 @@ with `recording_failed`. A recording stops itself after `record.max-steps`
 steps or `record.max-minutes` minutes of video and says so in that act's
 result, and when the session ends, the server saves it as a stop would.
 
+After a video step, the encoder has up to five seconds to catch up and write
+the result, within the time left in `deadline_ms`. If it runs out of time,
+the act still returns its result and reports that the recording stopped.
+The server keeps the partial video. A short recording may have ended before
+ffmpeg wrote the first playable fragment.
+
 The video is a silent H.264 MP4 in `record.dir`, `~/Videos/hyprmasq` by
 default, named after the time the recording started. The first frame sets
 the size of the picture above the caption bar. A bigger window is shrunk to
 fit, and a smaller one is centred. Enable `record.gif` in the
 [configuration](#configuration) to save a GIF of the steps next to the MP4.
+Video mode uses x264's `ultrafast` preset with up to three B-frames to reduce
+CPU use during capture. This can produce larger files.
+
 While the recording runs, ffmpeg writes a fragmented `.part.mp4`, which plays
 up to its last fragment even when the server is killed. The agent passes no
 path, and the server never deletes a recording.

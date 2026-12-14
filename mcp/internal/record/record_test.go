@@ -40,6 +40,15 @@ func TestVideoCanvas(t *testing.T) {
 	if slide.RGBAAt(10, 10) != (color.RGBA{255, 255, 255, 255}) {
 		t.Fatal("drawing video changed a slide")
 	}
+	// A full-size capture can still have transparent rows. Neither the old
+	// overlay nor the previous picture may show through.
+	full := &Frame{Image: image.NewNRGBA(first.Image.Rect)}
+	draw.Draw(full.Image, image.Rect(0, 1, 64, 32), image.White, image.Point{}, draw.Src)
+	plain := c.videoFrame(full, overlay{})
+	if plain.RGBAAt(12, 0) != backdrop || plain.RGBAAt(12, 1) != (color.RGBA{255, 255, 255, 255}) ||
+		!bytes.Equal(plain.Pix, c.compose(full, overlay{}).Pix) {
+		t.Fatal("the passive frame retained pixels from an earlier frame")
+	}
 }
 
 // fakeFFmpeg writes a script that stands in for ffmpeg, and returns options that run it.
@@ -118,6 +127,42 @@ func TestEncoderThatHangs(t *testing.T) {
 		t.Errorf("End took %v", took)
 	}
 	finishWithin(t, r, 2*time.Second)
+}
+
+// Finish can expire while a sample still holds the recording lock. Its
+// timeout also has to interrupt that sample, before the final hold.
+func TestFinishInterruptsSample(t *testing.T) {
+	opts := fakeFFmpeg(t, `head -c 1 >/dev/null
+touch "$0.ready"
+exec sleep 60`)
+	r, err := Start(Video, opts, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Abort()
+	before := bigFrame()
+	st, err := r.Begin("0xa1", before, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := bigFrame()
+	next.At = before.At.Add(time.Second)
+	done := make(chan bool, 1)
+	go func() { done <- st.Sample(next) }()
+	for start := time.Now(); !exists(opts.FFmpeg + ".ready"); {
+		if time.Since(start) > 3*time.Second {
+			t.Fatal("the encoder never started reading")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	start := time.Now()
+	err = finishWithin(t, r, 100*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "deadline exceeded") || <-done {
+		t.Fatalf("the sample was not interrupted: %v", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("Finish waited %v for the sample", took)
+	}
 }
 
 // Recordings that start in the same second get names of their own, also in two sessions.

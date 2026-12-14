@@ -132,6 +132,11 @@ func (c *canvas) videoFrame(f *Frame, ov overlay) *image.RGBA {
 	if c.video == nil {
 		c.video = image.NewRGBA(image.Rect(0, 0, c.width, c.height))
 	}
+	if ov.pointer == nil && len(ov.paths)+len(ov.ripples)+len(ov.chips) == 0 && ov.caption == "" {
+		// Passive video needs no extra copy for the overlay.
+		c.drawBase(c.video, f)
+		return c.video
+	}
 	return c.composeInto(c.video, f, ov)
 }
 
@@ -140,7 +145,7 @@ func (c *canvas) composeInto(img *image.RGBA, f *Frame, ov overlay) *image.RGBA 
 		if c.base == nil {
 			c.base = image.NewRGBA(img.Rect)
 		}
-		c.drawBase(f)
+		c.drawBase(c.base, f)
 		c.baseOf = f
 	}
 	copy(img.Pix, c.base.Pix)
@@ -173,12 +178,14 @@ func (c *canvas) composeInto(img *image.RGBA, f *Frame, ov overlay) *image.RGBA 
 }
 
 // drawBase draws the frame on the backdrop, and the empty bar.
-func (c *canvas) drawBase(f *Frame) {
-	img := c.base
+func (c *canvas) drawBase(img *image.RGBA, f *Frame) {
 	p := c.place(f)
 	w, h := f.Image.Rect.Dx(), f.Image.Rect.Dy()
 	at := image.Pt(int(math.Round(p.offset[0])), int(math.Round(p.offset[1])))
-	draw.Draw(img, image.Rect(0, 0, c.frameW, c.frameH), image.NewUniform(backdrop), image.Point{}, draw.Src)
+	full := w == c.frameW && h == c.frameH
+	if !full {
+		draw.Draw(img, image.Rect(0, 0, c.frameW, c.frameH), image.NewUniform(backdrop), image.Point{}, draw.Src)
+	}
 	draw.Draw(img, image.Rect(0, c.frameH, c.width, c.height), image.NewUniform(barColor), image.Point{}, draw.Src)
 	if p.scale == 1 {
 		// NRGBA and RGBA have identical bytes for opaque pixels. A rounded window size
@@ -189,7 +196,11 @@ func (c *canvas) drawBase(f *Frame) {
 			if row.Opaque() {
 				copy(img.Pix[img.PixOffset(at.X, at.Y+y):], row.Pix)
 			} else {
-				draw.Draw(img, row.Rect.Add(image.Pt(at.X, at.Y+y)), &row, image.Point{}, draw.Over)
+				dst := row.Rect.Add(image.Pt(at.X, at.Y+y))
+				if full {
+					draw.Draw(img, dst, image.NewUniform(backdrop), image.Point{}, draw.Src)
+				}
+				draw.Draw(img, dst, &row, image.Point{}, draw.Over)
 			}
 		}
 	} else {

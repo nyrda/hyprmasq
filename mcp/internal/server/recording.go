@@ -160,7 +160,8 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 	if err := s.recordCheck(r); err != nil {
 		return refuse(asToolError(err))
 	}
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFrameTime)
+	end := start.Add(r.deadline)
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(time.Until(end), recordFrameTime))
 	defer cancel()
 
 	if starting {
@@ -203,7 +204,7 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		default:
 			rs = &recStep{step: step}
 			if rec.Mode() == record.Video {
-				rs.stopSampling, rs.encoded = s.sample(window, step, start.Add(r.deadline-captureReserve), before == nil)
+				rs.stopSampling, rs.encoded = s.sample(window, step, end.Add(-captureReserve), before == nil)
 			}
 			r.rec = rs
 		}
@@ -211,6 +212,12 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 
 	res := s.act(ctx, r, start, p)
 
+	recordCtx := context.WithoutCancel(ctx)
+	if rec.Mode() == record.Video {
+		var cancel context.CancelFunc
+		recordCtx, cancel = context.WithDeadline(ctx, end)
+		defer cancel()
+	}
 	if rs != nil {
 		rs.finishing()
 		out, _ := res.StructuredContent.(*actOut)
@@ -219,24 +226,32 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		if out != nil && out.Actions != nil && out.Actions.Delivery != "none" {
 			delivered = out.Actions.Done
 		}
+		// Share one deadline across the pending sample, catch-up frames and
+		// result hold. A slow reader can make progress on every write and
+		// still fall arbitrarily far behind.
+		capture, cancel := context.WithTimeout(recordCtx, recordFrameTime)
 		var after *record.Frame
-		if out == nil || !out.WindowClosed {
-			// The act may have taken longer than the frame before it was given.
-			capture, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFrameTime)
+		if (out == nil || !out.WindowClosed) && capture.Err() == nil {
 			after = s.afterFrame(capture, window, rs.finishAt)
-			cancel()
 		}
+		var stop func() bool
 		if rs.encoded != nil {
+			stop = rec.BoundWrites(capture)
 			<-rs.encoded
 		}
-		if err := rs.step.End(after, rs.finishAt, delivered); err != nil {
+		err := rs.step.End(after, rs.finishAt, delivered)
+		if stop != nil && !stop() && err == nil {
+			err = capture.Err()
+		}
+		cancel()
+		if err != nil {
 			line = s.recordingFailed(rec, err)
 		}
 	}
 	if line == "" {
 		switch limit := rec.Limit(); {
 		case r.record == "stop" || limit != "":
-			line = s.stopRecording(ctx, rec, limit)
+			line = s.stopRecording(recordCtx, rec, limit)
 		case starting:
 			line = fmt.Sprintf("recording %s to %s; an act with record \"stop\" saves it", r.record, rec.Path())
 		}
@@ -250,7 +265,7 @@ func (s *Server) stopRecording(ctx context.Context, rec *record.Recording, limit
 	if !s.takeRecording(rec) {
 		return ""
 	}
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordFinishTime)
+	finish, cancel := context.WithTimeout(ctx, recordFinishTime)
 	defer cancel()
 	files, err := rec.Finish(finish)
 	if err != nil {
@@ -417,6 +432,8 @@ func (s *Server) recordShot(ctx context.Context, window string) (*record.Frame, 
 func (s *Server) sample(window string, step *record.Step, until time.Time, immediate bool) (func(), <-chan struct{}) {
 	ctx, cancel := context.WithDeadline(context.Background(), until)
 	stop, done := make(chan struct{}), make(chan struct{})
+	// A single sender can fill the slot only after the encoder has taken its
+	// previous contents. Don't render another window just to discard a sample.
 	pending := make(chan *record.Frame, 1)
 	encoded := make(chan struct{})
 	go func() {
@@ -450,6 +467,10 @@ func (s *Server) sample(window string, step *record.Step, until time.Time, immed
 				return
 			case <-timer.C:
 			}
+			if len(pending) != 0 {
+				next = time.Now().Add(interval)
+				continue
+			}
 			t0 := time.Now()
 			f, err := s.recordShot(ctx, window)
 			// Leave at least one capture's worth of time free between requests. The encoder's
@@ -460,12 +481,6 @@ func (s *Server) sample(window string, step *record.Step, until time.Time, immed
 					return
 				}
 				continue
-			}
-			// Only this goroutine sends. Discard any sample the encoder hasn't taken yet.
-			// The next frame's timestamp preserves the elapsed time across skipped samples.
-			select {
-			case <-pending:
-			default:
 			}
 			pending <- f
 		}

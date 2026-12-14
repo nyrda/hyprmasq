@@ -35,18 +35,21 @@ const writeTimeout = 5 * time.Second
 func startEncoder(ffmpeg, path string, width, height, rate int, mode Mode) (*encoder, error) {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostats",
 		"-f", "rawvideo", "-pix_fmt", "rgba", "-s", fmt.Sprintf("%dx%d", width, height), "-framerate", strconv.Itoa(rate), "-i", "pipe:0",
-		"-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-g", strconv.Itoa(2 * rate)}
+		"-an", "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", "-g", strconv.Itoa(2 * rate)}
 	if mode == Slides {
-		args = append(args, "-tune", "stillimage")
+		args = append(args, "-preset", "veryfast", "-tune", "stillimage")
 	} else {
-		// During live capture, keep color conversion and x264 from starting a
-		// worker per CPU and competing with the application in bursts.
+		// Leave CPU time for the window. Keep B-frames to compress repeated
+		// pictures, which a real-time recording often has between captures.
+		args = append(args, "-preset", "ultrafast", "-bf", "3")
 		args = append(args, "-filter_threads", "1", "-threads", "3")
 	}
 	args = append(args, "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y", path)
 	cmd := exec.Command(ffmpeg, args...)
 	// A signal to the server's process group, such as the client's Ctrl+C, leaves ffmpeg to finish the video.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// A wrapper may leave a child holding stderr when it is killed.
+	cmd.WaitDelay = time.Second
 	// A pipe of its own, whose writes can time out, which those of cmd.StdinPipe cannot.
 	frames, stdin, err := os.Pipe()
 	if err != nil {
@@ -68,9 +71,15 @@ func startEncoder(ffmpeg, path string, width, height, rate int, mode Mode) (*enc
 	return e, nil
 }
 
-func (e *encoder) write(pix []byte) error {
+func (e *encoder) write(ctx context.Context, pix []byte) error {
+	if err := context.Cause(ctx); err != nil {
+		return fmt.Errorf("ffmpeg did not keep up with the recording: %w", err)
+	}
 	e.stdin.SetWriteDeadline(time.Now().Add(writeTimeout))
 	if _, err := e.stdin.Write(pix); err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return fmt.Errorf("ffmpeg did not keep up with the recording: %w", cause)
+		}
 		if errors.Is(err, os.ErrDeadlineExceeded) {
 			e.kill()
 			return fmt.Errorf("ffmpeg read no frame for %v, and was stopped", writeTimeout)
@@ -78,6 +87,7 @@ func (e *encoder) write(pix []byte) error {
 		// ffmpeg stopped reading, so it has exited or is about to: its message says why.
 		select {
 		case <-e.exited:
+		case <-ctx.Done():
 		case <-time.After(time.Second):
 		}
 		return e.failure(err)
