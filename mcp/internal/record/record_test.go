@@ -3,6 +3,7 @@ package record
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -198,6 +199,81 @@ func TestVideoTimeoutBetweenWrites(t *testing.T) {
 	writeStep()
 }
 
+// Unlike a refused step, this one still owes a result frame when its
+// budget expires. Report the missed write even if the pipe is writable.
+func TestVideoTimeoutBeforeResult(t *testing.T) {
+	r, err := Start(Video, fakeFFmpeg(t, "exec cat >/dev/null"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Abort()
+	st, err := r.Begin("0xa1", bigFrame(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	defer st.BoundWrites(expired)()
+	<-st.writes.Done()
+	if err := st.End(nil, time.Now(), 0); !errors.Is(err, context.DeadlineExceeded) || r.Err() != err {
+		t.Fatalf("want a failed recording after a missed write, got %v", err)
+	}
+}
+
+// Cancel after the bytes reach the real pipe, but before Write returns.
+// Wait for the cancellation callback to set the expired deadline.
+type cancelAfterWrite struct {
+	framePipe
+	cancel  context.CancelFunc
+	expired chan struct{}
+}
+
+func (p *cancelAfterWrite) Write(b []byte) (int, error) {
+	n, err := p.framePipe.Write(b)
+	p.cancel()
+	select {
+	case <-p.expired:
+	case <-time.After(3 * time.Second):
+		return n, os.ErrDeadlineExceeded
+	}
+	return n, err
+}
+
+func (p *cancelAfterWrite) SetWriteDeadline(at time.Time) error {
+	err := p.framePipe.SetWriteDeadline(at)
+	if !at.After(time.Now()) {
+		close(p.expired)
+	}
+	return err
+}
+
+func TestEncoderReusesPipeAfterLateCancellation(t *testing.T) {
+	opts := fakeFFmpeg(t, `exec cat > "$0.frames"`)
+	enc, err := startEncoder(opts.FFmpeg, filepath.Join(opts.Dir, "video"), 2, 2, 10, Video)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.kill()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	pipe := enc.stdin
+	enc.stdin = &cancelAfterWrite{pipe, cancel, make(chan struct{})}
+	first, second := bytes.Repeat([]byte{1}, 16), bytes.Repeat([]byte{2}, 16)
+	if err := enc.write(ctx, first); err != nil {
+		t.Fatalf("the completed frame failed: %v", err)
+	}
+	enc.stdin = pipe
+	if err := enc.write(t.Context(), second); err != nil {
+		t.Fatalf("the previous step interrupted the next one: %v", err)
+	}
+	if err := enc.close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(opts.FFmpeg + ".frames"); err != nil || !bytes.Equal(got, append(first, second...)) {
+		t.Fatalf("want two complete frames, got %v, %v", got, err)
+	}
+}
+
 // A successful wrapper can exit with its stderr still open in a child.
 func TestEncoderInheritedStderr(t *testing.T) {
 	opts := fakeFFmpeg(t, "cat >/dev/null\nsleep 3 &")
@@ -208,6 +284,13 @@ func TestEncoderInheritedStderr(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if err := enc.close(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunInheritedStderr(t *testing.T) {
+	ffmpeg := fakeFFmpeg(t, "sleep 3 &").FFmpeg
+	if err := run(t.Context(), ffmpeg, "-version"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -242,6 +325,9 @@ func TestCheckFFmpeg(t *testing.T) {
 		{name: "libx264", script: `[ "$*" = "-hide_banner -nostdin -encoders" ] || exit 1
 echo 'Encoders:'
 echo ' V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)'`},
+		{name: "inherited output", script: "echo ' V....D libx264 H.264'\nsleep 3 &"},
+		{name: "inherited output without libx264", script: "echo ' V....D libx264rgb H.264 RGB'\nsleep 3 &",
+			want: "does not have"},
 		// libx264rgb is another encoder, which the videos do not use.
 		{name: "without libx264", script: "echo ' V....D libx264rgb           libx264 H.264 RGB'\necho ' V....D libopenh264          OpenH264 H.264'",
 			want: "recording needs ffmpeg with the libx264 encoder, which FFMPEG does not have"},

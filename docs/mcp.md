@@ -609,16 +609,18 @@ with `recording_failed`. A recording stops itself after `record.max-steps`
 steps or `record.max-minutes` minutes of video and says so in that act's
 result, and when the session ends, the server saves it as a stop would.
 
-Cancelling an act leaves the recording running. Once the act's result is
-ready, the video encoder gets the time left in `deadline_ms` to catch up
+Cancelling an act leaves the recording running unless the act stops it
+or reaches a recording limit. Once the act's result is ready, the video
+encoder gets the time left in `deadline_ms` to catch up
 and write the result, with a minimum of one second and a maximum of five.
 If a write times out, the act still returns its result and reports that the
 recording stopped. The server keeps the partial video. A short recording
 may have ended before ffmpeg wrote the first playable fragment.
 
 Saving the files on `stop` or at a recording limit gets a separate 30 seconds,
-including the GIF when enabled. When the session ends, the server allows
-10 seconds to save the files.
+including the GIF when enabled. If the session ends during a save, the
+server waits for it to finish. If a recording is still running when the
+session ends, the server allows 10 seconds to save it.
 
 The video is a silent H.264 MP4 in `record.dir`, `~/Videos/hyprmasq` by
 default, named after the time the recording started. The first frame sets
@@ -731,7 +733,7 @@ gif = true
 | `record.fps` | | `10` | The video frame rate, 1 to 30. Each capture renders the window on Hyprland's main thread. The server allows one capture at a time and waits at least as long as that capture took before starting another, so the video can have fewer distinct frames. |
 | `record.max-steps` | | `500` | The steps after which a recording stops, 1 to 10000. |
 | `record.max-minutes` | | `10` | The minutes of video after which a recording stops, 1 to 120. |
-| `record.ffmpeg` | | `ffmpeg` on `PATH` | The ffmpeg to run, which needs libx264. The Nix package's wrapper puts one on `PATH`. |
+| `record.ffmpeg` | | `ffmpeg` on `PATH` | The ffmpeg to run, which needs libx264. The Nix package's wrapper puts one on `PATH`. A custom wrapper must run ffmpeg in the foreground and return its exit status. |
 | | `--config FILE` | | Read this file instead of searching for one. It must exist. |
 | | `--check` | | Check the installation without starting the server, print a line for each check and exit, see below. |
 | | `--version` | | Print the version and exit. |

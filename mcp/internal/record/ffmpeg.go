@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,11 +19,16 @@ import (
 	"time"
 )
 
+type framePipe interface {
+	io.WriteCloser
+	SetWriteDeadline(time.Time) error
+}
+
 // An encoder is the ffmpeg that writes the video while it is recorded, from raw RGBA frames on its stdin. It writes a
 // fragmented MP4, which plays up to its last fragment also when ffmpeg never finishes it.
 type encoder struct {
 	cmd    *exec.Cmd
-	stdin  *os.File
+	stdin  framePipe
 	stderr *tail
 	// Closed once ffmpeg has exited, with its exit in err.
 	exited chan struct{}
@@ -120,7 +126,8 @@ func (e *encoder) close(ctx context.Context) error {
 	e.stdin.Close()
 	select {
 	case <-e.exited:
-		// ErrWaitDelay means the process succeeded but a child held stderr open.
+		// Wrappers must wait for ffmpeg. After a successful exit another
+		// child holding stderr open need not prevent us from saving the file.
 		if e.err != nil && !errors.Is(e.err, exec.ErrWaitDelay) {
 			return e.failure(e.err)
 		}

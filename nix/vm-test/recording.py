@@ -9,6 +9,14 @@ def rec_probe(path, entries):
     return json.loads(reply)["streams"][0]
 
 
+def rec_check_pair(directory, files):
+    """A session that ended left just the finished video and its GIF."""
+    names = sorted(files)
+    assert len(names) == 2 and names[0].endswith(".gif") and names[1] == names[0][:-4] + ".mp4", names
+    assert float(rec_probe(f"{directory}/{names[1]}", "duration")["duration"]) >= 2
+    assert int(rec_probe(f"{directory}/{names[0]}", "nb_read_frames")["nb_read_frames"]) >= 1
+
+
 def rec_shell(title):
     """Launches a shell through the recording server on a hidden workspace of its own, so that it fills the output,
     and returns its address."""
@@ -158,10 +166,30 @@ with subtest("hyprmasq-mcp saves a video when the session ends during an act"):
     rec_shutdown.start("act", {"window": rec_one, "wait": {"expect_change": False, "quiet_ms": 8000}}, token="hm-r-running")
     wait_for("the video act waits", lambda: any(p.get("message") == "waiting for the window to settle" for p in rec_shutdown.progress("hm-r-running")), timeout=10)
     assert rec_shutdown.stop() == 0
-    rec_new = sorted(set(rec_files()) - rec_prior)
-    assert len(rec_new) == 2 and rec_new[0].endswith(".gif") and rec_new[1] == rec_new[0][:-4] + ".mp4", rec_new
-    assert float(rec_probe(f"{rec_dir}/{rec_new[1]}", "duration")["duration"]) >= 2
-    assert int(rec_probe(f"{rec_dir}/{rec_new[0]}", "nb_read_frames")["nb_read_frames"]) >= 1
+    rec_check_pair(rec_dir, set(rec_files()) - rec_prior)
+    assert snapshot() == (94, rec_user), snapshot()
+
+with subtest("hyprmasq-mcp finishes a video save already in progress when the session ends"):
+    # Close stdin after stop has taken the recording. The remux alone takes
+    # longer than the two seconds Shutdown allows for pending calls.
+    rec_save_wrapper = "\n".join([
+        '#!/bin/sh',
+        'case " $* " in',
+        '    *" +faststart "*) touch /tmp/hm-r-remuxing && sleep 4 ;;',
+        'esac',
+        'exec ffmpeg "$@"',
+    ])
+    rec_config = '[record]\ndir = "/tmp/hm-r-save"\nffmpeg = "/tmp/hm-r-save-ffmpeg"\ngif = true\n'
+    alice(f"printf %s {shlex.quote(rec_save_wrapper)} > /tmp/hm-r-save-ffmpeg && chmod +x /tmp/hm-r-save-ffmpeg")
+    alice(f"printf %s {shlex.quote(rec_config)} > /tmp/hm-r-save.toml")
+    rec_saving = Mcp("rec-saving", "--config", "/tmp/hm-r-save.toml")
+    rec_saving.initialize()
+    rec_started = rec_saving.call("act", {"window": rec_one, "record": "video"})
+    assert not rec_started.is_error, rec_started
+    rec_saving.start("act", {"window": rec_one, "record": "stop"})
+    machine.wait_until_succeeds("test -f /tmp/hm-r-remuxing", timeout=10)
+    assert rec_saving.stop() == 0
+    rec_check_pair("/tmp/hm-r-save", machine.succeed("ls -A /tmp/hm-r-save").split())
     assert snapshot() == (94, rec_user), snapshot()
 
 with subtest("hyprmasq-mcp saves the recording when the session ends"):

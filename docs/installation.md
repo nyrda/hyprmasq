@@ -484,7 +484,7 @@ env_vars = ["XDG_RUNTIME_DIR", "HYPRLAND_INSTANCE_SIGNATURE"]
 # args = ["--max-image-size", "0"]
 # For codex exec with approval_policy = "never":
 # default_tools_approval_mode = "approve"
-# For launches with timeout_ms above about 50000:
+# For long recordings or launches with timeout_ms above about 50000
 # tool_timeout_sec = 120
 ```
 
@@ -503,9 +503,11 @@ input socket, which stays open. `codex exec` with
 single tools, for example with `approval_mode = "approve"` in
 `[mcp_servers.hyprmasq.tools.act]`.
 
-Codex waits 60 seconds for a tool call by default. An `act` ends by its
-`deadline_ms`, at most 30 seconds, but a `launch` can take its `timeout_ms`
-plus about 6 seconds.
+Codex waits 60 seconds for a tool call by default. An `act` uses
+`deadline_ms` (up to 30 seconds) for input, waiting and capture. Finishing
+a video step and [saving a recording](mcp.md#recording-a-demo) can push the
+call past 60 seconds. A `launch` can take its `timeout_ms` plus about
+6 seconds. Uncomment `tool_timeout_sec` above to allow more time.
 
 **pi**, in `~/.pi/agent/mcp.json`:
 

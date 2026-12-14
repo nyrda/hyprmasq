@@ -183,7 +183,7 @@ func CheckFFmpeg(ctx context.Context, name string) (string, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-	if err != nil {
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if ctx.Err() != nil {
 			return ffmpeg, fmt.Errorf("%s did not list its encoders in time: %w", ffmpeg, ctx.Err())
 		}
@@ -302,16 +302,16 @@ func (r *Recording) Begin(window string, before *Frame, marks []Mark) (*Step, er
 	if r.done {
 		return nil, errors.New("the recording has finished")
 	}
-	st := &Step{rec: r, window: window, marks: marks, before: before}
 	if before != nil {
 		if err := r.ensureCanvas(before); err != nil {
 			return nil, r.fail(err)
 		}
-		if r.mode == Video {
-			st.push(before)
-		}
 	}
+	st := &Step{rec: r, window: window, marks: marks, before: before}
 	st.writes, st.stopWrites = context.WithCancelCause(r.writes)
+	if before != nil && r.mode == Video {
+		st.push(before)
+	}
 	return st, nil
 }
 

@@ -486,6 +486,7 @@ one, which it closes at its end, back on the workspace it started on.
 | hyprmasq-mcp captures the result while the video encoder is blocked | An FFmpeg wrapper waits for the act's result screenshot before reading any frames. The act captures the hidden shell, the encoder drains and the saved video includes the wait and both holds. Saving succeeds even when the remux alone takes longer than the stop act's deadline. |
 | hyprmasq-mcp stops a slow video encoder at the act's deadline | A wrapper reads one frame every half second. The act returns the hidden shell's screenshot and reports that the recording stopped at the deadline, even though each write made progress. A later stop finds no recording. |
 | hyprmasq-mcp saves a video when the session ends during an act | Closing the server's stdin while the second act waits for the hidden shell to settle cancels the act and leaves a playable MP4 and GIF with the first step. |
+| hyprmasq-mcp finishes a video save already in progress when the session ends | The client closes stdin while a stop call is remuxing the MP4. The server waits through a four-second delay and leaves only a playable MP4 and GIF. |
 | hyprmasq-mcp saves the recording when the session ends | A recording that runs when the server's stdin closes is saved as a stop would: its video of 3.5 s and its GIF are in the directory without a `.part.mp4` or a temporary directory, and the server logs where. |
 ### `suspended`
 
