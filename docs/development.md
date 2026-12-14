@@ -290,6 +290,11 @@ that the subsurfaces of a popup take input. The plugin's popup hit testing,
 `popupSurfaceAt` in `src/Session.cpp`, follows it there, and
 `src/HyprlandVersion.hpp` tells Hyprland main apart by
 `src/render/SurfaceGeometry.hpp`, a header that 0.57 lacks.
+Hyprland main also tells a window whether it is suspended as it moves it to
+another workspace. For an app that binds `xdg_wm_base` below version 6, that
+sends the size configure of the move out of order, and the app keeps its old
+size. On 58, `src/Suspension.cpp` sends such a toplevel its size once more
+after the move.
 
 Where Hyprland main draws differently but through the same API, the plugin
 follows the drawing for every release without a version check.
