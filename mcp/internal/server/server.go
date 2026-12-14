@@ -266,7 +266,7 @@ Read each result's summary, and its hint when it has one, before the next call.`
 
 var actDescription = `Act, wait for redraw, show changes. Drive only windows the user named or you launched, and ask the user before anything irreversible: sending, deleting, buying, submitting.
 To record motion, set record "video" once. It samples the window during each act, including key holds, pauses and waits. Gaps between calls are omitted. record "stop" saves the MP4 and returns its path.
-Use pixels of a full shot or a zoom from screenshot region, whose own pixels act takes without conversion. Pass window only without a shot.
+Use pixels of a full shot or a zoom from screenshot region, whose own pixels act takes without conversion. Pass window only without a shot, which identifies it.
 Use compact action arrays: [x,y] clicks, [x,y,"right"], [x,y,"left",2], ["move",x,y], ["path",points,curve], ["scroll",x,y,dy,unit], ["type",text], ["paste",text], ["key",keys,repeat], ["hold",keys,ms], ["pause",ms]. keys: "right" or ["ctrl","l"], repeat optional.
 path presses once, follows [[x,y],...] and releases. Two points make a drag. curve "line" (default) joins points directly. "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse. button "none" moves without pressing.
 Changes from "shot" or your last shot come as zooms with boxes. "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5. A full shot may come instead, saying why. capture "window" asks for one.
