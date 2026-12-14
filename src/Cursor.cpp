@@ -9,7 +9,11 @@
 #include <hyprland/src/config/values/types/ColorValue.hpp>
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/pointer/cursor/XCursorManager.hpp>
+#else
 #include <hyprland/src/managers/XCursorManager.hpp>
+#endif
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/pointer/cursor/CursorManager.hpp>
@@ -198,7 +202,7 @@ namespace hyprmasq::cursor {
 
         // Empty while the window is not on screen.
         CBox bounds(const SCursor& cursor, const PHLWINDOW& window, Time::steady_tp now) {
-            if (!g_pHyprRenderer->shouldRenderWindow(window))
+            if (!hl::renderer()->shouldRenderWindow(window))
                 return {};
             const auto o = origin(window);
             CRegion    region;
@@ -212,7 +216,7 @@ namespace hyprmasq::cursor {
 
         void damage(const CBox& box) {
             if (!box.empty())
-                g_pHyprRenderer->damageBox(box);
+                hl::renderer()->damageBox(box);
         }
 
         // Damages what changed since the last frame, and drops cursors that are gone.
@@ -248,13 +252,13 @@ namespace hyprmasq::cursor {
             if (!monitor)
                 return;
             if (!image.texture && !image.pixels.empty())
-                image.texture = g_pHyprRenderer->createTexture(DRM_FORMAT_ARGB8888, reinterpret_cast<uint8_t*>(image.pixels.data()), image.pixelSize.x * 4, image.pixelSize);
+                image.texture = hl::renderer()->createTexture(DRM_FORMAT_ARGB8888, reinterpret_cast<uint8_t*>(image.pixels.data()), image.pixelSize.x * 4, image.pixelSize);
 
             const auto       now = Time::steadyNow();
             const CHyprColor accent(sc<uint64_t>(color->value()));
             for (const auto& cursor : cursors) {
                 auto window = cursor.window.lock();
-                if (!window || !hl::mapped(window) || !g_pHyprRenderer->shouldRenderWindow(window, monitor))
+                if (!window || !hl::mapped(window) || !hl::renderer()->shouldRenderWindow(window, monitor))
                     continue;
                 const auto o = origin(window) - monitor->m_position;
                 for (const auto& ripple : cursor.ripples) {
@@ -286,7 +290,7 @@ namespace hyprmasq::cursor {
                                                         Config::Values::SIntValueOptions{.min = 0, .max = 24 * 60 * 60 * 1000});
         if (!HyprlandAPI::addConfigValueV2(handle, enabled) || !HyprlandAPI::addConfigValueV2(handle, color) || !HyprlandAPI::addConfigValueV2(handle, timeout))
             throw std::runtime_error("hyprmasq: cannot register config values");
-        timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, tick, nullptr);
+        timer = wl_event_loop_add_timer(hl::compositor()->m_wlEventLoop, tick, nullptr);
         if (!timer)
             throw std::runtime_error("hyprmasq: cannot create the virtual cursor timer");
         renderListener = Event::bus()->m_events.render.stage.listen([](Event::SRenderStageEvent event) {

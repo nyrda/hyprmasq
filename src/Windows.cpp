@@ -10,7 +10,11 @@
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/supplementary/DragController.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#else
 #include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
@@ -58,7 +62,7 @@ namespace hyprmasq {
         const auto surface = window ? window->wlSurface() : nullptr;
         if (!surface || surface->m_fillIgnoreSmall || !surface->small())
             return {};
-        const auto& drag = g_layoutManager->dragController();
+        const auto& drag = hl::layout()->dragController();
         if (drag->target() && drag->mode() == MBIND_RESIZE)
             return {};
         return surface->correctSmallVec();
@@ -86,14 +90,14 @@ namespace hyprmasq {
     // Hyprland's shouldRenderWindow(window) is true for every window of a visible workspace, and for those of any special
     // workspace while one is open, also for the ones that something covers. So this asks what its render loop does.
     bool rendered(const PHLWINDOW& window) {
-        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive || !shows(window->m_monitor.lock()))
+        if (!hl::renderer()->shouldRenderWindow(window) || !hl::compositor()->m_sessionActive || !shows(window->m_monitor.lock()))
             return false;
         // A frame that draws nothing answers these, see IHyprRenderer::sendFrameEventsToWorkspace.
         if (window->m_workspace->visible() && window->acceptsInput() && window->alphaNonZero())
             return true;
         // Any other answers the windows that it draws, among them those that an animation still shows.
         return !window->isHidden() && window->presentation().renderPresentation().alphaVisible &&
-            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && g_pHyprRenderer->shouldRenderWindow(window, monitor); });
+            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && hl::renderer()->shouldRenderWindow(window, monitor); });
     }
 
     void forEachSurface(const PHLWINDOW& window, const std::function<void(SP<CWLSurfaceResource>)>& fn) {

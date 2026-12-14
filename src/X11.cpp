@@ -8,7 +8,11 @@
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/xwayland/Server.hpp>
 #include <hyprland/src/xwayland/XSurface.hpp>
@@ -48,6 +52,10 @@
 class CXWM;
 
 namespace hyprmasq::x11 {
+#if HYPRMASQ_HYPRLAND >= 58
+    using XWayland::HYPRATOMS;
+#endif
+
     namespace {
         struct SFree {
             void operator()(void* p) const {
@@ -234,7 +242,7 @@ namespace hyprmasq::x11 {
                 activeWindow = XCB_ATOM_NONE;
             }
             // Hyprland exports DISPLAY when XWayland is ready, and has a window manager from then on.
-            if (!connection && g_pXWayland && g_pXWayland->m_wm) {
+            if (!connection && hl::xwayland() && hl::xwayland()->m_wm) {
                 if (!connecting)
                     startConnect();
                 finishConnect();
@@ -403,7 +411,7 @@ namespace hyprmasq::x11 {
         // Hyprland's window manager's connection. The window manager redirects the restacking of managed windows by
         // other clients to itself, and has no function that stacks a window next to another.
         xcb_connection_t* windowManager() {
-            return g_pXWayland && g_pXWayland->m_wm ? connectionOf(*g_pXWayland->m_wm) : nullptr;
+            return hl::xwayland() && hl::xwayland()->m_wm ? connectionOf(*hl::xwayland()->m_wm) : nullptr;
         }
 
         // Sends the window manager's connection the requests that queue() adds, or nothing while it takes no write, see
@@ -488,28 +496,36 @@ namespace hyprmasq::x11 {
 
     void init(void* handle) {
         restoreTimer = wl_event_loop_add_timer(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void*) {
                 restore();
                 return 0;
             },
             nullptr);
         graceTimer = wl_event_loop_add_timer(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void*) {
                 endGrace();
                 return 0;
             },
             nullptr);
+#if HYPRMASQ_HYPRLAND >= 58
+        hooks::x11Input.add(defineHook<ActivateSurface, &activateSurface>(handle, "_ZN8XWayland4CXWM15activateSurfaceEN9Hyprutils6Memory14CSharedPointerINS_16CXWaylandSurfaceEEEb",
+                                                                          "XWayland::CXWM::activateSurface(Hyprutils::Memory::CSharedPointer<XWayland::CXWaylandSurface>, bool)",
+                                                                          originalActivateSurface));
+        hooks::x11Input.add(defineHook<HandleFocusIn, &handleFocusIn>(handle, "_ZN8XWayland4CXWM13handleFocusInEP20xcb_focus_in_event_t",
+                                                                      "XWayland::CXWM::handleFocusIn(xcb_focus_in_event_t*)", originalHandleFocusIn));
+#else
         hooks::x11Input.add(defineHook<ActivateSurface, &activateSurface>(handle, "_ZN4CXWM15activateSurfaceEN9Hyprutils6Memory14CSharedPointerI16CXWaylandSurfaceEEb",
                                                                           "CXWM::activateSurface(Hyprutils::Memory::CSharedPointer<CXWaylandSurface>, bool)",
                                                                           originalActivateSurface));
         hooks::x11Input.add(defineHook<HandleFocusIn, &handleFocusIn>(handle, "_ZN4CXWM13handleFocusInEP20xcb_focus_in_event_t", "CXWM::handleFocusIn(xcb_focus_in_event_t*)",
                                                                       originalHandleFocusIn));
+#endif
         // Keyboard focus can reach an XWayland surface without the window manager, for example on an unmanaged window.
         // Elsewhere, X focus routes none of the user's keys, and an X11 app closes its menus once it loses it.
-        keyboardFocus = g_pSeatManager->m_events.keyboardFocusChange.listen([] {
-            const auto focused = g_pSeatManager->m_state.keyboardFocus.lock();
+        keyboardFocus = hl::seat()->m_events.keyboardFocusChange.listen([] {
+            const auto focused = hl::seat()->m_state.keyboardFocus.lock();
             if (focused && focused->client() == xwaylandClient())
                 release();
         });
@@ -550,7 +566,7 @@ namespace hyprmasq::x11 {
     }
 
     wl_client* xwaylandClient() {
-        return g_pXWayland && g_pXWayland->m_server ? g_pXWayland->m_server->m_xwaylandClient : nullptr;
+        return hl::xwayland() && hl::xwayland()->m_server ? hl::xwayland()->m_server->m_xwaylandClient : nullptr;
     }
 
     wl_client* server(const PHLWINDOW& window) {
@@ -652,10 +668,10 @@ namespace hyprmasq::x11 {
     }
 
     void releaseGone() {
-        if (!held || goneCheck || !g_pCompositor)
+        if (!held || goneCheck || !hl::compositor())
             return;
         goneCheck = wl_event_loop_add_idle(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void*) {
                 goneCheck = nullptr; // libwayland removes it after this call
                 if (held && !mappedSurfaces().contains(held->window))
@@ -852,7 +868,7 @@ namespace hyprmasq::x11 {
     }
 
     bool userIn(const PHLWINDOW& window, const SP<CWLSurfaceResource>& reached) {
-        const auto& seat = g_pSeatManager->m_state;
+        const auto& seat = hl::seat()->m_state;
         return std::ranges::any_of(Desktop::windowState()->windows(), [&](const auto& w) {
             const auto surface = w && hl::isX11(w) ? w->resource() : nullptr;
             return surface && (surface == reached || surface == seat.keyboardFocus || surface == seat.pointerFocus || surface == seat.touchFocus) && sameApp(window, w);
@@ -929,5 +945,8 @@ namespace hyprmasq::x11 {
     }
 }
 
-template struct hyprmasq::SPinned<hyprmasq::x11::ActivateSurface, &CXWM::activateSurface>;
-template struct hyprmasq::SPinned<hyprmasq::x11::HandleFocusIn, &CXWM::handleFocusIn>;
+namespace hyprmasq {
+    // In the plugin's namespace, which names Hyprland main's XWayland::CXWM as the releases do, see PrivateAccess.hpp.
+    template struct SPinned<x11::ActivateSurface, &CXWM::activateSurface>;
+    template struct SPinned<x11::HandleFocusIn, &CXWM::handleFocusIn>;
+}

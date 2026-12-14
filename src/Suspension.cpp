@@ -7,7 +7,7 @@
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #if HYPRMASQ_HYPRLAND >= 58
 #include <hyprland/src/event/EventBus.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
 #endif
 
 #include <algorithm>
@@ -68,7 +68,7 @@ namespace hyprmasq::suspension {
         // gets the size it was last given again, in a configure of its own.
         CHyprSignalListener                   moved;
         std::vector<WP<CXDGToplevelResource>> unsized;
-        UP<SEventLoopDoLaterLock>             resend;
+        UP<EventLoop::SEventLoopDoLaterLock>  resend;
 
         void resendSize(const PHLWINDOW& window) {
             const auto toplevel = toplevelOf(window);
@@ -78,7 +78,7 @@ namespace hyprmasq::suspension {
             if (resend)
                 return;
             // Runs once Hyprland has handled the current batch of events, after the configure that the move scheduled.
-            resend = g_pEventLoopManager->doLaterLock([] {
+            resend = EventLoop::mgr()->doLaterLock([] {
                 resend.reset();
                 for (const auto& weak : std::exchange(unsized, {})) {
                     const auto t       = weak.lock();
