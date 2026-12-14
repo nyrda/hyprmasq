@@ -12,6 +12,10 @@ The plugin gives each window its own [libei](https://gitlab.freedesktop.org/libi
 input socket and captures the window offscreen, including menus and popups.
 Both happen inside Hyprland, so there's no per-app setup.
 
+The MCP tool `act` can [record a hidden window as an MP4](docs/mcp.md#recording-a-demo).
+Set `"record":"video"` to capture motion during input and waits, skipping
+gaps between calls. `"record":"stop"` saves the file and returns its path.
+
 [Install](#install) · [MCP setup](#with-an-agent) · [Shell example](#in-a-script) · [How it works](#how-it-works) · [Benchmarks](#benchmarks)
 
 ## Install
