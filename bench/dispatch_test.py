@@ -242,7 +242,8 @@ class Hosts(unittest.TestCase):
         self.assertTrue(dispatch.Host("local").local)
         self.assertEqual(dispatch.Host("box,slots=3,cores=2").cores, 2)
         for bad in ("box,slots=0", "box,colour=red", "box,lock", ",slots=1", "box,agents=pi", "box,agents=codex+claude-api:x",
-                    "box,cores=0", "box,agents=pi,api-keys", "box,api-keys=yes"):
+                    "box,cores=0", "box,agents=pi,api-keys", "box,api-keys=yes", "box,pi-keys=yes",
+                    "box,agents=claude-api,pi-keys"):
             with self.assertRaises(ValueError, msg=bad):
                 dispatch.Host(bad)
 
@@ -263,6 +264,12 @@ class Hosts(unittest.TestCase):
         self.assertFalse(dispatch.Host("me@box,agents=claude-api+codex,api-keys").takes("claude", "sonnet"))
         with self.assertRaises(ValueError):
             dispatch.Host("me@box,agents=claude-api")
+
+    def test_a_host_with_pi_keys_takes_pi_but_not_claude_api(self):
+        for spec in ("me@box,pi-keys", "me@box,agents=pi+codex,pi-keys"):
+            box = dispatch.Host(spec)
+            self.assertTrue(box.takes("pi", "openrouter/deepseek/x") and box.takes("codex", "gpt"), spec)
+            self.assertFalse(box.takes("claude-api", "sonnet"), spec)
 
     def test_agents_patterns_and_efforts(self):
         # A pattern without @ takes the agent at any effort; one with @ only at the efforts it matches.

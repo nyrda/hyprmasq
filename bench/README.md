@@ -422,8 +422,9 @@ and its accessibility tree, and presses Escape in it. They write what each call 
 
 ### API keys
 
-`claude-api` and `pi` use API keys of this machine, so `dispatch.py` runs `pi` only here, and `claude-api` here or on
-a machine that is named to get the key (see [API keys on other machines](#api-keys-on-other-machines)).
+`claude-api` and `pi` use API keys of this machine, so `dispatch.py` runs `pi` here or on a machine that is named to
+have keys of its own, and `claude-api` here or on a machine that is named to get the key (see
+[API keys on other machines](#api-keys-on-other-machines)).
 
 - `claude-api` gives Claude Code `ANTHROPIC_API_KEY`, in that process's environment alone, from
   `$HYPRMASQ_BENCH_ANTHROPIC_API_KEY` if it is set, or else from `pi auth print-api-key --provider anthropic`.
@@ -513,6 +514,8 @@ It takes `run.py`'s options, `--source`, `--out` and `--task` repeatable, and a 
   `HARNESS:MODEL@EFFORT` with `*`, such as `agents=codex+claude:*opus*`; by default all. A pattern without `@` takes
   the agent at any effort, and one with `@` only at the efforts it matches, such as `codex:*@high`.
 - `,api-keys`: the machine takes `claude-api` runs too, with this machine's Anthropic key, see
+  [API keys on other machines](#api-keys-on-other-machines).
+- `,pi-keys`: the machine takes `pi` runs too, with the keys and models of its own `~/.pi/agent`, see
   [API keys on other machines](#api-keys-on-other-machines).
 
 A lock is shared among the slots of every host that takes it, so slots run their VMs at once, and a VM test that
@@ -679,10 +682,13 @@ What it cannot do:
 
 ### API keys on other machines
 
-`pi` runs go only to `local`: it reads its keys from its own files, which a machine would need written. `claude-api`
-runs go to `local` and to the machines named with `,api-keys`, and to no other, whatever its `agents=`. Naming
-`claude-api` in the `agents=` of an SSH host without `api-keys`, or `pi` in any SSH host's, is an error, as is an
-agent that no host takes.
+`pi` runs go to `local` and to the machines named with `,pi-keys`: pi reads its keys from its own files, which the
+dispatcher does not write. A machine with `pi-keys` has them in its own `~/.pi/agent`, `auth.json` and `models.json`
+with the models of the dispatch, which its user set up there: the runs on it use those, as `run.py` uses this
+machine's. Give each machine the same models, with the same provider routing, and the same pi through `bin=`, as
+the runs compare only so. `claude-api` runs go to `local` and to the machines named with `,api-keys`, and to no other,
+whatever its `agents=`. Naming `claude-api` in the `agents=` of an SSH host without `api-keys`, or `pi` in that of an
+SSH host without `pi-keys`, is an error, as is an agent that no host takes.
 
 The dispatcher gets the key and the request headers once, as `run.py` gets them here (see [API keys](#api-keys)),
 and refuses to start a dispatch with a `claude-api` agent without them. It gives them to a machine with `api-keys` only on the stdin of the SSH session that starts a `claude-api` run there.
