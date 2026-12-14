@@ -74,9 +74,9 @@ that window: notch scrolling for short moves and `next_page` for long pages,
 how an open menu behaves, how much one `act` types, and that a zoom of the
 hardest part of precise work shows whether it landed. The note states facts
 about the tools rather than orders, since models weigh orders in a tool's
-result less than facts. Keeping it out of `act`'s description leaves that
-description to what applies to every call, within the 2048 characters that
-Claude Code keeps of a tool description.
+result less than facts. Keeping it out of `act`'s description leaves room for
+input, safety and recording instructions within the 2048 UTF-16 code units
+that Claude Code keeps of a tool description.
 
 ## act
 
@@ -311,6 +311,8 @@ page.
 | `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
 | `deadline_ms` | 15000 | 1000 to 30000. Covers the whole call, and the last second is reserved for the capture. |
+| `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
+| `caption` | unchanged | Up to 120 characters to show from this step on. An empty string clears the caption. |
 
 | Action | Fields |
 | --- | --- |
@@ -543,37 +545,49 @@ quit such an app from within it. See [X11 windows](automation.md#x11-windows).
 
 ## Recording a demo
 
-When you ask an agent to show or prove a change in a recording, such as for a
-pull request, it records its `act` calls into a video. The tools that monitor
-recorders use cannot see a window on a hidden workspace, and hyprmasq renders
-the windows it drives anyway. Recording needs `ffmpeg` with libx264, which the
-Nix package's wrapper brings.
+Set `"record":"video"` on the first `act` you want to show. The server
+samples the window during input, including [key holds](#holding-keys) and
+pauses, and while `act` waits for a redraw. It skips gaps between calls.
+To keep recording for a set time, put a `pause` in the call (up to 5000 ms).
+Recording needs `ffmpeg` with libx264, which the Nix package supplies.
 
-```json
-{"shot": "s4", "actions": [[412, 88]], "record": "video", "caption": "Open the export dialog"}
-{"shot": "s9", "actions": [["type", "report.pdf"], ["key", "enter"]], "caption": "Export as PDF"}
-{"shot": "s12", "record": "stop"}
-```
-
-`record` `"slides"` or `"video"` starts a recording right before the call's
-input. Every later `act` of the session is a step of it, in whichever window
-it drives, so a dialog that opens in a window of its own is in it when the
-agent acts on it. `record` `"stop"` ends it once the call's result is
-captured, and the result names the video:
+Try these MCP calls in one session with `foot` installed. `launch` opens a
+terminal on a hidden workspace. Use the window address it returns in place
+of `0xa1` in the next three calls.
 
 ```text
-recording saved: /home/me/Videos/hyprmasq/20261030-141203.mp4 (0:31, 6 steps, 2.4 MB)
+launch {"workspace":"record-demo","command":["foot","-f","monospace:size=32","sh","-c",
+        "read start; for i in $(seq 20); do printf ==; sleep 0.1; done; read end"]}
+act    {"window":"0xa1","record":"video","actions":[["key","enter"],["pause",2500]]}
+act    {"window":"0xa1","record":"stop"}
+close  {"window":"0xa1"}
 ```
 
-- **slides** show each step twice: the window before the input, with the
-  input drawn on it, for a second, and the result for a second and a half,
-  longer for a new caption that needs time to read. The frames are those of
-  the act's own captures.
-- **video** records each act at real speed, at up to `record.fps` frames a
-  second, from just before its input until its result, which it then holds for
-  a second. The time between calls, while the agent thinks, is left out. A
-  step that should show a slow load is an `act` without actions that waits for
-  it.
+Enter starts the loop, which prints two `=` signs every 100 ms for about
+two seconds. The 2500 ms pause keeps the growing line in the recording.
+The clip lasts about five seconds with the redraw wait, a second showing
+the result and one extra second on the last frame. The `stop` call adds no
+step here. It saves the MP4 and returns its path.
+
+```text
+recording saved: /home/me/Videos/hyprmasq/20261030-141203.mp4 (0:05, 1 step, 14 kB)
+```
+
+Setting `record` to `"video"` or `"slides"` starts recording just before
+that call's input. Leave `record` out of subsequent calls until you stop.
+Each `act` in the session records the window it drives, so a separate dialog
+appears when the agent acts on it. To show a slow load, call `act` again
+without actions to wait for a change. You can include actions in the
+`"record":"stop"` call to record one last step.
+
+- **video** plays each step at real speed and holds its result for a second.
+  `record.fps` sets the MP4 frame rate and the sampling limit (10 frames per
+  second by default, configurable from 1 to 30). When rendering is slow,
+  the server samples less often and repeats frames to keep time. It can
+  miss brief changes.
+- **slides** mode uses the stills that `act` already captures. It shows
+  the input drawn on the starting frame for a second, then the result for
+  a second and a half, longer for a new caption that needs time to read.
 - **The input is drawn in**: a pointer in the color of the plugin's
   [virtual cursor](automation.md#configuration), a ripple at each click, the
   path of a drag, and the keys in a bar below the window. Typing shows as
@@ -581,8 +595,8 @@ recording saved: /home/me/Videos/hyprmasq/20261030-141203.mp4 (0:31, 6 steps, 2.
   field hides.
 - **`caption`** sets a line in that bar, shown from its step until the next
   caption. An empty caption removes it.
-- A call that only starts or stops a recording captures at once, as
-  `expect_change: false` would.
+- A call that only starts or stops a recording defaults to
+  `expect_change: false`.
 
 One recording runs per session, and its acts record one at a time: an act
 that waits for another one's step counts the wait towards its `deadline_ms`,
@@ -594,11 +608,11 @@ with `recording_failed`. A recording stops itself after `record.max-steps`
 steps or `record.max-minutes` minutes of video and says so in that act's
 result, and when the session ends, the server saves it as a stop would.
 
-The video is H.264 in an MP4 file in `record.dir`, `~/Videos/hyprmasq` by
-default, named after the time the recording started. Its size is that of the
-first step's window: a bigger window is shrunk to fit, and a smaller one is
-centred. With `record.gif` set in the [configuration](#configuration), a GIF
-of the steps is saved next to it, which plays inline wherever it is hosted.
+The video is a silent H.264 MP4 in `record.dir`, `~/Videos/hyprmasq` by
+default, named after the time the recording started. The first frame sets
+the size of the picture above the caption bar. A bigger window is shrunk to
+fit, and a smaller one is centred. Enable `record.gif` in the
+[configuration](#configuration) to save a GIF of the steps next to the MP4.
 While the recording runs, ffmpeg writes a fragmented `.part.mp4`, which plays
 up to its last fragment even when the server is killed. The agent passes no
 path, and the server never deletes a recording.

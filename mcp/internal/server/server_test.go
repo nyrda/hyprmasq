@@ -316,6 +316,9 @@ func TestProtocol(t *testing.T) {
 	for tool, rules := range map[string][]string{
 		"act": {"Drive only windows the user named or you launched", "ask the user before anything irreversible: sending, deleting, buying, submitting",
 			"Never repeat input whose delivery is partial or uncertain, or from a call that timed out", "Batch only targets visible in the shot",
+			// Some clients show only the enum for record, without its property description.
+			`record "video"`, "samples the window during each act, including key holds, pauses and waits",
+			"Gaps between calls are omitted", `record "stop" saves the MP4 and returns its path`,
 			"a line break presses Enter and a tab presses Tab",
 			"a zoom from screenshot region, whose own pixels act takes without conversion",
 			`"spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse`,

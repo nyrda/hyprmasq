@@ -265,12 +265,13 @@ Loop: windows or launch → screenshot → act with coordinates in that shot's p
 Read each result's summary, and its hint when it has one, before the next call.`
 
 var actDescription = `Act, wait for redraw, show changes. Drive only windows the user named or you launched, and ask the user before anything irreversible: sending, deleting, buying, submitting.
-Coordinates are pixels of the shot you pass, as they are: a full shot, or a zoom from screenshot region, whose own pixels act takes without conversion. The shot identifies the window; pass window only without a shot.
+To record motion, set record "video" once. It samples the window during each act, including key holds, pauses and waits. Gaps between calls are omitted. record "stop" saves the MP4 and returns its path.
+Use pixels of a full shot or a zoom from screenshot region, whose own pixels act takes without conversion. Pass window only without a shot.
 Use compact action arrays: [x,y] clicks, [x,y,"right"], [x,y,"left",2], ["move",x,y], ["path",points,curve], ["scroll",x,y,dy,unit], ["type",text], ["paste",text], ["key",keys,repeat], ["hold",keys,ms], ["pause",ms]. keys: "right" or ["ctrl","l"], repeat optional.
-path presses once, moves through its points [[x,y],...] and releases, as one stroke: a drag is a path of two points. curve "line", the default, goes straight from point to point. "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse. button "none" moves without pressing.
-The result shows what changed since "shot" or your last shot: "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5; each change is a zoom shot, listed with its box. A full shot comes when it serves better, saying why; capture "window" asks for one.
-Batch only targets visible in the shot: a menu, dialog or page that opens needs a new shot before you click in it; known keys, like arrows and enter in a menu, may follow.
-path, clicks with modifiers, and chords holding a non-modifier key while pressing the next need the hold capability, an app's drag-and-drop also dnd.
+path presses once, follows [[x,y],...] and releases. Two points make a drag. curve "line" (default) joins points directly. "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse. button "none" moves without pressing.
+Changes from "shot" or your last shot come as zooms with boxes. "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5. A full shot may come instead, saying why. capture "window" asks for one.
+Batch only targets visible in the shot. Known keys may follow, but get a new shot before clicking a new menu, dialog or page.
+A hold, a drag path, clicks with modifiers, and chords holding a non-modifier key while pressing the next need the hold capability (for drag-and-drop also dnd).
 type uses the active keymap; a line break presses Enter and a tab presses Tab, so for a new line in a chat or form use shift+enter.
 paste inserts long text at once; its line breaks and tabs stay text.
 Never repeat input whose delivery is partial or uncertain, or from a call that timed out, before seeing a fresh shot.
