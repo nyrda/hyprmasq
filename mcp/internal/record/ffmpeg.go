@@ -38,6 +38,10 @@ func startEncoder(ffmpeg, path string, width, height, rate int, mode Mode) (*enc
 		"-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-g", strconv.Itoa(2 * rate)}
 	if mode == Slides {
 		args = append(args, "-tune", "stillimage")
+	} else {
+		// During live capture, keep color conversion and x264 from starting a
+		// worker per CPU and competing with the application in bursts.
+		args = append(args, "-filter_threads", "1", "-threads", "3")
 	}
 	args = append(args, "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y", path)
 	cmd := exec.Command(ffmpeg, args...)

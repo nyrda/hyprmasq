@@ -444,13 +444,13 @@ func lockError(ctx context.Context, err error, start time.Time, what string) err
 
 // finish captures, renews the lease and lists new windows, for every outcome after the locks were taken.
 func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr.State, end time.Time, region *zoom, applied bool, before []hypr.Window) *mcp.CallToolResult {
-	r.rec.finishing()
 	waited := time.Now()
 	capCtx, cancel := captureContext(ctx, end)
 	defer cancel()
 
 	watched := applied && opensWindows(r.batch) && out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
 	closed := watched && s.watchForRedraw(ctx, capCtx, r, out.Wait, st.Capabilities, waited.Add(s.cfg.NewWindowGrace), end)
+	r.rec.finishing()
 	closed = closed || out.Wait != nil && out.Wait.Ended == "window_closed"
 	cancelled := out.Wait != nil && out.Wait.Ended == "cancelled"
 	var images [][]byte

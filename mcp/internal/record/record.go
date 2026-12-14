@@ -270,8 +270,12 @@ func (r *Recording) recorded() time.Duration {
 type Step struct {
 	rec    *Recording
 	window string
-	marks  []Mark
 	before *Frame
+	// Timed runs just before the sender starts. It must not wait for the recording
+	// lock, which the encoder holds while drawing frames and writing to ffmpeg.
+	marksMu sync.Mutex
+	marks   []Mark
+	ended   bool
 	// Video: the frame that is shown until the next one, when the step's first frame came, and how many frames the step
 	// has written since.
 	current *Frame
@@ -343,26 +347,27 @@ func (r *Recording) ensureCanvas(f *Frame) error {
 
 // Timed sets when the input of the action at index began and how long it took.
 func (st *Step) Timed(index int, at time.Time, d time.Duration) {
-	st.rec.mu.Lock()
-	defer st.rec.mu.Unlock()
-	if index >= 0 && index < len(st.marks) {
+	st.marksMu.Lock()
+	defer st.marksMu.Unlock()
+	if !st.ended && index >= 0 && index < len(st.marks) {
 		st.marks[index].At, st.marks[index].Duration = at, d
 	}
 }
 
-// Sample adds a frame of the window during the act, in video mode.
-func (st *Step) Sample(f *Frame) {
+// Sample adds a frame of the window during the act. It returns false when sampling should stop.
+func (st *Step) Sample(f *Frame) bool {
 	r := st.rec
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.err != nil || r.done || r.mode != Video {
-		return
+	if r.err != nil || r.done || st.ended || r.mode != Video {
+		return false
 	}
 	if err := r.ensureCanvas(f); err != nil {
 		r.fail(err)
-		return
+		return false
 	}
 	st.push(f)
+	return r.err == nil
 }
 
 // push writes the frame that is shown until f came, and makes f the current one. Under r.mu.
@@ -381,23 +386,28 @@ func (st *Step) writeUntil(t time.Time) {
 	target := int(t.Sub(st.t0) * time.Duration(r.rate) / time.Second)
 	for ; st.written < target && r.err == nil; st.written++ {
 		at := st.t0.Add(time.Duration(st.written) * time.Second / time.Duration(r.rate))
-		r.write(r.canvas.compose(st.current, st.overlayAt(at)), 1)
+		r.write(r.canvas.videoFrame(st.current, st.overlayAt(at)), 1)
 	}
 }
 
-// End finishes the step with after, the window's frame after the act, or nil when there is none, such as for a window
-// that closed. delivered is how many of the act's actions went out, from the first: the others are not drawn. Without
+// End finishes the step with after, or uses the time sampling stopped when the window closed or no result was
+// captured. delivered is how many of the act's actions went out, from the first: the others are not drawn. Without
 // any, nothing changed, and the step only adds its first frame when it is the recording's first.
-func (st *Step) End(after *Frame, delivered int) error {
+func (st *Step) End(after *Frame, stopped time.Time, delivered int) error {
 	r := st.rec
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.err != nil {
 		return r.err
 	}
-	if r.done {
+	if r.done || st.ended {
 		return nil
 	}
+	// Freeze the marks before using them for the result. The recording lock
+	// excludes Sample, and Timed no longer touches the marks after this point.
+	st.marksMu.Lock()
+	st.ended = true
+	st.marksMu.Unlock()
 	first := r.steps == 0
 	refused := delivered <= 0 && hasInput(st.marks)
 	if refused {
@@ -425,7 +435,7 @@ func (st *Step) End(after *Frame, delivered int) error {
 			st.writeUntil(after.At)
 			st.current = after
 		case st.current != nil:
-			st.writeUntil(time.Now())
+			st.writeUntil(stopped)
 		}
 		if st.current != nil {
 			r.write(r.canvas.compose(st.current, st.overlayResult()), frames(videoResult, r.rate))

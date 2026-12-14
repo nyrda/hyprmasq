@@ -1,14 +1,46 @@
 package record
 
 import (
+	"bytes"
 	"context"
 	"image"
+	"image/color"
+	"image/draw"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+// Video can reuse its buffers across captures, including padded rows and transparent
+// edges, without changing a saved slide or leaving pixels from the previous window.
+func TestVideoCanvas(t *testing.T) {
+	c, err := newCanvas(64, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := &Frame{Image: image.NewNRGBA(image.Rect(0, 0, 64, 32))}
+	draw.Draw(first.Image, first.Image.Rect, image.White, image.Point{}, draw.Src)
+	slide := c.compose(first, overlay{})
+	scratch := c.videoFrame(first, overlay{caption: "one"})
+
+	src := image.NewNRGBA(image.Rect(0, 0, 80, 40)).SubImage(image.Rect(7, 3, 66, 34)).(*image.NRGBA)
+	draw.Draw(src, src.Rect, image.NewUniform(color.NRGBA{10, 70, 255, 255}), image.Point{}, draw.Src)
+	src.SetNRGBA(10, 4, color.NRGBA{250, 50, 20, 100})
+	src.SetNRGBA(11, 33, color.NRGBA{})
+	got := c.videoFrame(&Frame{Image: src}, overlay{})
+	want := image.NewRGBA(got.Rect)
+	draw.Draw(want, want.Rect, image.NewUniform(backdrop), image.Point{}, draw.Src)
+	draw.Draw(want, image.Rect(0, 32, c.width, c.height), image.NewUniform(barColor), image.Point{}, draw.Src)
+	draw.Draw(want, image.Rect(3, 1, 62, 32), src, src.Rect.Min, draw.Over)
+	if got != scratch || !bytes.Equal(got.Pix, want.Pix) {
+		t.Fatal("the reused video frame differs from drawing onto a fresh backdrop")
+	}
+	if slide.RGBAAt(10, 10) != (color.RGBA{255, 255, 255, 255}) {
+		t.Fatal("drawing video changed a slide")
+	}
+}
 
 // fakeFFmpeg writes a script that stands in for ffmpeg, and returns options that run it.
 func fakeFFmpeg(t *testing.T, script string) Options {
@@ -56,7 +88,7 @@ func TestEncoderThatExits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.End(bigFrame(), 0); err == nil || !strings.Contains(err.Error(), "No space left on device") {
+	if err := st.End(bigFrame(), time.Now(), 0); err == nil || !strings.Contains(err.Error(), "No space left on device") {
 		t.Errorf("End: %v", err)
 	}
 	if err := finishWithin(t, r, 2*time.Second); err == nil || !strings.Contains(err.Error(), "No space left on device") {
@@ -79,7 +111,7 @@ func TestEncoderThatHangs(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if err := st.End(bigFrame(), 0); err == nil || !strings.Contains(err.Error(), "ffmpeg read no frame for 5s") {
+	if err := st.End(bigFrame(), time.Now(), 0); err == nil || !strings.Contains(err.Error(), "ffmpeg read no frame for 5s") {
 		t.Errorf("End: %v", err)
 	}
 	if took := time.Since(start); took > writeTimeout+2*time.Second {

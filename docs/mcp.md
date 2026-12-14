@@ -584,7 +584,8 @@ without actions to wait for a change. You can include actions in the
   `record.fps` sets the MP4 frame rate and the sampling limit (10 frames per
   second by default, configurable from 1 to 30). When rendering is slow,
   the server samples less often and repeats frames to keep time. It can
-  miss brief changes.
+  miss brief changes. Capture continues while the encoder works. If it
+  falls behind, only the newest frame waits for it.
 - **slides** mode uses the stills that `act` already captures. It shows
   the input drawn on the starting frame for a second, then the result for
   a second and a half, longer for a new caption that needs time to read.
@@ -713,7 +714,7 @@ gif = true
 | `record.dir` | | `~/Videos/hyprmasq` | The directory of [recordings](#recording-a-demo), created with mode `0700` when it is missing. A leading `~` and variables such as `$HOME` are expanded when a recording starts. |
 | `record.gif` | | `false` | Also save a GIF of the steps next to each video. |
 | `record.gif-width` | | `800` | The most pixels the GIF is wide, 128 to 3840. |
-| `record.fps` | | `10` | The most frames a second that video mode records, 1 to 30. Each frame renders the window on Hyprland's main thread, so the server records fewer when a frame takes long. |
+| `record.fps` | | `10` | The video frame rate, 1 to 30. Each capture renders the window on Hyprland's main thread. The server allows one capture at a time and waits at least as long as that capture took before starting another, so the video can have fewer distinct frames. |
 | `record.max-steps` | | `500` | The steps after which a recording stops, 1 to 10000. |
 | `record.max-minutes` | | `10` | The minutes of video after which a recording stops, 1 to 120. |
 | `record.ffmpeg` | | `ffmpeg` on `PATH` | The ffmpeg to run, which needs libx264. The Nix package's wrapper puts one on `PATH`. |

@@ -267,21 +267,28 @@ func TestSessionEndSavesTheRecording(t *testing.T) {
 func TestVideoRecordsTheActAtRealSpeed(t *testing.T) {
 	slow(t)
 	e, _ := recordingEnv(t)
+	e.server.cfg.NewWindowGrace = 500 * time.Millisecond
 	dark := func(x, y float64) uint8 { return 20 }
 	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = dark })
-	waited := false
 	e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
-		if !waited {
-			waited = true
+		if args["ignore"] != "animations" {
 			// Light for a moment during the act's wait, dark again before its end, so only frames during the wait
 			// show it.
 			e.fake.with(func() { w.Paint = func(x, y float64) uint8 { return 230 } })
-			time.Sleep(1500 * time.Millisecond)
+			time.Sleep(time.Second)
 			e.fake.with(func() { w.Paint = dark })
 			time.Sleep(500 * time.Millisecond)
+		} else {
+			// A second change only during the watch for late redraws.
+			e.fake.with(func() { w.Paint = func(x, y float64) uint8 { return 120 } })
+			time.Sleep(500 * time.Millisecond)
+			e.fake.with(func() { w.Paint = dark })
 		}
 		var reply string
-		e.fake.with(func() { reply = quietReply(w) })
+		e.fake.with(func() {
+			reply = quietReply(w)
+			w.Commits += 3
+		})
 		return reply
 	}
 	res := e.act(`{"window":"0xa1","actions":[["key","a"]],"record":"video"}`)
@@ -306,8 +313,96 @@ func TestVideoRecordsTheActAtRealSpeed(t *testing.T) {
 	for i := 0; i < len(out); i += 4 {
 		middle = append(middle, out[i])
 	}
-	if first, last := middle[0], middle[len(middle)-1]; first > 40 || last > 40 || slices.Max(middle) < 200 {
+	watched := slices.ContainsFunc(middle, func(v uint8) bool { return v > 90 && v < 150 })
+	if first, last := middle[0], middle[len(middle)-1]; first > 40 || last > 40 || slices.Max(middle) < 200 || !watched {
 		t.Errorf("the middle of the frames is %v", middle)
+	}
+}
+
+// Hold the encoder partway through its first frame. Input timing and the act's
+// result capture must still proceed, and only the latest pending sample survives.
+func TestVideoSlowEncoder(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg := filepath.Join(dir, "ffmpeg")
+	const script = `#!/bin/sh
+case " $* " in
+    *" rawvideo "*) ;;
+    *) exit 0 ;;
+esac
+head -c 1 > "$0.raw"
+touch "$0.ready"
+while [ ! -e "$0.release" ]; do sleep 0.01; done
+exec cat >> "$0.raw"
+`
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := newTestEnv(t)
+	w := e.window("0xa1", "1a", 160, 100, func(w *fakeWindow) {
+		w.Paint = func(x, y float64) uint8 { return uint8(w.Frames) }
+	})
+	const fps = 20
+	e.server.cfg.Record = record.Options{Dir: dir, FFmpeg: ffmpeg, FPS: fps}
+	r, err := record.Start(record.Video, e.server.cfg.Record, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Abort()
+	before, err := e.server.recordShot(t.Context(), "0xa1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before.At = time.Now().Add(-time.Second / fps)
+	step, err := r.Begin("0xa1", before, []record.Mark{{Kind: "keys", Label: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs := &recStep{step: step}
+	rs.stopSampling, rs.encoded = e.server.sample("0xa1", step, time.Now().Add(4*time.Second), true)
+	defer rs.finishing()
+	defer os.WriteFile(ffmpeg+".release", nil, 0o600)
+	frames := func() (n int) {
+		e.fake.with(func() { n = w.Frames })
+		return n
+	}
+	if !e.waitFor(func() bool {
+		_, err := os.Stat(ffmpeg + ".ready")
+		return err == nil && frames() >= 6
+	}) {
+		t.Fatal("sampling stalled while writing the first frame")
+	}
+	done := make(chan struct{})
+	go func() {
+		rs.inputStarted(time.Now(), []inputStep{{Argv: []string{"key", "a"}}})
+		rs.finishing()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("input or stopping capture waited for the encoder")
+	}
+	if err := os.WriteFile(ffmpeg+".release", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	<-rs.encoded
+	if err := step.End(nil, rs.finishAt, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Finish(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(ffmpeg + ".raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []byte
+	for i := 0; i < len(raw); i += 320 * 240 * 4 {
+		seen = append(seen, raw[i])
+	}
+	want := int(rs.finishAt.Sub(before.At)*fps/time.Second) + 2*fps
+	if len(seen) != want || !slices.Equal(slices.Compact(seen), []byte{1, 2, byte(frames())}) {
+		t.Fatalf("want %d frames showing the first, in-flight and last of %d captures, got %v", want, frames(), seen)
 	}
 }
 
