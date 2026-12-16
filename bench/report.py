@@ -481,6 +481,14 @@ def hyprmasq_whole_frame(text):
     return bool(re.search(r"\bshot s\d+ \d+×\d+", text)) and "zoom of" not in text and not re.search(r"\bshot s\d+ = s\d+ \+", text)
 
 
+def hyprmasq_failed(text, structured):
+    """Whether a hyprmasq result reports an error without MCP's isError. An act that fell short and comes with a shot of
+    the window, as one whose coordinates it refused does, is no tool error to its client, which would show only the
+    error's text and no shot. Its structured content has the error, and its text starts with it, which is all that a
+    client without structured content gets."""
+    return isinstance(structured.get("error"), dict) or bool(re.match(r"error [a-z_]+: ", text))
+
+
 def tool_calls(tap):
     """The tools/call requests in the MCP log with their responses."""
     pending, calls = {}, []
@@ -499,7 +507,8 @@ def tool_calls(tap):
             structured = result.get("structuredContent") or {}
             # The backend's refusals in the result, each once (call_refusals). One call can name several codes, of one
             # refusal: refused says whether it was one, and is what to sum. Cua's are by its result's status.
-            failed = bool(result.get("isError")) or "error" in msg
+            failed = (bool(result.get("isError")) or "error" in msg
+                      or backend == "hyprmasq" and hyprmasq_failed(text, structured))
             tool = params.get("name")
             if backend == "cua":
                 refused, kind, refusals = cua_call_status(tool, result, text, structured)

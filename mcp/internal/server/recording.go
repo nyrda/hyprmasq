@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -193,7 +194,13 @@ func (s *Server) recordedAct(ctx context.Context, r *actRequest, start time.Time
 		if len(r.batch) > 0 || starting {
 			before = s.beforeFrame(work, window)
 		}
-		step, err := rec.Begin(window, before, recordMarks(r.batch, s.shots.get(r.shotID)))
+		// act checks the shots later, and the mark of a next_page with a shot of its own lies in that shot's pixels.
+		marked := r.batch
+		if r.pageShotID != "" {
+			marked = slices.Clone(marked)
+			marked[len(marked)-1].Shot = s.shots.get(r.pageShotID)
+		}
+		step, err := rec.Begin(window, before, recordMarks(marked, s.shots.get(r.shotID)))
 		switch {
 		case err != nil && starting:
 			s.takeRecording(rec)
@@ -500,11 +507,12 @@ func (s *Server) sample(window string, step *record.Step, until time.Time, immed
 func recordMarks(batch []action, sh *shot) []record.Mark {
 	marks := make([]record.Mark, len(batch))
 	for i, a := range batch {
-		if a.hasCoordinates() && sh == nil {
+		in := a.in(sh)
+		if a.hasCoordinates() && in == nil {
 			continue
 		}
 		point := func(x, y float64) [2]float64 {
-			lx, ly := sh.toLogical(x, y)
+			lx, ly := in.toLogical(x, y)
 			return [2]float64{lx, ly}
 		}
 		m := record.Mark{Kind: a.Kind}

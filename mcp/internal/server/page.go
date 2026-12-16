@@ -777,7 +777,7 @@ func (d referenceDrift) tolerated(f *frame, cur hypr.State, known *waitOut, x, y
 
 // wheelPoint is where a scroll action sends the wheel, in window-local logical pixels.
 func wheelPoint(a action, sh *shot) (x, y float64) {
-	if sh == nil {
+	if sh = a.in(sh); sh == nil {
 		return a.X, a.Y
 	}
 	return sh.toLogical(a.X, a.Y)

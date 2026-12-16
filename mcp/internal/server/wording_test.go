@@ -50,9 +50,16 @@ func TestWording(t *testing.T) {
 		// What an agent needs once before it acts on a window, with its first full view of it, as facts about the tools.
 		{"firstViewHint", firstViewHint,
 			"For a short scroll, notch scrolling is enough; for a long page, next_page can follow your visible edits in the same act and keeps an overlap, and its changes show the edits before the next view. " +
+				"The x and y of next_page are pixels of that act's shot, as the actions' are, or of the shot that next_page.shot names: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out. " +
 				"A menu that is still open shows in the shot: clicking its entry picks it, clicking its opener closes it, and a closed menu can be opened and picked by keyboard in one batch. " +
 				"Typing takes 15 ms a key, more through Compose: one act types about 600 characters, or 1400 with deadline_ms 30000. " +
 				"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed."},
+		{"next_page outside the act's zoom", pageBoundsHint(action{NextPage: true}, &shot{ID: "s25", Width: 446, Height: 353, Parent: "s21"}),
+			"next_page.x and y are pixels of the act's shot s25, as the actions' are, from 0,0 to 445,352. For a point read from another shot of the window, such as s21, which s25 zooms into, give that shot's id as next_page.shot."},
+		{"next_page outside the act's full shot", pageBoundsHint(action{NextPage: true}, &shot{ID: "s4", Width: 1280, Height: 720}),
+			"next_page.x and y are pixels of the act's shot s4, as the actions' are, from 0,0 to 1279,719."},
+		{"next_page outside the shot it names", pageBoundsHint(action{NextPage: true, Shot: &shot{ID: "s21", Width: 1280, Height: 720}}, &shot{ID: "s25", Parent: "s21"}),
+			"next_page.x and y are pixels of shot s21, which next_page.shot names, from 0,0 to 1279,719."},
 		{"hintDragIsPath", hintDragIsPath,
 			`A path with a button presses once, moves through its points and releases, as a drag does: send ["path",[[x1,y1],[x2,y2]]], or {"action":"path","points":[[x1,y1],[x2,y2]]}, with the same button and modifiers. Nothing was sent.`},
 		{"hintLateShortcut", hintLateShortcut,

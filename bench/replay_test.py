@@ -251,6 +251,23 @@ class Mapping(unittest.TestCase):
             self.assertPoints([sent["next_page"]], [{"x": 20, "y": (51 + 60) * 2 / 3}])
             self.assertEqual(end["arguments"]["rebased"], 1)
 
+    def test_the_point_of_next_page_goes_through_the_shot_that_it_names(self):
+        for s, structured in self.both():
+            calls = [
+                ("windows", {"match": "firefox"}, s.windows(A, shot="s1")),
+                ("act", {"shot": "s1", "actions": [[100, 100]]}, s.act("s2", "s1", [ZOOM])),
+                ("act", {"shot": "s2", "actions": [[300, 200]], "next_page": {"shot": "s3", "x": 30, "y": 60}},
+                 s.act("s4", "s2", [])),
+            ]
+            # As above, the recording's zoom has none of its own in the replay: the point that next_page read from it
+            # goes to the changes shot, which next_page names then, and the click keeps the pixels of the call's shot.
+            other = ("s3", 480, 240, 2, 40, 320, 160)
+            end, fake = play(calls, [s.windows(B, shot="s1"), s.act("s2", "s1", [other]), s.act("s4", "s2", [])], structured)
+            self.assertIsNone(end["diverged"])
+            sent = fake.calls()[2]
+            self.assertEqual((sent["shot"], sent["actions"], sent["next_page"]["shot"]), ("s2", [[300, 200]], "s2"))
+            self.assertPoints([{k: sent["next_page"][k] for k in "xy"}], [{"x": 20, "y": (51 + 60) * 2 / 3}])
+
     def assertPoints(self, sent, expected):
         """The same actions, each number within a ten-thousandth of a pixel of the shot."""
         def flat(value):

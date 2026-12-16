@@ -239,6 +239,39 @@ with subtest("a page scroll goes on beside a spinner, and stops when the window 
     machine.succeed(f"kill {client('hm-page-spin')['pid']}")
     wait_for("the spinner page closed", lambda: client("hm-page-spin") is None and client("hm-page-spin-2") is None)
 
+with subtest("next_page takes a point of the shot that it names after a click in a zoom, and refuses it without"):
+    # An agent that clicks in a zoom tends to give next_page the point that it read from a full shot, as its background
+    # is not in the zoom: of a zoom into the entry above the page here, which shows none of the page.
+    output_mode(1280, 800)
+    scr_zoomed = scr_hidden("env GDK_BACKEND=wayland hyprmasq-scroll-probe hm-page-zoom", "page-zoom", "hm-page-zoom", 104)
+    scr_full = scr_agent.call("screenshot", {"window": scr_zoomed}).data["shot"]
+    scr_zoom = scr_agent.call("screenshot", {"window": scr_zoomed, "region": {"shot": scr_full["id"], "x": 0, "y": 0, "width": 200, "height": 40}}).data["shot"]
+    scr_point = {"x": 100, "y": scr_full["height"] // 2}
+    assert scr_zoom["height"] <= scr_point["y"], (scr_zoom, scr_point)
+    scr_edit = [[20 * scr_zoom["width"] // 200, 20 * scr_zoom["height"] // 40], ["type", "zoomed"]]
+    scr_refused = scr_agent.call("act", {"shot": scr_zoom["id"], "actions": scr_edit, "next_page": scr_point})
+    assert scr_refused.data["error"] == {
+        "code": "out_of_bounds",
+        "message": f"next_page: {scr_point['x']},{scr_point['y']} lies outside shot {scr_zoom['id']} ({scr_zoom['width']}×{scr_zoom['height']})",
+    }, scr_refused
+    assert scr_refused.data["actions"]["delivery"] == "none", scr_refused
+    assert f"such as {scr_full['id']}, which {scr_zoom['id']} zooms into, give that shot's id as next_page.shot. Nothing was sent." in scr_refused.data["hint"], scr_refused
+    time.sleep(0.5)
+    assert not [event for _, event in probe_events("page-zoom") if event.startswith(("entry ", "scroll "))], scr_refused
+    # With the shot of its point named, the click goes to the zoom's pixels and the wheel to the full shot's, in one call.
+    scr_page = scr_agent.call("act", {"shot": scr_zoom["id"], "actions": scr_edit, "next_page": {**scr_point, "shot": scr_full["id"]}})
+    machine.log(f"page-zoom: {json.dumps(scr_page.data['scroll'])} {json.dumps(scr_page.data['wait'])}")
+    assert not scr_page.is_error and "error" not in scr_page.data and scr_page.data["actions"]["delivery"] == "complete", scr_page
+    assert "entry zoomed" in [event for _, event in probe_events("page-zoom")], scr_page
+    # The caret of the entry blinks now, whose first frames may stop the scroll after its first notch, see above.
+    if scr_page.data["scroll"]["ended"] == "reference_changed":
+        assert scr_settled(lambda: [value for value, _ in scr_probe_scrolls("page-zoom")]) > 0, scr_page
+    else:
+        scr_measured_page(scr_page, "page-zoom", 0)
+    assert snapshot() == (99, scr_user), snapshot()
+    machine.succeed(f"kill {client('hm-page-zoom')['pid']}")
+    wait_for("the page probe closed", lambda: client("hm-page-zoom") is None)
+
 assert scr_agent.stop() == 0
 machine.succeed(f"kill {next(c['pid'] for c in clients() if c['address'] == scr_user)}")
 wait_for("hm-pg-user closed", lambda: client("hm-pg-user") is None)

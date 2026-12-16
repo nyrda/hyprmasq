@@ -638,6 +638,22 @@ class Refusals(unittest.TestCase):
         [read] = report.tool_calls(tap(("get_window_state", {}, {"content": [{"type": "text", "text": "ok"}]})))
         self.assertEqual((read["actions"], read["refusals"]), ([], []))
 
+    def test_an_act_that_failed_with_a_shot_is_an_error_without_the_mark(self):
+        # hyprmasq leaves isError off a failed act that comes with a shot of the window, here for a point outside the
+        # shot: both of what its clients get say that it failed.
+        line = "error out_of_bounds: next_page: 855,665 lies outside shot s25 (446×353)"
+        summary = "0/2 delivered, nothing sent · shot s27 1280×720"
+        args = {"shot": "s25", "actions": [[61, 236]], "next_page": {"x": 855, "y": 665}}
+        structured = {"error": {"code": "out_of_bounds", "message": line.split(": ", 1)[1]}, "summary": summary,
+                      "actions": {"done": 0, "total": 2, "delivery": "none"}, "shot": {"id": "s27"}}
+        content = [{"type": "text", "text": line + "\n" + summary}]
+        for result in ({"content": content, "structuredContent": structured}, {"content": content}):
+            [failed, fine] = report.tool_calls(server_tap(["act"], ("act", args, result), ("act", args, {"content": [
+                {"type": "text", "text": "2/2 delivered · shot s28 1280×720\nNo error: the hint names an error out_of_bounds: x"}]})))
+            self.assertEqual((failed["error"], failed["requested"], failed["done"], fine["error"]), (True, 2, 0, False))
+        # Another backend's text that starts the same way is no result of hyprmasq's.
+        [other] = report.tool_calls(tap(("get_window_state", {}, {"content": content})))
+        self.assertFalse(other["error"])
 
 
 def server_tap(tools, *calls):

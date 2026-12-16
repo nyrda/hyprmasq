@@ -13,28 +13,50 @@ import (
 func validateBatch(batch []action, sh *shot, caps hypr.Capabilities, address string) error {
 	motion := 0
 	for i, a := range batch {
+		// The shot that the action's points are pixels of.
+		in := a.in(sh)
 		for _, pt := range a.points() {
-			if !sh.contains(pt.X, pt.Y) {
+			if !in.contains(pt.X, pt.Y) {
+				hint := fmt.Sprintf("Coordinates are pixels of shot %s, from 0,0 to %d,%d.", in.ID, in.Width-1, in.Height-1)
+				if a.NextPage {
+					hint = pageBoundsHint(a, sh)
+				}
 				return &toolError{Code: "out_of_bounds",
-					Message: fmt.Sprintf("%s: %s%s,%s lies outside shot %s (%d×%d)", describe(i, a), pt.Name, formatNumber(pt.X), formatNumber(pt.Y), sh.ID, sh.Width, sh.Height),
-					Hint:    fmt.Sprintf("Coordinates are pixels of shot %s, from 0,0 to %d,%d.", sh.ID, sh.Width-1, sh.Height-1)}
+					Message: fmt.Sprintf("%s: %s%s,%s lies outside shot %s (%d×%d)", describe(i, a), pt.Name, formatNumber(pt.X), formatNumber(pt.Y), in.ID, in.Width, in.Height),
+					Hint:    hint}
 			}
-			if x, y := sh.inputPoint(pt.X, pt.Y); !reachable(x, y) {
+			if x, y := in.inputPoint(pt.X, pt.Y); !reachable(x, y) {
 				return &toolError{Code: "out_of_bounds",
 					Message: fmt.Sprintf("%s: %s%s,%s of shot %s lies left of or above the window, where pointer input cannot reach", describe(i, a), pt.Name,
-						formatNumber(pt.X), formatNumber(pt.Y), sh.ID),
+						formatNumber(pt.X), formatNumber(pt.Y), in.ID),
 					Hint: hintUnreachable}
 			}
 		}
 		// The points of a spline are known once it is sampled, which a batch of long paths would do at length.
 		if a.Kind == "path" {
-			if motion += len(pathInput(a, sh.inputPoint)); motion > maxPathMotion {
+			if motion += len(pathInput(a, in.inputPoint)); motion > maxPathMotion {
 				return invalidf("%s: the paths of the batch move through more than %d points, given or sampled from a spline, which at 10 ms a step take longer than the largest deadline_ms; split them over several calls",
 					describe(i, a), maxPathMotion)
 			}
 		}
 	}
 	return checkCapabilities(batch, caps, address)
+}
+
+// pageBoundsHint says whose pixels the point of a next_page is in, for one that lies outside them: those of the act's
+// shot sh, as the actions' are, or of the shot that next_page names itself. An agent that clicks in a zoom tends to give
+// the point as it read it from a full shot, which a zoom of a menu or a field does not show, so the hint names the way
+// to say so. The server does not take such a point for the full shot's by itself: it may as well be a point of the zoom
+// that the agent misread, and would then scroll over another place, where a control can take the wheel.
+func pageBoundsHint(a action, sh *shot) string {
+	if a.Shot != nil {
+		return fmt.Sprintf("next_page.x and y are pixels of shot %s, which next_page.shot names, from 0,0 to %d,%d.", a.Shot.ID, a.Shot.Width-1, a.Shot.Height-1)
+	}
+	hint := fmt.Sprintf("next_page.x and y are pixels of the act's shot %s, as the actions' are, from 0,0 to %d,%d.", sh.ID, sh.Width-1, sh.Height-1)
+	if sh.Parent != "" {
+		hint += fmt.Sprintf(" For a point read from another shot of the window, such as %s, which %s zooms into, give that shot's id as next_page.shot.", sh.Parent, sh.ID)
+	}
+	return hint
 }
 
 // checkCapabilities checks the batch against what the window can do now. Without hold, the plugin gives the user's
@@ -107,7 +129,7 @@ func translateBatch(batch []action, sh *shot) []inputStep {
 			steps = append(steps, inputStep{Batch: i, Argv: []string{"sync", "0", strconv.Itoa(answerMaxMs)}})
 			keyed = false
 		}
-		for _, step := range translate(i, a, func(x, y float64) (float64, float64) { return sh.inputPoint(x, y) }) {
+		for _, step := range translate(i, a, func(x, y float64) (float64, float64) { return a.in(sh).inputPoint(x, y) }) {
 			verb := step.Argv[0]
 			if sync >= 0 {
 				sinceClick += actionGapMs

@@ -30,6 +30,18 @@ type action struct {
 	Keys      []string
 	Repeat    int
 	Ms        int
+	// The page scroll that next_page asks for, which messages name as next_page: it is no member of actions.
+	NextPage bool
+	// The shot whose pixels X and Y are, for a next_page that names a shot of its own, or nil for the batch's shot.
+	Shot *shot
+}
+
+// in returns the shot whose pixels the action's coordinates are: its own, or sh, the batch's.
+func (a *action) in(sh *shot) *shot {
+	if a.Shot != nil {
+		return a.Shot
+	}
+	return sh
 }
 
 func (a *action) hasCoordinates() bool {
@@ -724,5 +736,8 @@ func translate(index int, a action, toLogical func(x, y float64) (float64, float
 // describe names an action for messages, such as "action 2 (click)". Indexes in messages start at 0, as in
 // failed_index.
 func describe(index int, a action) string {
+	if a.NextPage {
+		return "next_page"
+	}
 	return fmt.Sprintf("actions[%d] (%s)", index, a.Kind)
 }

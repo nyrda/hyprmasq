@@ -71,7 +71,7 @@ the agent never converts anything.
 The first usable full shot of each window, from `windows`, `screenshot` or
 `launch`, comes with a note of what an agent needs once before it acts on
 that window: notch scrolling for short moves and `next_page` for long pages,
-how an open menu behaves, how much one `act` types, and that a zoom of the
+whose pixels the point of `next_page` is in, how an open menu behaves, how much one `act` types, and that a zoom of the
 hardest part of precise work shows whether it landed. The note states facts
 about the tools rather than orders, since models weigh orders in a tool's
 result less than facts. Keeping it out of `act`'s description leaves room for
@@ -183,6 +183,23 @@ same `act` call as the edits to the visible part:
 
 Choose a point on the scrolling background, away from controls. `direction`
 defaults to `down`; `up` goes back. Without `actions`, it only scrolls.
+
+`x` and `y` are pixels of the call's `shot`, as the coordinates of the actions
+are. A zoom into a menu or a field rarely shows the scrolling background, so
+`next_page.shot` can name another shot of the window that the point was read
+from. In a call without a `shot`, it is the call's shot. This clicks an entry
+of a menu in the zoom `s7` and then scrolls at a point of the full shot `s5`:
+
+```json
+{"shot":"s7","actions":[[61,236]],"next_page":{"shot":"s5","x":900,"y":600}}
+```
+
+A point outside the shot it is read in is refused before any input, with
+`out_of_bounds` and `next_page` as the subject. The server does not take a
+point outside a zoom for a point of the full shot on its own. It could as well
+be a misread point of the zoom, and the wheel would then go to another place,
+where a control can take it.
+
 The server sends wheel notches and compares screenshots to measure their
 movement. It aims to expose the next part while retaining about 15% overlap,
 rounded down to whole notches. It uses no application data or PageDown key.
@@ -306,7 +323,7 @@ page.
 | --- | --- | --- |
 | `window` | required without `shot` | Window address from `windows` or `launch`. |
 | `shot` | required for coordinates | The shot the coordinates were read from. |
-| `next_page` | absent | After the visible edits, scroll a measured page at `{x,y,direction}`. See [Continuing through a scrollable window](#continuing-through-a-scrollable-window). |
+| `next_page` | absent | After the visible edits, scroll a measured page at `{x,y,direction,shot}`. `x` and `y` are pixels of `shot`, or of the shot that `next_page.shot` names. See [Continuing through a scrollable window](#continuing-through-a-scrollable-window). |
 | `actions` | `[]` | Up to 1000 actions, run in order. An empty list waits for a change since the shot, then captures. |
 | `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
