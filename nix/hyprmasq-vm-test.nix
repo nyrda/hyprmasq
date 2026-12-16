@@ -245,6 +245,8 @@ let
         pkgs.xwayland-satellite
         # A select on X11, whose popup Chromium closes once its window loses the X focus.
         pkgs.chromium
+        # Notepad on X11 and on Wayland: the prebuilt Wine that has both drivers.
+        goPkgs.wine64Packages.base
         # ffprobe and ffmpeg, which read the recordings of hyprmasq-mcp.
         pkgs.ffmpeg-headless
       ];

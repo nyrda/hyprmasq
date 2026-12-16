@@ -3,9 +3,13 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
+#include <xcb/xproto.h>
+
 struct wl_client;
+class CWLSurfaceResource;
 
 // XWayland routes keys by X input focus and pointer events by X stacking order, not by the Wayland surface
 // that receives them. These helpers adjust both around emulated input and put them back afterwards.
@@ -70,4 +74,24 @@ namespace hyprmasq::x11 {
     };
     // Nullopt for a window that is not one of Hyprland's XWayland.
     std::optional<SWindowKind> kind(const PHLWINDOW& window);
+
+    // Whether an X window belongs to the app of an XWayland window: to its process, or to another of its Wine prefix.
+    bool ownsWindow(const PHLWINDOW& window, xcb_window_t other);
+    // Whether two windows are XWayland windows of one app, as ownsWindow() tells.
+    bool sameApp(const PHLWINDOW& window, const PHLWINDOW& other);
+    // Whether the user's keyboard, pointer or touch focus is on a window of the app of an XWayland window, or their
+    // input is about to reach one, whose surface is reached.
+    bool userIn(const PHLWINDOW& window, const SP<CWLSurfaceResource>& reached);
+
+    // The X window that owns an X selection, XCB_WINDOW_NONE without one, as the X server has it now. Nullopt if the X
+    // server cannot be reached.
+    std::optional<xcb_window_t> selectionOwner(xcb_atom_t selection);
+    // Makes a window of Hyprland's window manager the owner of an X selection, also when it is already: X11 apps hear of
+    // a new owner each time, and then forget which types the selection had. False if the X server takes no request now.
+    bool takeSelection(xcb_atom_t selection, xcb_window_t owner);
+    // The most bytes of a text that answerRequest() gives, which go out without waiting for the X server to read.
+    inline constexpr size_t MAX_SELECTION_TEXT = 65536;
+    // Answers an X11 app's request for a selection that the window manager owns, as of timestamp, with a text in UTF-8,
+    // or refuses a type that a text does not have. True once the app has been given the text itself.
+    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string& text);
 }

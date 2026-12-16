@@ -288,7 +288,7 @@ with subtest("an X11 app's selection that the agent's input makes once the input
     dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
     wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
 
-with subtest("the agent's paste pastes its text through the agent clipboard, a long one in parts, and leaves every selection alone"):
+with subtest("the agent's paste pastes its text through the agent clipboard, a long one at once, and leaves every selection alone"):
     # The probe selects a text of its own as the agent's primary selection, as a text field's selection is, and the
     # agent pastes over it with act. The probe gets the text on Shift+Insert, its selection gets no cancel, which in GTK
     # would drop the selection that the paste replaces, and the user's selections stay.
@@ -307,12 +307,12 @@ with subtest("the agent's paste pastes its text through the agent clipboard, a l
     assert not paste_result.is_error and paste_result.data["actions"]["delivery"] == "complete", paste_result
     assert "unread_pastes" not in paste_result.data["actions"], paste_result
     wait_clip("hm-paste-probe", start, "paste clipboard agentpaste")
-    # A paste of 40000 bytes goes in parts of 16000, each once the probe has read the one before.
+    # A paste of 40000 bytes, which takes three requests to the plugin, is one paste.
     paste_result = paste_agent.call("act", {"window": paste_probe, "actions": [["paste", "a" * 16000 + "b" * 16000 + "c" * 8000]], "capture": "none"})
     assert not paste_result.is_error and "unread_pastes" not in paste_result.data["actions"], paste_result
-    events = wait_clip("hm-paste-probe", start, "paste clipboard bytes 8000")
+    events = wait_clip("hm-paste-probe", start, "paste clipboard bytes 40000")
     pasted = [e for e in events if e.startswith("paste clipboard ")]
-    assert pasted == ["paste clipboard agentpaste", "paste clipboard " + "a" * 255, "paste clipboard bytes 16000", "paste clipboard " + "b" * 255, "paste clipboard bytes 16000", "paste clipboard " + "c" * 255, "paste clipboard bytes 8000"], pasted
+    assert pasted == ["paste clipboard agentpaste", "paste clipboard " + "a" * 255, "paste clipboard bytes 40000"], pasted
     assert "source cancelled hm-paste-probe-select1" not in events, events
     assert user_selections() == ("userclipboard", "userprimary") and snapshot() == (4, visible)
     assert paste_agent.stop() == 0
@@ -349,3 +349,145 @@ with subtest("pastes into windows of different apps take turns, and each app get
         hypr(f"hyprmasq eis close {address}")
         machine.succeed(f"pkill -f '[h]yprmasq-clip-probe {title}'")
         wait_for(f"{title} closed", lambda: client(title) is None)
+
+with subtest("the agent's paste pastes its text into X11 apps, and no other X11 app gets it"):
+    # X11 apps paste the X CLIPBOARD, which Hyprland owns for the user's Wayland clipboard. The app that the agent drives
+    # gets the agent's text for it, while the user's xclip, another X11 app, gets the user's clipboard.
+    focus_workspace(4)
+    user_copies("userclipboard", "userprimary")
+    focus_workspace(87)
+    spawn(f"env {x_env} GDK_BACKEND=x11 hyprmasq-combo-probe --text hm-xp-gtk", "xp-gtk")
+    wait_for("the GTK text view", lambda: client("hm-xp-gtk") is not None)
+    machine.wait_until_succeeds("grep -q ' ready$' /tmp/hyprmasq-xp-gtk.log", timeout=30)
+    xp_gtk = client("hm-xp-gtk")["address"]
+    assert client("hm-xp-gtk")["xwayland"], client("hm-xp-gtk")
+    focus_workspace(88)
+    xp_command = "chromium --ozone-platform=x11 --user-data-dir=/tmp/hm-xp-chromium --no-first-run --no-default-browser-check --disable-gpu --enable-logging=stderr --app=file:///etc/hyprmasq-test/clip.html#xp"
+    spawn(f"env {x_env} {xp_command}", "xp-chromium")
+    wait_for("the X11 Chromium window", lambda: client("hm-cc-xp") is not None, timeout=120)
+    machine.wait_until_succeeds("grep -q '\"probe xp ready\"' /tmp/hyprmasq-xp-chromium.log", timeout=60)
+    xp_chromium = client("hm-cc-xp")["address"]
+    assert client("hm-cc-xp")["xwayland"], client("hm-cc-xp")
+    wait_drawn(xp_chromium, 500)
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
+
+    def xp_pastes():
+        return re.findall(r'"probe xp paste ([^"]*)"', machine.succeed("cat /tmp/hyprmasq-xp-chromium.log"))
+
+    xp_agent = Mcp("x-paste")
+    xp_agent.initialize()
+
+    def xp_paste(address, text):
+        result = xp_agent.call("act", {"window": address, "actions": [["paste", text]], "capture": "none"})
+        assert not result.is_error and result.data["actions"]["delivery"] == "complete", result
+        return result
+
+    for text in ("xagentpaste", "grüße €"):
+        for address in (xp_gtk, xp_chromium):
+            result = xp_paste(address, text)
+            assert "unread_pastes" not in result.data["actions"] and "key by key" not in result.text, result
+        wait_clip("xp-gtk", 0, f"paste {len(text.encode())} {json.dumps(text)}")
+        wait_for("the paste in Chromium", lambda: xp_pastes()[-1:] == [text], timeout=15)
+    # Line breaks and tabs stay text, and a long text is one paste.
+    start = len(probe_events("xp-gtk"))
+    result = xp_paste(xp_gtk, "line\n\tbreak")
+    result = xp_paste(xp_gtk, "a" * 16000 + "b" * 16000 + "c" * 8000)
+    assert "unread_pastes" not in result.data["actions"], result
+    wait_clip("xp-gtk", start, "paste 40000 " + json.dumps("a" * 60))
+    expected = ["paste 11 " + json.dumps("line\n\tbreak"), "paste 40000 " + json.dumps("a" * 60)]
+    assert clip_events("xp-gtk", start) == expected, clip_events("xp-gtk", start)
+    assert user_selections() == ("userclipboard", "userprimary") and snapshot() == (4, visible)
+
+    # An app may ask for the clipboard on another connection than its window's, as Steam does.
+    focus_workspace(89)
+    spawn(f"env {x_env} GDK_BACKEND=x11 hyprmasq-combo-probe --text hm-xp-second --second-connection", "xp-second")
+    wait_for("the app with two connections", lambda: client("hm-xp-second") is not None)
+    machine.wait_until_succeeds("grep -q ' ready$' /tmp/hyprmasq-xp-second.log", timeout=30)
+    xp_second = client("hm-xp-second")["address"]
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
+    result = xp_paste(xp_second, "othertext")
+    assert "unread_pastes" not in result.data["actions"], result
+    wait_clip("xp-second", 0, 'paste 9 "othertext"')
+    hypr(f"hyprmasq eis close {xp_second}")
+    xp_paste(xp_gtk, "lent")
+
+    # The text is still lent to the GTK app. Another X11 app gets the user's clipboard, as Hyprland gives it one while an
+    # X11 window has the user's focus.
+    assert hooks_installed("x11-paste")
+    xp_user = xterm("hm-xp-user")
+    dispatch(f'hl.dsp.focus({{ window = "address:{xp_user}" }})')
+    wait_for("the user's xterm focused", lambda: snapshot() == (4, xp_user))
+    assert alice(f"{x_env} timeout 5 xclip -o -selection clipboard -t UTF8_STRING || true") == "userclipboard"
+    assert user_selections()[0] == "userclipboard"
+
+with subtest("the user's paste in the X11 app that the agent pastes into pastes the user's clipboard"):
+    focus_workspace(88)
+    dispatch(f'hl.dsp.focus({{ window = "address:{xp_chromium}" }})')
+    wait_for("the X11 Chromium window focused by the user", lambda: snapshot() == (88, xp_chromium))
+    xp_count = len(xp_pastes())
+    for attempt in range(3):
+        result = xp_paste(xp_chromium, f"xagent{attempt}")
+        assert "unread_pastes" not in result.data["actions"], result
+        send_key("ctrl-v")
+        wait_for("both pastes", lambda: len(xp_pastes()) >= xp_count + 2 * attempt + 2, timeout=15)
+    expected = ["xagent0", "userclipboard", "xagent1", "userclipboard", "xagent2", "userclipboard"]
+    assert xp_pastes()[xp_count:] == expected, xp_pastes()
+    assert user_selections()[0] == "userclipboard"
+
+with subtest("the agent's paste follows its own copy in an X11 app, and never ends the user's copy in one"):
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
+    # The agent's copy makes the GTK app the owner of the X CLIPBOARD, which the agent's paste may end.
+    result = xp_agent.call("act", {"window": xp_gtk, "actions": [["key", "ctrl+a"], ["key", "ctrl+c"]], "capture": "none"})
+    assert not result.is_error, result
+    wait_for("the agent's X11 copy", lambda: len(alice(f"{x_env} timeout 5 xclip -o -selection clipboard -t UTF8_STRING || true")) > 40000, timeout=10)
+    assert window_state(xp_gtk)["capabilities"]["paste"], window_state(xp_gtk)
+    start = len(probe_events("xp-gtk"))
+    result = xp_paste(xp_gtk, "overcopy")
+    assert "unread_pastes" not in result.data["actions"], result
+    wait_clip("xp-gtk", start, 'paste 8 "overcopy"')
+    assert user_selections()[0] == "userclipboard"
+
+    # The user copies in an X11 app of theirs, after a key there, which makes the copy theirs. Only that app has the text,
+    # and the loan to the GTK app ends.
+    assert hooks_installed("x11-paste")
+    dispatch(f'hl.dsp.focus({{ window = "address:{xp_user}" }})')
+    wait_for("the user's xterm focused", lambda: snapshot() == (4, xp_user))
+    send_key("a")
+    alice(f"printf xusercopy | {x_env} xclip -i -selection clipboard > /dev/null 2>&1")
+    wait_for("the user's X11 copy", lambda: user_selections()[0] == "xusercopy", timeout=10)
+    assert not hooks_installed("x11-paste")
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
+    assert not window_state(xp_gtk)["capabilities"]["paste"] and window_state(visible)["capabilities"]["paste"]
+    start = len(probe_events("xp-gtk"))
+    result = xp_paste(xp_gtk, "typed")
+    assert "types the text of the paste at actions [0]" in result.text and "unread_pastes" not in result.data["actions"], result
+    wait_clip("xp-gtk", start, 'typed "d"')
+    assert clip_events("xp-gtk", start) == [f'typed "{c}"' for c in "typed"], clip_events("xp-gtk", start)
+    result = xp_agent.call("act", {"window": xp_gtk, "actions": [["key", "x"], ["paste", "two\nlines"]], "capture": "none"})
+    failure(result, "unsupported")
+    xp_refused = json.loads(hypr(f"-j hyprmasq clipboard set {b'no'.hex()} {xp_gtk}"))
+    assert not xp_refused["ok"] and xp_refused["code"] == "unsupported", xp_refused
+    assert clip_events("xp-gtk", start) == [f'typed "{c}"' for c in "typed"], clip_events("xp-gtk", start)
+    assert user_selections()[0] == "xusercopy" and snapshot() == (4, visible)
+
+    # Once the user copies in a Wayland app, pastes work again, and the loan ends with the window's socket.
+    user_copies("userclipboard", "userprimary")
+    wait_for("pastes again", lambda: window_state(xp_gtk)["capabilities"]["paste"], timeout=10)
+    result = xp_paste(xp_gtk, "again")
+    wait_clip("xp-gtk", start, 'paste 5 "again"')
+    assert hooks_installed("x11-paste")
+    assert xp_agent.stop() == 0
+    for address in (xp_gtk, xp_chromium):
+        hypr(f"hyprmasq eis close {address}")
+    wait_for("the loan ended", lambda: not hooks_installed("x11-paste"), timeout=10)
+    assert user_selections() == ("userclipboard", "userprimary")
+    machine.succeed("pkill -f '[h]yprmasq-combo-probe.py --text'; pkill -f '[u]ser-data-dir=/tmp/hm-xp-chromium'")
+    dispatch(f'hl.dsp.window.close({{ window = "address:{xp_user}" }})')
+    wait_for("the X11 windows closed", lambda: all(client(t) is None for t in ("hm-xp-gtk", "hm-cc-xp", "hm-xp-user")))

@@ -263,7 +263,7 @@ namespace hyprmasq::input {
         void setKeyboardFocus(CSeatManager* self, SP<CWLSurfaceResource> surface) {
             if (surface) {
                 drag::cancelClient(surface->client(), "user_input");
-                selection::userInput(surface->client());
+                selection::userInput(surface->client(), surface);
             }
             CKeptFocus<CWLKeyboardResource> kept(surface, &SSession::enteredKeyboard, &CWLSeatResource::m_keyboards, &SSession::keepingKeyboard);
             originalKeyboardFocus(self, surface);
@@ -280,10 +280,10 @@ namespace hyprmasq::input {
         // and an app pastes the user's clipboard on them. Keys also through the event bus, which sees them before Hyprland
         // passes them to an input method's keyboard grab instead of the seat: the input method then commits its text to
         // the user's window.
-        void returnKeyboards(wl_client* client) {
+        void returnKeyboards(wl_client* client, const SP<CWLSurfaceResource>& reached = nullptr) {
             if (!client)
                 return;
-            selection::userInput(client);
+            selection::userInput(client, reached);
             for (auto& [_, session] : sessions) {
                 const auto kept = session->keptSeat.lock();
                 if (session->keyboardKept && kept && kept->client() == client)
@@ -305,7 +305,7 @@ namespace hyprmasq::input {
         void sendTouchDown(CSeatManager* self, SP<CWLSurfaceResource> surface, uint32_t timeMs, int32_t id, const Vector2D& local) {
             if (surface) {
                 drag::cancelClient(surface->client(), "user_input");
-                returnKeyboards(surface->client());
+                returnKeyboards(surface->client(), surface);
             }
             originalTouchDown(self, surface, timeMs, id, local);
         }

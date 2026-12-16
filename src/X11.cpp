@@ -3,6 +3,7 @@
 #include "Hooks.hpp"
 #include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
+#include "Wine.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
@@ -27,6 +28,7 @@
 #include <wayland-server-core.h>
 #include <xcb/xcb.h>
 #include <xcb/xcbext.h>
+#include <xcb/res.h>
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -60,6 +62,8 @@ namespace hyprmasq::x11 {
         struct SFocus {
             xcb_window_t window, previous;
             uint8_t      revertTo;
+            // The window that _NET_ACTIVE_WINDOW named before, while it names window instead.
+            std::optional<xcb_window_t> active = std::nullopt;
         };
 
         xcb_connection_t*     connection   = nullptr;
@@ -289,23 +293,28 @@ namespace hyprmasq::x11 {
             return reply<xcb_get_input_focus_reply_t>(c, xcb_get_input_focus(c).sequence);
         }
 
-        // Writes _NET_ACTIVE_WINDOW back unchanged. Every write notifies X11 apps that track the active window, and Wine
-        // only gives up the foreground, which X focus from emulated input or a click gives it, when that property names
-        // a window other than its own.
-        void announceActiveWindow(xcb_connection_t* c) {
+        // Writes _NET_ACTIVE_WINDOW, which names the window that has the user's focus, or back unchanged without one. Every
+        // write notifies the X11 apps that track the active window. Wine goes by it rather than by the X focus: it only
+        // takes keys for a window that the property names, and only gives up the foreground, which the X focus of emulated
+        // input or a click gives it, when the property names another. With from, it stays unchanged unless it names that
+        // window. Returns the window that it named before, if any.
+        std::optional<xcb_window_t> announceActiveWindow(xcb_connection_t* c, std::optional<xcb_window_t> window = std::nullopt, std::optional<xcb_window_t> from = std::nullopt) {
             if (activeWindow == XCB_ATOM_NONE) {
                 constexpr std::string_view NAME = "_NET_ACTIVE_WINDOW";
                 auto                       atom = reply<xcb_intern_atom_reply_t>(c, xcb_intern_atom(c, false, NAME.size(), NAME.data()).sequence);
                 if (!atom)
-                    return;
+                    return std::nullopt;
                 activeWindow = atom->atom;
             }
             const auto root  = xcb_setup_roots_iterator(xcb_get_setup(c)).data->root;
             auto       value = reply<xcb_get_property_reply_t>(c, xcb_get_property(c, false, root, activeWindow, XCB_GET_PROPERTY_TYPE_ANY, 0, 1).sequence);
             if (!value || value->format != 32 || value->bytes_after != 0 || xcb_get_property_value_length(value.get()) != 4 || !takes(c))
-                return;
-            xcb_change_property(c, XCB_PROP_MODE_REPLACE, root, activeWindow, value->type, 32, 1, xcb_get_property_value(value.get()));
+                return std::nullopt;
+            const auto before = *static_cast<const xcb_window_t*>(xcb_get_property_value(value.get()));
+            const auto next   = window && before == from.value_or(before) ? *window : before;
+            xcb_change_property(c, XCB_PROP_MODE_REPLACE, root, activeWindow, value->type, 32, 1, &next);
             xcb_flush(c);
+            return before;
         }
 
         // Waits until XWayland has read everything sent to it over Wayland. XWayland queues input as it reads and
@@ -373,6 +382,27 @@ namespace hyprmasq::x11 {
         bool sameClient(xcb_connection_t* c, xcb_window_t a, xcb_window_t b) {
             const auto mask = xcb_get_setup(c)->resource_id_mask;
             return (a & ~mask) == (b & ~mask);
+        }
+
+        // The process of the X client that a window belongs to, or 0.
+        pid_t clientPid(xcb_window_t window) {
+            CWaitBudget                    budget;
+            auto*                          c = x();
+            const xcb_res_client_id_spec_t spec{.client = window, .mask = XCB_RES_CLIENT_ID_MASK_LOCAL_CLIENT_PID};
+            const auto                     ids = c ? reply<xcb_res_query_client_ids_reply_t>(c, xcb_res_query_client_ids(c, 1, &spec).sequence) : nullptr;
+            if (!ids)
+                return 0;
+            for (auto it = xcb_res_query_client_ids_ids_iterator(ids.get()); it.rem; xcb_res_client_id_value_next(&it)) {
+                if ((it.data->spec.mask & XCB_RES_CLIENT_ID_MASK_LOCAL_CLIENT_PID) && xcb_res_client_id_value_value_length(it.data) > 0)
+                    return sc<pid_t>(*xcb_res_client_id_value_value(it.data));
+            }
+            return 0;
+        }
+
+        // Whether two processes are one app to the clipboard. A process can have several connections to the X server: Steam has
+        // its window on one and asks for the clipboard on another. The desktop process of a Wine prefix asks for all others.
+        bool sameProcess(pid_t a, pid_t b) {
+            return a > 0 && (a == b || wine::together(a, b));
         }
 
         // A menu of the app of window: one of its X client's override-redirect windows, which X11 toolkits open their
@@ -587,7 +617,8 @@ namespace hyprmasq::x11 {
                 return false;
             focusHooks = std::move(*claim);
         }
-        held = SFocus{.window = *id, .previous = current->focus, .revertTo = current->revert_to};
+        held         = SFocus{.window = *id, .previous = current->focus, .revertTo = current->revert_to};
+        held->active = announceActiveWindow(c, *id);
         xcb_set_input_focus(c, XCB_INPUT_FOCUS_POINTER_ROOT, *id, XCB_CURRENT_TIME);
         // The round trip makes the focus change land before the keys, which travel over Wayland.
         auto after = inputFocus(c);
@@ -627,7 +658,8 @@ namespace hyprmasq::x11 {
         }
         // The round trip makes the restore land before the keys that follow, which travel over Wayland.
         inputFocus(c);
-        announceActiveWindow(c);
+        // Not what Hyprland has written meanwhile, for a change of the user's focus.
+        announceActiveWindow(c, focus.active, focus.window);
     }
 
     void releaseGone() {
@@ -791,6 +823,98 @@ namespace hyprmasq::x11 {
         // Without a round trip, as the window manager last read WM_PROTOCOLS: when the window got its surface, and each
         // time the app set it since. It keeps the list when the app deletes the property, which apps do not do.
         return SWindowKind{.overrideRedirect = surface->m_overrideRedirect, .deleteWindow = std::ranges::contains(surface->m_protocols, HYPRATOMS["WM_DELETE_WINDOW"])};
+    }
+
+    bool ownsWindow(const PHLWINDOW& window, xcb_window_t other) {
+        const auto id = xWindow(window);
+        auto*      wm = windowManager();
+        if (!id || !wm)
+            return false;
+        if (sameClient(wm, *id, other))
+            return true;
+        const auto pid = hl::pid(window);
+        return pid > 0 && sameProcess(pid, clientPid(other));
+    }
+
+    bool sameApp(const PHLWINDOW& window, const PHLWINDOW& other) {
+        const auto id = xWindow(window), otherId = xWindow(other);
+        auto*      wm = windowManager();
+        return id && otherId && wm && (sameClient(wm, *id, *otherId) || sameProcess(hl::pid(window), hl::pid(other)));
+    }
+
+    bool userIn(const PHLWINDOW& window, const SP<CWLSurfaceResource>& reached) {
+        const auto& seat = g_pSeatManager->m_state;
+        return std::ranges::any_of(Desktop::windowState()->windows(), [&](const auto& w) {
+            const auto surface = w && hl::isX11(w) ? w->resource() : nullptr;
+            return surface && (surface == reached || surface == seat.keyboardFocus || surface == seat.pointerFocus || surface == seat.touchFocus) && sameApp(window, w);
+        });
+    }
+
+    std::optional<xcb_window_t> selectionOwner(xcb_atom_t selection) {
+        CWaitBudget budget;
+        auto*       c     = x();
+        const auto  owner = c ? reply<xcb_get_selection_owner_reply_t>(c, xcb_get_selection_owner(c, selection).sequence) : nullptr;
+        return owner ? std::optional{owner->owner} : std::nullopt;
+    }
+
+    bool takeSelection(xcb_atom_t selection, xcb_window_t owner) {
+        CWaitBudget budget;
+        auto*       wm = windowManager();
+        return wm && submit(wm, [&] { xcb_set_selection_owner(wm, owner, selection, XCB_CURRENT_TIME); });
+    }
+
+    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string& text) {
+        CWaitBudget budget;
+        auto*       wm = windowManager();
+        // An app whose request gets no answer gives up by itself.
+        if (!wm || !takes(wm))
+            return false;
+        // What Hyprland has queued goes out first, so that the text finds the socket's buffer as writable() promises.
+        xcb_flush(wm);
+        if (!takes(wm))
+            return false;
+        const xcb_atom_t utf8 = HYPRATOMS["UTF8_STRING"], anyText = HYPRATOMS["TEXT"], targets = HYPRATOMS["TARGETS"];
+        // STRING is Latin-1, which UTF-8 agrees with in ASCII only.
+        const bool ascii = std::ranges::all_of(text, [](unsigned char c) { return c < 0x80; });
+        // An app of the first version of ICCCM names no property and means the one of the target's name.
+        const xcb_atom_t property = request.property == XCB_ATOM_NONE ? request.target : request.property;
+        const auto       set      = [&](xcb_atom_t type, uint8_t format, uint32_t length, const void* data) {
+            xcb_change_property(wm, XCB_PROP_MODE_REPLACE, request.requestor, property, type, format, length, data);
+        };
+        bool answered = true, given = false;
+        if (request.target == targets) {
+            std::vector<xcb_atom_t> types{targets, HYPRATOMS["TIMESTAMP"], utf8, anyText};
+            if (ascii)
+                types.push_back(XCB_ATOM_STRING);
+            set(XCB_ATOM_ATOM, 32, types.size(), types.data());
+        } else if (request.target == HYPRATOMS["TIMESTAMP"])
+            set(XCB_ATOM_INTEGER, 32, 1, &timestamp);
+        else if (text.size() <= MAX_SELECTION_TEXT && (request.target == utf8 || request.target == anyText || (request.target == XCB_ATOM_STRING && ascii))) {
+            set(request.target == XCB_ATOM_STRING ? request.target : utf8, 8, text.size(), text.data());
+            given = true;
+        } else
+            answered = false;
+        // The size of every event, which xcb_send_event reads whole.
+        union {
+            xcb_selection_notify_event_t notify;
+            char                         bytes[32];
+        } event{.bytes = {}};
+        event.notify = {
+            .response_type = XCB_SELECTION_NOTIFY,
+            .pad0          = 0,
+            .sequence      = 0,
+            .time          = request.time,
+            .requestor     = request.requestor,
+            .selection     = request.selection,
+            .target        = request.target,
+            .property      = answered ? property : sc<xcb_atom_t>(XCB_ATOM_NONE),
+        };
+        xcb_send_event(wm, false, request.requestor, XCB_EVENT_MASK_NO_EVENT, event.bytes);
+        // The text may have filled the socket as far as writable() allows while the X server reads nothing, and a flush
+        // would then wait for it. The event fits libxcb's buffer, and goes out with Hyprland's next flush instead.
+        if (writable(wm))
+            xcb_flush(wm);
+        return given;
     }
 }
 

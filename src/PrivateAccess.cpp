@@ -5,6 +5,8 @@
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/plugins/HookSystem.hpp>
 #include <hyprland/src/pointer/cursor/CursorManager.hpp>
+#include <hyprland/src/protocols/DataDeviceWlr.hpp>
+#include <hyprland/src/protocols/ExtDataDevice.hpp>
 #include <hyprland/src/protocols/IdleNotify.hpp>
 #include <hyprland/src/protocols/PrimarySelection.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
@@ -102,6 +104,46 @@ namespace hyprmasq {
             friend constexpr auto exposed(SPrimaryRequests);
         };
         template struct SExposeUnnamed<SPrimaryRequests, &CZwpPrimarySelectionDeviceV1::requests>;
+
+        struct SWlrWire {
+            using type = SP<CZwlrDataControlDeviceV1> CWLRDataDevice::*;
+            friend constexpr type                     exposed(SWlrWire);
+        };
+        template struct SExpose<SWlrWire, &CWLRDataDevice::m_resource>;
+        struct SWlrDevices {
+            using type = std::vector<SP<CWLRDataDevice>> CDataDeviceWLRProtocol::*;
+            friend constexpr type                        exposed(SWlrDevices);
+        };
+        template struct SExpose<SWlrDevices, &CDataDeviceWLRProtocol::m_devices>;
+        struct SWlrSend {
+            using type = void (CDataDeviceWLRProtocol::*)(SP<CWLRDataDevice>, SP<IDataSource>, bool);
+            friend constexpr type exposed(SWlrSend);
+        };
+        template struct SExpose<SWlrSend, &CDataDeviceWLRProtocol::sendSelectionToDevice>;
+        struct SWlrRequests {
+            friend constexpr auto exposed(SWlrRequests);
+        };
+        template struct SExposeUnnamed<SWlrRequests, &CZwlrDataControlDeviceV1::requests>;
+
+        struct SExtWire {
+            using type = SP<CExtDataControlDeviceV1> CExtDataDevice::*;
+            friend constexpr type                    exposed(SExtWire);
+        };
+        template struct SExpose<SExtWire, &CExtDataDevice::m_resource>;
+        struct SExtDevices {
+            using type = std::vector<SP<CExtDataDevice>> CExtDataDeviceProtocol::*;
+            friend constexpr type                        exposed(SExtDevices);
+        };
+        template struct SExpose<SExtDevices, &CExtDataDeviceProtocol::m_devices>;
+        struct SExtSend {
+            using type = void (CExtDataDeviceProtocol::*)(SP<CExtDataDevice>, SP<IDataSource>, bool);
+            friend constexpr type exposed(SExtSend);
+        };
+        template struct SExpose<SExtSend, &CExtDataDeviceProtocol::sendSelectionToDevice>;
+        struct SExtRequests {
+            friend constexpr auto exposed(SExtRequests);
+        };
+        template struct SExposeUnnamed<SExtRequests, &CExtDataControlDeviceV1::requests>;
 
         struct SToplevelWire {
             using type = SP<CXdgToplevel> CXDGToplevelResource::*;
@@ -293,6 +335,38 @@ namespace hyprmasq {
 
     SetPrimarySelection& setSelectionOf(CZwpPrimarySelectionDeviceV1& wire) {
         return (wire.*exposed(SPrimaryRequests{})).setSelection;
+    }
+
+    SP<CZwlrDataControlDeviceV1>& wireOf(CWLRDataDevice& device) {
+        return device.*exposed(SWlrWire{});
+    }
+
+    std::vector<SP<CWLRDataDevice>>& devicesOf(CDataDeviceWLRProtocol& protocol) {
+        return protocol.*exposed(SWlrDevices{});
+    }
+
+    void sendTo(CDataDeviceWLRProtocol& protocol, SP<CWLRDataDevice> device, SP<IDataSource> source) {
+        (protocol.*exposed(SWlrSend{}))(std::move(device), std::move(source), false);
+    }
+
+    SetWlrSelection& setSelectionOf(CZwlrDataControlDeviceV1& wire) {
+        return (wire.*exposed(SWlrRequests{})).setSelection;
+    }
+
+    SP<CExtDataControlDeviceV1>& wireOf(CExtDataDevice& device) {
+        return device.*exposed(SExtWire{});
+    }
+
+    std::vector<SP<CExtDataDevice>>& devicesOf(CExtDataDeviceProtocol& protocol) {
+        return protocol.*exposed(SExtDevices{});
+    }
+
+    void sendTo(CExtDataDeviceProtocol& protocol, SP<CExtDataDevice> device, SP<IDataSource> source) {
+        (protocol.*exposed(SExtSend{}))(std::move(device), std::move(source), false);
+    }
+
+    SetExtSelection& setSelectionOf(CExtDataControlDeviceV1& wire) {
+        return (wire.*exposed(SExtRequests{})).setSelection;
     }
 
     SP<CXdgToplevel>& wireOf(CXDGToplevelResource& toplevel) {

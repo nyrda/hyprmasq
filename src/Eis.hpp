@@ -108,6 +108,7 @@ namespace hyprmasq {
     struct SCapabilities {
         bool lease = false, hold = false, dnd = false;
         bool privateDnd = false; // a drag-and-drop that emulated input starts runs as a private drag, see Drag.hpp
+        bool paste      = false; // a text of the agent's clipboard pastes, see selection::pastesInto()
         bool x11Focus   = false; // keys follow X input focus, which the plugin moves
     };
     SCapabilities capabilities(const PHLWINDOW& window);

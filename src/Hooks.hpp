@@ -177,11 +177,11 @@ namespace hyprmasq {
     namespace hooks {
         // The groups, in the order `hooks` lists them. On demand: input to windows, also to X11 windows, keeping the
         // windows that the plugin placed from taking the focus through activation, keeping X selections that the agent
-        // made from Wayland, ending an app's own copy that is the agent clipboard before the user's touch reaches the app,
+        // made from Wayland, giving the agent's text to the X11 app that it pastes into, ending an app's own copy that is the agent clipboard before the user's touch reaches the app,
         // and keeping windows from being told that they are suspended. For the plugin's lifetime:
         // placing the windows that emulated input opens, keeping idle timers from restarting on maps, and hyprctl calls
         // from other plugins.
-        extern CHookGroup input, x11Input, launch, x11Selection, clipboard, suspension, placement, idle, pluginCalls;
+        extern CHookGroup input, x11Input, launch, x11Selection, x11Paste, clipboard, suspension, placement, idle, pluginCalls;
         const std::vector<CHookGroup*>& all();
         // Installs a group for the plugin's lifetime. A refusal disables the group's feature: it is logged, and shown as
         // a notification and by `hooks`.

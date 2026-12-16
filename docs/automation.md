@@ -69,7 +69,9 @@ hyprctl hyprmasq eis close "$addr"
 | `eis list` | `address path [force]` lines | List the open sockets, or `no open sockets`. |
 | `launch <workspace-hex> <token> <command-line-hex>` | `launched pid N` | Start a shell command line whose windows open silently on a workspace: a name, or the number of a numbered workspace. Both are written in hex. Use [`hyprmasq-launch`](#hyprmasq-launch) instead. |
 | `launched` | `address token` lines | The mapped windows of launches, or `no launched windows`. |
-| `clipboard set <text-hex>` | `text N` | Make the text, written in hex, the agent's clipboard, which the plugin holds and pastes. `N` is its serial. See [Clipboard and selections](#clipboard-and-selections). |
+| `clipboard set <text-hex> [addr]` | `text N` | Make the text, written in hex, the agent's clipboard, which the plugin holds and pastes. `N` is its serial. An X11 window, or one of Wine, pastes it only when its address is given. See [Clipboard and selections](#clipboard-and-selections). |
+| `clipboard stage <offset> <text-hex>` | `staged N` | Add a part of a text that is too long for one request, at its offset in bytes, `0` for the first, which starts anew. `N` is the length so far, at most 1048576. |
+| `clipboard set staged <bytes> [addr]` | `text N` | `clipboard set` with the staged text, which has to have that length. |
 | `clipboard` | `text N: A pastes asked for it, E have ended, C with all of it`, or a line that the agent's clipboard is not such a text, followed by `copy N by pid P` while it holds an app's copy | How far the pastes of the last text that `clipboard set` made have read it, while it is still the agent's clipboard, and the last copy that an app made the agent's clipboard through emulated input, with the pid of its app, while it still is. |
 | `clipboard read <copy> <max-bytes>` | the text | Ask the app of the copy with that serial for its text, as a paste does, in the best text type it offers, and reply with at most `max-bytes` of it, up to 1048576, once the app has written them, closed the pipe or taken a second. Fails with `invalid_arguments` when the agent's clipboard is no longer that copy and with `unsupported` when it offers no text. Only in requests to hyprctl's socket. See [Clipboard and selections](#clipboard-and-selections). |
 | `hooks` | `group mode, state` lines | The plugin's groups of function hooks, whether each is installed, and why its last install was refused. See [Other plugins](#other-plugins). |
@@ -105,6 +107,7 @@ errors are JSON too, with `hyprctl` exiting 0, so check `ok`:
 | `launch` | `{"ok":true,"pid":4242}` |
 | `launched` | `{"ok":true,"windows":[{"address":"0x…","stableId":"1a","token":"9c1f0e4ab27d3365"}]}` |
 | `clipboard set` | `{"ok":true,"serial":3}` |
+| `clipboard stage` | `{"ok":true,"staged":16000}` |
 | `clipboard` | `{"ok":true,"serial":3,"held":true,"asked":1,"ended":1,"complete":1,"copy":{"serial":2,"held":false,"pid":0,"types":[]}}` |
 | `clipboard read` | `{"ok":true,"serial":2,"type":"text/plain;charset=utf-8","hex":"6167656e74","bytes":5,"truncated":true,"complete":false}` |
 | `version` | `{"ok":true,"version":"0.5.1","interface":6}` |
@@ -117,7 +120,7 @@ errors are JSON too, with `hyprctl` exiting 0, so check `ok`:
 | `invalid_arguments` | Malformed command or arguments. |
 | `window_gone` | No mapped window at that address, or it closed during a wait. |
 | `no_socket` | The command needs an open socket (`eis open`). |
-| `unsupported` | Not possible for this window, such as a lease on an X11 window, or a `wait` that did not come through Hyprland's request socket. |
+| `unsupported` | Not possible for this window, such as a lease on an X11 window, a text for one while your clipboard is a copy in an X11 app, or a `wait` that did not come through Hyprland's request socket. |
 | `internal` | Rendering, file or other failures inside the plugin. |
 | `unloaded` | The plugin was unloaded while the request was pending. |
 | `hook_held` | Another plugin hooks a function that the command needs, which the message names, in a way that hyprmasq cannot share, as for a `lease` or a `launch`. Nothing changed. See [Other plugins](#other-plugins). |
@@ -283,6 +286,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `hold` | Buttons and keys can stay pressed across input frames, which paths with a button, clicks with modifiers, chords like `a+b` and keys held for a time need. False while the window shares its Wayland connection with your keyboard or pointer focus. |
 | `dnd` | The window is the active window, whose drag-and-drop Hyprland runs with your pointer. |
 | `privateDnd` | A drag-and-drop that emulated input starts runs privately inside the window. See [Drag-and-drop](#drag-and-drop). |
+| `paste` | A text of `clipboard set` can be pasted into the window. False for a window of Hyprland's XWayland while the X clipboard is a copy that you made in an X11 app, and for a window of Wine while your clipboard is a copy that you made in its prefix. See [Clipboard and selections](#clipboard-and-selections). |
 | `keyboard` | `x11-focus` for X11 windows not opened with `force`, whose keys depend on the X focus. Otherwise `yes`. |
 
 `x11` tells what Hyprland's close dispatcher does with the window.
@@ -643,6 +647,34 @@ X11 apps of one X server share that server's selections: a driven X11 app of
 Hyprland's XWayland can paste your clipboard, and what it copies stays in
 that X server, where your X11 apps of the same server can paste it.
 
+To paste a text into an X11 window, give its address, as in `hyprctl hyprmasq
+clipboard set <text-hex> <addr>`. The window needs an open socket, and the
+text has at most 65536 bytes. Hyprland's window manager owns the X clipboard
+on behalf of your Wayland clipboard, and each request for it names the window
+that asks. So the plugin answers the requests of that window's process with
+the text, in `UTF8_STRING`, `TEXT` and, for ASCII, `STRING`, and leaves those
+of every other X11 app to Hyprland. Your key, button or touch in that app
+gives it your clipboard back until the next emulated input. This lasts until
+the agent's clipboard changes, the window's socket closes or an X11 app
+copies. A copy that the agent made in an X11 app ends with it, as any next
+copy ends the last. A copy that you made in an X11 app never does: only its
+app holds it and nothing could give it back, so the command fails with
+`unsupported`, and the window's `paste` capability is false until you copy
+something in a Wayland app or the X11 app exits.
+
+The processes of a Wine prefix are one app here. Its desktop process reads
+and writes the clipboard for all of them, on X11 as an X client of its own and
+on Wayland through data-control, which gives clipboard managers your clipboard
+whatever has the focus. The plugin tells the processes of a prefix by their
+pipes to its Wine server, which it looks up when a socket opens for a window of
+Wine. While emulated input is in a window of the prefix, the desktop process
+has the agent's clipboard instead of yours, and what it copies is the agent's.
+Your focus on a window of the prefix gives it yours back. The prefix has one
+clipboard, so a copy that you made there stays in it for the agent too, and the
+window's `paste` capability is false meanwhile. Give the window's address to
+`clipboard set` for Wine on Wayland as well, so that Wine has the text before
+the keys that paste it. The reply comes 50 ms later then.
+
 ### Drag-and-drop
 
 A `path` with a button, from `hyprmasq-input` or `act`, starts an app's
@@ -666,6 +698,8 @@ connection, and X routes keys by X focus and pointer input by the stacking
 order. So the plugin moves X focus to the target for the input and back
 afterwards, and for each pointer frame puts the X windows above the target
 below it and back, all but the menus of the target's app.
+While the target has X focus, `_NET_ACTIVE_WINDOW` names it too, as Wine takes
+keys only for the window named there.
 
 **Menus and lists.** X11 toolkits such as GTK 3, Tk and Chromium open menus,
 dropdown lists and the popup of a `<select>` in windows of their own, which
@@ -794,7 +828,8 @@ last of them has ended.
 | `input` | From a sender's connection to any socket, or the start of a lease, until no socket has a sender or a lease, every window has given back its emulated focus, and a second has passed since the last input | `CXDGShellProtocol::addOrStartGrab`, `CWLDataDeviceProtocol::initiateDrag`, `Desktop::View::CWindow::activate`, `Desktop::View::CWindowPresentation::updateDecorations`, and of `CSeatManager` `setKeyboardFocus`, `setPointerFocus`, `sendKeyboardKey`, `sendKeyboardMods`, `sendPointerButton` and `sendTouchDown` | A sender is refused before anything is sent: `hyprmasq-input` exits with status 3 and `hook_held`. A lease is refused with `hook_held`. |
 | `x11-input` | The same, for the sockets of X11 windows, of Hyprland's XWayland or of xwayland-satellite, and until half a second after the X focus has gone back | `CXWM::activateSurface`, `CXWM::handleFocusIn`, `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify`, `Desktop::View::CWindow::onActivationRequest`, `Desktop::CFocusState::rawWindowFocus` | Input to X11 windows is refused the same way. Input to Wayland windows goes on. |
 | `x11-selection` | From the agent's input to an X11 window of Hyprland's XWayland until your own input to one, or until no socket is open on one, since an app may take a selection long after the input, and while an X selection that the agent's input made stays the agent's, whichever agent made it | `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify` | Installed with `x11-input`, which input to X11 windows needs. |
-| `clipboard` | While the agent clipboard is a copy that an app made | `CSeatManager::sendTouchDown` | Your touch ends the agent's copy in its app only once Hyprland has sent the touch, so an app that pastes on a touch may paste the agent's copy. |
+| `x11-paste` | From a `clipboard set` for an X11 window until the agent clipboard changes, the window's socket closes, or an X11 app copies or clears the X clipboard | `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify`, `CXWM::handleSelectionRequest` | `clipboard set` for an X11 window is refused with `hook_held`, and changes nothing. Pastes into Wayland windows go on. |
+| `clipboard` | While the agent clipboard is a copy that an app made, or with `x11-paste` | `CSeatManager::sendTouchDown` | Your touch ends the agent's copy in its app only once Hyprland has sent the touch, so an app that pastes on a touch may paste the agent's copy. |
 | `launch` | From a `launch` until no window that the plugin placed lives and a minute has passed since the last launch | `Desktop::View::CWindow::activate` | `launch` is refused with `hook_held` before anything starts. A window that emulated input opens is placed, but may take your focus by asking for activation. |
 | `suspension` | While a hidden window is driven or a `wait … since` waits on it, and for a second after such a wait ended by itself | `CXDGToplevelResource::setSuspeneded` | Hidden windows are told that they are suspended, as without hyprmasq. |
 | `placement` | From the load | `Desktop::Rule::CWindowRuleApplicator::readStaticRules` | Windows that emulated input opens open where Hyprland puts them. |
@@ -864,7 +899,8 @@ between you and the agent or script that drives your windows.
 - Windows that emulated input opens do not take your focus, and neither do
   activation requests of driven apps while their input is in use.
 - Emulated input cannot change your clipboard or primary selection, or paste
-  them into a Wayland app.
+  them into a Wayland app. A copy that you made in a Wine prefix is the
+  exception for input to that same prefix, whose apps share one clipboard.
 - The compositor reads a copy that emulated input made only for
   `clipboard read`, which gives its text to whoever runs `hyprctl`, as
   screenshots give what the copy's window showed. It never reads yours.

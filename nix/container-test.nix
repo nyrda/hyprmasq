@@ -12,7 +12,7 @@ let
   groups = {
     agent = [ "mcp" "mcp-shots" ];
     input = [ "input" "paging" "idle" ];
-    scroll = [ "scrolling" "cursor" "typing" ];
+    scroll = [ "scrolling" "cursor" "typing" "wine" ];
     windows = [ "new-windows" "anr" "recording" "qt-popups" ];
     drag = [ "drag" "compositor-log" "xwayland" "hooks" ];
     waits = [ "waits" "suspended" "unload" "shots" "x11-menus" ];

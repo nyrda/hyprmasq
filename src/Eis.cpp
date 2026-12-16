@@ -1,6 +1,7 @@
 #include "Eis.hpp"
 #include "FocusPolicy.hpp"
 #include "Hyprland.hpp"
+#include "Selection.hpp"
 #include "Session.hpp"
 #include "Wait.hpp"
 #include "X11.hpp"
@@ -250,6 +251,7 @@ namespace hyprmasq {
                 .dnd        = active,
                 .privateDnd = !isX11 && !keyboardShared && !pointerShared && !sharesConnection(window, g_pSeatManager->m_state.touchFocus) && !active && window->resource() &&
                     drag::hasDevice(window->resource()->client()),
+                .paste    = selection::pastesInto(window),
                 .x11Focus = isX11 && !(session && session->force)};
     }
     std::expected<SLeaseState, SError> holdLease(const PHLWINDOW& window, int ms, const std::string& owner) {

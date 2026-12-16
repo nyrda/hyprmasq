@@ -52,7 +52,7 @@ func TestXWaylandWindowsShareTheSendLock(t *testing.T) {
 // runs, and a batch without one does not.
 func TestPastesTakeTurnsAcrossApps(t *testing.T) {
 	slow(t)
-	e := pasteEnv(t, &fakeClipboard{}, false)
+	e := pasteEnv(t, &fakeClipboard{})
 	holdLock(t, e.server.clipboardLockPath())
 
 	res := e.act(`{"window":"0xa1","actions":[["paste","mine"]],"deadline_ms":2500}`)
