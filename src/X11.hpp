@@ -75,11 +75,11 @@ namespace hyprmasq::x11 {
     // Nullopt for a window that is not one of Hyprland's XWayland.
     std::optional<SWindowKind> kind(const PHLWINDOW& window);
 
-    // Whether an X window belongs to the X client of an XWayland window, and so to its app.
+    // Whether an X window belongs to the app of an XWayland window: to its process, or to another of its Wine prefix.
     bool ownsWindow(const PHLWINDOW& window, xcb_window_t other);
-    // Whether two windows are XWayland windows of one X client.
+    // Whether two windows are XWayland windows of one app, as ownsWindow() tells.
     bool sameApp(const PHLWINDOW& window, const PHLWINDOW& other);
-    // Whether the user's keyboard, pointer or touch focus is on a window of the X client of an XWayland window, or their
+    // Whether the user's keyboard, pointer or touch focus is on a window of the app of an XWayland window, or their
     // input is about to reach one, whose surface is reached.
     bool userIn(const PHLWINDOW& window, const SP<CWLSurfaceResource>& reached);
 

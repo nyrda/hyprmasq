@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +26,8 @@ type fakeClipboard struct {
 	serial     uint64
 	queries    int
 	texts      []string
-	windows    []string // the X11 window that each text was set for, or ""
+	windows    []string // the window that each text was set for, or ""
+	staged     string   // the parts of a text that did not fit one request
 	events     []string
 }
 
@@ -35,13 +37,28 @@ func (c *fakeClipboard) plugin(words []string) (string, bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if len(words) == 4 && words[1] == "stage" {
+		if words[2] != strconv.Itoa(len(c.staged)) {
+			return pluginError("invalid_arguments", "not where the staged text ends"), true
+		}
+		part, _ := hex.DecodeString(words[3])
+		c.staged += string(part)
+		return jsonReply(map[string]any{"ok": true, "staged": len(c.staged)}), true
+	}
 	if len(words) >= 3 && words[1] == "set" {
 		if c.refuseFrom > 0 && int(c.serial)+1 >= c.refuseFrom {
 			return pluginError(cmp.Or(c.refusal, "internal"), "refused"), true
 		}
 		text, _ := hex.DecodeString(words[2])
+		window := words[3:]
+		if words[2] == "staged" {
+			text, window, c.staged = []byte(c.staged), words[4:], ""
+			if words[3] != strconv.Itoa(len(text)) {
+				return pluginError("invalid_arguments", "another length is staged"), true
+			}
+		}
 		c.serial, c.queries = c.serial+1, 0
-		c.texts, c.windows = append(c.texts, string(text)), append(c.windows, strings.Join(words[3:], " "))
+		c.texts, c.windows = append(c.texts, string(text)), append(c.windows, strings.Join(window, " "))
 		c.events = append(c.events, fmt.Sprintf("set %d", c.serial))
 		return jsonReply(map[string]any{"ok": true, "serial": c.serial}), true
 	}
@@ -72,7 +89,7 @@ func x11PasteEnv(t *testing.T, c *fakeClipboard, pastes bool) *testEnv {
 	e := pasteEnv(t, c)
 	e.fake.with(func() {
 		w := e.fake.find("0xa1")
-		w.XWayland, w.Caps = true, hypr.Capabilities{Hold: true, Paste: pastes, Keyboard: "x11-focus"}
+		w.XWayland, w.Caps = true, hypr.Capabilities{Hold: true, Paste: &pastes, Keyboard: "x11-focus"}
 	})
 	return e
 }
@@ -98,20 +115,27 @@ func TestAPasteWhoseTextThePluginRefusesSendsNothing(t *testing.T) {
 	}
 }
 
-// An X11 app pastes the agent's text only when the plugin is told its window, which a Wayland app's paste needs not. So
-// every part of a paste names the X11 window.
-func TestAPasteIntoAnX11WindowNamesItToThePlugin(t *testing.T) {
-	c := &fakeClipboard{}
-	e := x11PasteEnv(t, c, true)
-	text, _ := json.Marshal(strings.Repeat("a\n", 10000))
-	res := e.act(`{"window":"0xa1","actions":[["paste",` + string(text) + `]]}`)
-	if res.IsError || !slices.Equal(c.windows, []string{"0xa1", "0xa1"}) {
-		t.Errorf("windows %v, error %v", c.windows, res.IsError)
-	}
-	c = &fakeClipboard{}
-	e = pasteEnv(t, c)
-	if res := e.act(`{"window":"0xa1","actions":[["paste","hello"]]}`); res.IsError || !slices.Equal(c.windows, []string{""}) {
-		t.Errorf("Wayland: windows %v, error %v", c.windows, res.IsError)
+// X11 and Wine apps paste the agent's text only when the plugin is told their window, also for a text in parts. A plugin
+// that does not report the capability takes no window.
+func TestAPasteNamesItsWindowToThePlugin(t *testing.T) {
+	long, _ := json.Marshal(strings.Repeat("a\n", 10000))
+	yes := true
+	for _, c := range []struct {
+		name, text, window string
+		pastes             *bool
+	}{
+		{"a short text", `"hello"`, "0xa1", &yes},
+		{"a long text", string(long), "0xa1", &yes},
+		{"an older plugin", `"hello"`, "", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			clip := &fakeClipboard{}
+			e := pasteEnv(t, clip)
+			e.fake.with(func() { e.fake.find("0xa1").Caps.Paste = c.pastes })
+			if res := e.act(`{"window":"0xa1","actions":[["paste",` + c.text + `]]}`); res.IsError || !slices.Equal(clip.windows, []string{c.window}) {
+				t.Errorf("windows %v: %s", clip.windows, text(res))
+			}
+		})
 	}
 }
 
@@ -152,7 +176,8 @@ func TestAPasteThatAnX11WindowStopsTakingMeanwhileAsksForARetry(t *testing.T) {
 		e.fake.onState = func(w *fakeWindow) {
 			// The first state is the one that act plans with.
 			states++
-			w.Caps.Paste = states == 1
+			pastes := states == 1
+			w.Caps.Paste = &pastes
 		}
 	})
 	res := e.act(`{"window":"0xa1","actions":[["paste","one line"]],"capture":"none"}`)
@@ -164,29 +189,22 @@ func TestAPasteThatAnX11WindowStopsTakingMeanwhileAsksForARetry(t *testing.T) {
 	}
 }
 
-// A paste longer than one clipboard set pastes chunk by chunk, each made the agent clipboard only once the app has read
-// the one before, or the next would take its place before the app asked for it. The chunks end at character
-// boundaries and add up to the text.
-func TestALongPasteSetsEachChunkAfterTheAppReadTheOneBefore(t *testing.T) {
+// A text longer than one request goes to the plugin in parts, and the app pastes it whole, at once: an app that still works
+// on the paste of one part, as in Wine, would miss the next.
+func TestALongTextIsPastedOnce(t *testing.T) {
 	c := &fakeClipboard{readAfter: 3}
 	e := pasteEnv(t, c)
-	long := strings.Repeat("é", 20000) // 40000 bytes, three chunks
+	long := strings.Repeat("é", 20000) // 40000 bytes
 	quoted, _ := json.Marshal(long)
 	res := e.act(`{"window":"0xa1","actions":[["paste",` + string(quoted) + `]]}`)
-	if res.IsError {
+	if res.IsError || get(t, res, "actions.unread_pastes") != nil {
 		t.Fatalf("error %s", text(res))
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if strings.Join(c.texts, "") != long || len(c.texts) != 3 {
-		t.Fatalf("%d chunks, joined equal %v", len(c.texts), strings.Join(c.texts, "") == long)
+	if len(c.texts) != 1 || c.texts[0] != long {
+		t.Fatalf("%d texts", len(c.texts))
 	}
-	want := []string{"set 1", "read 1", "set 2", "read 2", "set 3", "read 3"}
-	if got := slices.Compact(slices.Clone(c.events)); !slices.Equal(got, want) {
-		t.Errorf("events %v, want %v", got, want)
-	}
-	if got := get(t, res, "actions.unread_pastes"); got != nil {
-		t.Errorf("unread %v", got)
+	if n := strings.Count(fmt.Sprint(e.inputs()), "Insert"); n != 1 {
+		t.Errorf("pasted %d times", n)
 	}
 }
 
@@ -236,24 +254,4 @@ func TestAnUnreadPasteBeforeAScrollIsReported(t *testing.T) {
 	if got := get(t, res, "actions.unread_pastes"); fmt.Sprint(got) != "[0]" {
 		t.Errorf("unread %v: %s", got, text(res))
 	}
-}
-
-// When a later part of a long paste cannot be set, the parts before it are in the app already: the error says so,
-// rather than that nothing was pasted, as pasting the whole text again would insert them twice.
-func TestALaterPartThatCannotBeSetSaysTheEarlierPartsWentIn(t *testing.T) {
-	c := &fakeClipboard{refuseFrom: 2}
-	e := pasteEnv(t, c)
-	quoted, _ := json.Marshal(strings.Repeat("x", 40000))
-	res := e.act(`{"window":"0xa1","actions":[["paste",` + string(quoted) + `]]}`)
-	if code := errorCode(t, res); code != "internal" {
-		t.Fatalf("code %q: %s", code, text(res))
-	}
-	msg := text(res)
-	if strings.Contains(msg, "nothing was pasted") || !strings.Contains(msg, "part 2 of 3") || !strings.Contains(msg, "insert its first parts twice") {
-		t.Errorf("message: %s", msg)
-	}
-	if c.mu.Lock(); len(c.texts) != 1 {
-		t.Errorf("set %d parts", len(c.texts))
-	}
-	c.mu.Unlock()
 }

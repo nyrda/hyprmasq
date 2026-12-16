@@ -19,6 +19,11 @@ position in pixels whenever it changes, as a wheel or a kinetic scroll moves it.
 The window is TITLE, 300x400, with an empty text view that has the keyboard focus. It logs "ready" once it has drawn,
 "paste BYTES TEXT" for each text inserted at once, with at most its first 60 characters as JSON, and "typed TEXT" for
 each character typed.
+
+    hyprmasq-combo-probe --text TITLE --second-connection
+
+The same, but Shift+Insert asks for the clipboard on a second connection to the X server, as Steam's Chromium does, and
+only logs the "paste".
 """
 
 import json
@@ -28,7 +33,8 @@ import time
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk  # noqa: E402
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 CHOICES = ["Zero", "One", "Two", "Three", "Four", "Five"]
 
@@ -83,19 +89,33 @@ def scroll_probe(title):
     Gtk.main()
 
 
-def text_probe(title):
+def text_probe(title, second_connection):
     window = Gtk.Window(title=title)
     window.set_default_size(300, 400)
     window.connect("destroy", Gtk.main_quit)
     view = Gtk.TextView()
 
+    def pasted(text):
+        say("paste", len(text.encode()), json.dumps(text[:60]))
+
     def inserted(buffer, at, text, length):
         if len(text) > 1:
-            say("paste", len(text.encode()), json.dumps(text[:60]))
+            pasted(text)
         else:
             say("typed", json.dumps(text))
 
     view.get_buffer().connect("insert-text", inserted)
+    if second_connection:
+        display = Gdk.Display.open(Gdk.Display.get_default().get_name())
+        clipboard = Gtk.Clipboard.get_for_display(display, Gdk.SELECTION_CLIPBOARD)
+
+        def pressed(_, event):
+            if event.keyval != Gdk.KEY_Insert or not event.state & Gdk.ModifierType.SHIFT_MASK:
+                return False
+            clipboard.request_text(lambda _, text: pasted(text or ""))
+            return True
+
+        view.connect("key-press-event", pressed)
     window.add(view)
     window.show_all()
     view.grab_focus()
@@ -105,7 +125,7 @@ def text_probe(title):
 
 def main():
     if sys.argv[1] == "--text":
-        text_probe(sys.argv[2])
+        text_probe(sys.argv[2], "--second-connection" in sys.argv[3:])
         return
     if sys.argv[1] == "--scroll":
         scroll_probe(sys.argv[2])

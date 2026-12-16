@@ -667,8 +667,6 @@ type inputStep struct {
 	// after it, true: act waits there until the app has read the text.
 	PasteText *string
 	PasteRead bool
-	// For the sync before a paste's Shift+Insert, which part of its text it pastes, from 0, and of how many.
-	PastePart, PasteParts int
 }
 
 func formatNumber(v float64) string {
@@ -720,15 +718,8 @@ func translate(index int, a action, toLogical func(x, y float64) (float64, float
 	case "type":
 		return []inputStep{step("text", a.Text)}
 	case "paste":
-		var steps []inputStep
-		chunks := pasteChunks(a.Text)
-		for part, chunk := range chunks {
-			steps = append(steps,
-				inputStep{Batch: index, Argv: []string{"sync", "0", strconv.Itoa(pasteSyncMaxMs)}, PasteText: &chunk, PastePart: part, PasteParts: len(chunks)},
-				step("keys", pasteKeys, "1"),
-				inputStep{Batch: index, Argv: []string{"sync", "0", strconv.Itoa(pasteSyncMaxMs)}, PasteRead: true})
-		}
-		return steps
+		sync := []string{"sync", "0", strconv.Itoa(pasteSyncMaxMs)}
+		return []inputStep{{Batch: index, Argv: sync, PasteText: &a.Text}, step("keys", pasteKeys, "1"), {Batch: index, Argv: sync, PasteRead: true}}
 	case "pause":
 		return []inputStep{step("sleep", strconv.Itoa(a.Ms))}
 	}

@@ -229,9 +229,9 @@ type Capabilities struct {
 	// A drag-and-drop that emulated input starts in the window runs privately, within its app, and a plugin without
 	// private drags reports none.
 	PrivateDnD bool `json:"privateDnd"`
-	// The agent's text can be pasted into the window. A plugin without pastes into X11 windows reports none, see
-	// State.Pastes.
-	Paste    bool   `json:"paste"`
+	// The agent's text can be pasted into the window, see State.Pastes. Nil from a plugin whose clipboard set takes no
+	// window.
+	Paste    *bool  `json:"paste,omitempty"`
 	Keyboard string `json:"keyboard"`
 }
 
@@ -285,10 +285,13 @@ type State struct {
 	Popups []Popup `json:"popups"`
 }
 
-// Pastes tells whether a text of SetClipboard can be pasted into the window now: always into a Wayland window, also as a
-// plugin sees it that does not report the capability.
+// Pastes tells whether a text of SetClipboard can be pasted into the window now. A plugin that does not report the
+// capability pastes into Wayland windows.
 func (s State) Pastes() bool {
-	return !s.XWayland || s.Capabilities.Paste
+	if s.Capabilities.Paste == nil {
+		return !s.XWayland
+	}
+	return *s.Capabilities.Paste
 }
 
 // Popup is a mapped popup of a window: its box in window-local logical pixels, where pointer input reaches it, and
@@ -649,16 +652,31 @@ type CopyText struct {
 	Complete bool `json:"complete"`
 }
 
+// clipboardPart is the most text of one request to the plugin, which takes it in hex, within MaxRequest. A longer text goes
+// in parts.
+const clipboardPart = 16000
+
 // SetClipboard makes the text the agent's clipboard, which the plugin holds and pastes, and returns its serial. It sets
-// neither the user's clipboard nor the agent's primary selection. An X11 window pastes the text only when x11Window is
-// its address, which is "" for a paste into a Wayland window.
-func (c *Client) SetClipboard(ctx context.Context, text, x11Window string) (uint64, error) {
+// neither the user's clipboard nor the agent's primary selection. X11 windows, and those of Wine, paste the text only when
+// window is their address, which is "" for a plugin that takes none.
+func (c *Client) SetClipboard(ctx context.Context, text, window string) (uint64, error) {
 	var out struct {
 		Serial uint64 `json:"serial"`
 	}
-	request := "clipboard set " + hex.EncodeToString([]byte(text))
-	if x11Window != "" {
-		request += " " + x11Window
+	request := "clipboard set "
+	if len(text) <= clipboardPart {
+		request += hex.EncodeToString([]byte(text))
+	} else {
+		for at := 0; at < len(text); at += clipboardPart {
+			part := text[at:min(at+clipboardPart, len(text))]
+			if err := c.Plugin(ctx, fmt.Sprintf("clipboard stage %d %s", at, hex.EncodeToString([]byte(part))), nil); err != nil {
+				return 0, err
+			}
+		}
+		request += fmt.Sprintf("staged %d", len(text))
+	}
+	if window != "" {
+		request += " " + window
 	}
 	err := c.Plugin(ctx, request, &out)
 	return out.Serial, err

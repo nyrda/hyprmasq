@@ -12,7 +12,7 @@ SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=$(BUILD_DIR)/%.o)
 DEP := $(OBJ:.o=.d)
 
-PLUGIN_PKGS := hyprland libdrm pixman-1 egl glesv2 libpng libeis-1.0 xkbcommon xcb
+PLUGIN_PKGS := hyprland libdrm pixman-1 egl glesv2 libpng libeis-1.0 xkbcommon xcb xcb-res
 TOOL_PKGS := libei-1.0 xkbcommon
 
 CXXFLAGS ?= -O2 -g
@@ -48,7 +48,7 @@ ifneq ($(IGNORE_HYPRLAND_VERSION),1)
 endif
 
 $(PLUGIN): $(OBJ)
-	$(CXX) $(CXXFLAGS) $(LDFLAGS) -shared -fPIC -o $@ $(OBJ) $(shell pkg-config --libs egl glesv2 libpng libeis-1.0 xkbcommon xcb)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) -shared -fPIC -o $@ $(OBJ) $(shell pkg-config --libs egl glesv2 libpng libeis-1.0 xkbcommon xcb xcb-res)
 
 $(HYPRLAND_STAMP): FORCE
 	@mkdir -p $(dir $@)

@@ -9,6 +9,7 @@
   { "name": "shared-focus", "requires": ["core", "launch"] },
   { "name": "drag", "requires": ["core"] },
   { "name": "selections", "requires": ["core"] },
+  { "name": "wine", "requires": ["core"] },
   { "name": "xwayland", "requires": ["core"] },
   { "name": "x11-menus", "requires": ["core"] },
   { "name": "cursor", "requires": ["core"] },

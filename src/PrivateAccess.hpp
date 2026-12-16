@@ -15,16 +15,21 @@
 
 #include <xcb/xcb.h>
 
+class CExtDataControlDeviceV1;
+class CExtDataDevice;
+class CExtDataDeviceProtocol;
 class CFunctionHook;
 class CHookSystem;
 class CHyprCtl;
 class CIdleNotifyProtocol;
 class CPrimarySelectionDevice;
 class CPrimarySelectionProtocol;
+class CDataDeviceWLRProtocol;
 class CWLDataDeviceProtocol;
 class CWLDataDeviceResource;
 class CWLKeyboardResource;
 class CWLPointerResource;
+class CWLRDataDevice;
 class CWLSurfaceResource;
 class CWlDataDevice;
 class CXCursorManager;
@@ -32,6 +37,7 @@ class CXDGToplevelResource;
 class CXWM;
 class CXWaylandSurface;
 class CXdgToplevel;
+class CZwlrDataControlDeviceV1;
 class CZwpPrimarySelectionDeviceV1;
 class IDataDevice;
 class IDataSource;
@@ -106,6 +112,26 @@ namespace hyprmasq {
     // CZwpPrimarySelectionDeviceV1::requests.setSelection: the handler of a primary selection device's set_selection.
     using SetPrimarySelection = std::function<void(CZwpPrimarySelectionDeviceV1*, wl_resource*, uint32_t)>;
     SetPrimarySelection& setSelectionOf(CZwpPrimarySelectionDeviceV1& wire);
+
+    // Data-control devices, src/protocols/DataDeviceWlr.hpp and ExtDataDevice.hpp, and their wire resources, which
+    // hyprwayland-scanner generates into protocols/wlr-data-control-unstable-v1.hpp and ext-data-control-v1.hpp. Clipboard
+    // managers use them, and so does Wine. Hyprland sends each the user's selections whatever has the focus.
+    // CWLRDataDevice::m_resource and CExtDataDevice::m_resource: a data-control device's wire resource.
+    SP<CZwlrDataControlDeviceV1>& wireOf(CWLRDataDevice& device);
+    SP<CExtDataControlDeviceV1>& wireOf(CExtDataDevice& device);
+    // CDataDeviceWLRProtocol::m_devices and CExtDataDeviceProtocol::m_devices: every data-control device.
+    std::vector<SP<CWLRDataDevice>>& devicesOf(CDataDeviceWLRProtocol& protocol);
+    std::vector<SP<CExtDataDevice>>& devicesOf(CExtDataDeviceProtocol& protocol);
+    // CDataDeviceWLRProtocol::sendSelectionToDevice and CExtDataDeviceProtocol::sendSelectionToDevice: sends a data-control
+    // device a clipboard, or none.
+    void sendTo(CDataDeviceWLRProtocol& protocol, SP<CWLRDataDevice> device, SP<IDataSource> source);
+    void sendTo(CExtDataDeviceProtocol& protocol, SP<CExtDataDevice> device, SP<IDataSource> source);
+    // CZwlrDataControlDeviceV1::requests.setSelection and CExtDataControlDeviceV1::requests.setSelection: the handler of a
+    // data-control device's set_selection.
+    using SetWlrSelection = std::function<void(CZwlrDataControlDeviceV1*, wl_resource*)>;
+    using SetExtSelection = std::function<void(CExtDataControlDeviceV1*, wl_resource*)>;
+    SetWlrSelection& setSelectionOf(CZwlrDataControlDeviceV1& wire);
+    SetExtSelection& setSelectionOf(CExtDataControlDeviceV1& wire);
 
     // xdg toplevels, src/protocols/XDGShell.hpp, and their wire resources, which hyprwayland-scanner generates into
     // protocols/xdg-shell.hpp.

@@ -148,7 +148,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		if steps[step].PasteText != nil {
 			// Without the text on the agent clipboard, Shift+Insert would paste what was there before: the sync gets no
 			// answer, and the sender stops there.
-			serial, err := s.setPaste(runCtx, r, st.XWayland, steps[step].Batch, steps[step])
+			serial, err := s.setPaste(runCtx, r, st, steps[step].Batch, *steps[step].PasteText)
 			if err != nil {
 				stop(err)
 				return false

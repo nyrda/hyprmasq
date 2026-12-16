@@ -3,6 +3,7 @@
 #include "HeldText.hpp"
 #include "Hooks.hpp"
 #include "PrivateAccess.hpp"
+#include "Wine.hpp"
 #include "X11.hpp"
 #include "Hyprland.hpp"
 
@@ -14,6 +15,8 @@
 #include <hyprland/src/devices/ITouch.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/protocols/DataDeviceWlr.hpp>
+#include <hyprland/src/protocols/ExtDataDevice.hpp>
 #include <hyprland/src/protocols/PrimarySelection.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
@@ -50,6 +53,8 @@ namespace hyprmasq::selection {
             wl_client*      client = nullptr;
             Time::steady_tp agentAt{}, userAt{}; // the last input from the agent and from the user
             bool            agentInput = false, userInput = false;
+            // It reads and writes the clipboard for its Wine prefix through data-control, see keepers().
+            bool keeper = false;
             // What it was last given of each kind, and for the agent's, at which generation of offers.
             std::array<eView, 2> views{eView::USER, eView::USER};
             uint64_t             generation = 0;
@@ -80,6 +85,8 @@ namespace hyprmasq::selection {
         // handlers of data devices and primary selection devices.
         CHandlerWraps<CWLDataDeviceResource, CWlDataDevice, SetSelection>                         wrappedData{wireOf, setSelectionOf};
         CHandlerWraps<CPrimarySelectionDevice, CZwpPrimarySelectionDeviceV1, SetPrimarySelection> wrappedPrimary{wireOf, setSelectionOf};
+        CHandlerWraps<CWLRDataDevice, CZwlrDataControlDeviceV1, SetWlrSelection>                  wrappedWlr{wireOf, setSelectionOf};
+        CHandlerWraps<CExtDataDevice, CExtDataControlDeviceV1, SetExtSelection>                   wrappedExt{wireOf, setSelectionOf};
 
         std::array<CHyprSignalListener, 4>                                                        seatListeners;
         CHyprSignalListener                                                                       userButton, userTouch;
@@ -123,6 +130,16 @@ namespace hyprmasq::selection {
             return owner == XCB_WINDOW_NONE || owner == clipboardOf(*g_pXWayland->m_wm).window || owner == keptOwners[CLIPBOARD];
         }
 
+        // Makes the window manager the owner of the X CLIPBOARD, also again, which X apps hear of.
+        bool takeClipboard() {
+            auto& sel = clipboardOf(*g_pXWayland->m_wm);
+            // Wine asks for the types of the new owner's selection at once and keeps the answer, and Hyprland answers none
+            // while no X window has the real keyboard focus. So it tells the apps once more when one gets it, as it does
+            // after each change of the user's clipboard, or the user could not paste in Wine until they copy again.
+            sel.notifyOnFocus = true;
+            return x11::takeSelection(HYPRATOMS["CLIPBOARD"], sel.window);
+        }
+
         // Tells X apps that the X CLIPBOARD has changed, as it has for the app of the loan when the agent's text takes the
         // place of the user's clipboard or the other way round: GTK remembers the types of a selection until then.
         void announceLoan() {
@@ -132,7 +149,7 @@ namespace hyprmasq::selection {
             const auto window = clipboardOf(*g_pXWayland->m_wm).window;
             // Not once an X app has taken it, which the window manager may not have heard of yet.
             if (x11::selectionOwner(atom) == window)
-                x11::takeSelection(atom, window);
+                takeClipboard();
         }
 
         void endLoan() {
@@ -167,11 +184,65 @@ namespace hyprmasq::selection {
             return it == clients.end() ? nullptr : it->second.get();
         }
 
+        pid_t pidOf(wl_client* client) {
+            pid_t pid = 0;
+            wl_client_get_credentials(client, &pid, nullptr, nullptr);
+            return pid;
+        }
+
+        // Whether two clients are one app to the clipboard, as the processes of a Wine prefix are.
+        bool sameApp(wl_client* a, wl_client* b) {
+            return a == b || (a && b && wine::known(pidOf(a)) && wine::together(pidOf(a), pidOf(b)));
+        }
+
+        // Calls use with the client of every data-control device.
+        template <typename Use>
+        void eachControl(Use&& use) {
+            if (PROTO::dataWlr)
+                for (const auto& device : devicesOf(*PROTO::dataWlr))
+                    if (device)
+                        use(device->client());
+            if (PROTO::extDataDevice)
+                for (const auto& device : devicesOf(*PROTO::extDataDevice))
+                    if (device)
+                        use(device->client());
+        }
+
+        // The clients that keep the clipboard for the client's app. A Wine app on Wayland pastes the clipboard of its
+        // prefix, not the offers that its own client gets: the prefix's desktop process reads Hyprland's clipboard through
+        // data-control, as a clipboard manager does, and writes what the app copies there. That is the user's clipboard, so
+        // while the agent's input is in the app, the desktop process gets the agent's instead. None for other apps.
+        std::vector<wl_client*> keepers(wl_client* client) {
+            std::vector<wl_client*> found;
+            if (!client || client == x11::xwaylandClient() || !wine::known(pidOf(client)))
+                return found;
+            eachControl([&](wl_client* other) {
+                if (sameApp(client, other) && !std::ranges::contains(found, other))
+                    found.push_back(other);
+            });
+            return found;
+        }
+
+        // Whether test holds for the client, or for a driven client of the app whose clipboard it keeps.
+        bool inApp(const SClient& c, bool (*test)(wl_client*)) {
+            return test(c.client) || (c.keeper && std::ranges::any_of(clients, [&](const auto& entry) { return test(entry.first) && sameApp(entry.first, c.client); }));
+        }
+
         // Whose a selection is that the client sets now: the agent's when the client has a driven window and got the
         // agent's input after the user's last, if any.
         bool agentSelects(wl_client* client) {
             const auto* c = find(client);
-            return c && c->agentInput && drivesClient(client) && (!c->userInput || c->agentAt > c->userAt);
+            return c && c->agentInput && inApp(*c, drivesClient) && (!c->userInput || c->agentAt > c->userAt);
+        }
+
+        // Whether the user's clipboard is a copy that the client made through data-control.
+        bool madeUserCopy(wl_client* client) {
+            const auto source = g_pSeatManager->m_selection.currentSelection.lock();
+            if (const auto* wlr = dynamic_cast<const CWLRDataSource*>(source.get()))
+                return wlr->m_device && wlr->m_device->client() == client;
+            if (const auto* ext = dynamic_cast<const CExtDataSource*>(source.get()))
+                return ext->m_device && ext->m_device->client() == client;
+            return false;
         }
 
         // Holds the X selection hooks while the agent's input decides Hyprland's X selections.
@@ -188,8 +259,16 @@ namespace hyprmasq::selection {
         // those. The clipboard follows the keyboard and the primary selection the pointer, as Hyprland gives them, and the
         // primary selection pastes with keys too: the user's where the user's focus is and emulated input's is not,
         // otherwise the agent's. A client with emulated input's keyboard and the user's pointer, as a lease keeps it, gets
-        // no primary selection, which either might paste.
-        eView wanted(wl_client* client, eKind kind, bool keyboard, bool pointer) {
+        // no primary selection, which either might paste. A client that keeps the clipboard of a Wine prefix gets it as the
+        // prefix's windows should, but for a copy that the user made there: the prefix has one clipboard, which the agent's
+        // would replace for the user too. Wine has no primary selection.
+        eView wanted(const SClient& c, eKind kind, bool keyboard, bool pointer) {
+            auto* client = c.client;
+            if (c.keeper) {
+                const auto focused = g_pSeatManager->m_state.keyboardFocus.lock();
+                const bool agents  = keyboard || inApp(c, emulatedKeyboardOn) || !focused || !sameApp(focused->client(), client);
+                return kind == CLIPBOARD && agents && !madeUserCopy(client) ? eView::AGENT : eView::USER;
+            }
             keyboard |= emulatedKeyboardOn(client);
             pointer |= emulatedPointerOn(client);
             const bool realKeyboard = sharesConnection(client, g_pSeatManager->m_state.keyboardFocus), realPointer = sharesConnection(client, g_pSeatManager->m_state.pointerFocus);
@@ -211,6 +290,17 @@ namespace hyprmasq::selection {
         void send(wl_client* client, eKind kind, const SP<IDataSource>& source) {
             if (client == x11::xwaylandClient())
                 return;
+            if (const auto* c = find(client); c && c->keeper) {
+                if (kind == CLIPBOARD && PROTO::dataWlr)
+                    for (const auto& device : std::vector{devicesOf(*PROTO::dataWlr)})
+                        if (device && device->client() == client && wireOf(*device) && wireOf(*device)->resource())
+                            sendTo(*PROTO::dataWlr, device, source);
+                if (kind == CLIPBOARD && PROTO::extDataDevice)
+                    for (const auto& device : std::vector{devicesOf(*PROTO::extDataDevice)})
+                        if (device && device->client() == client && wireOf(*device) && wireOf(*device)->resource())
+                            sendTo(*PROTO::extDataDevice, device, source);
+                return;
+            }
             if (kind == CLIPBOARD && PROTO::data) {
                 for (const auto& device : std::vector{devicesOf(*PROTO::data)}) {
                     if (device && device->client() == client && wireOf(*device) && wireOf(*device)->resource())
@@ -232,7 +322,7 @@ namespace hyprmasq::selection {
         void offer(SClient& c, bool renew, bool keyboard = false, bool pointer = false) {
             const bool fresh = c.generation == generation;
             for (auto kind : {CLIPBOARD, PRIMARY}) {
-                const auto view = wanted(c.client, kind, keyboard, pointer);
+                const auto view = wanted(c, kind, keyboard, pointer);
                 if (renew ? view == c.views[kind] && (view == eView::USER || fresh) : view != eView::USER || c.views[kind] == eView::USER)
                     continue;
                 c.views[kind]      = view;
@@ -251,7 +341,7 @@ namespace hyprmasq::selection {
         // the user's.
         void refresh() {
             for (const auto& [client, c] : clients)
-                offer(*c, emulatedKeyboardOn(client) || emulatedPointerOn(client));
+                offer(*c, inApp(*c, emulatedKeyboardOn) || inApp(*c, emulatedPointerOn));
         }
 
         void changed() {
@@ -308,8 +398,12 @@ namespace hyprmasq::selection {
             if (kind == CLIPBOARD && source && owner) {
                 copySource = source;
                 ++copySerial;
-                copyPid = 0;
-                wl_client_get_credentials(owner, &copyPid, nullptr, nullptr);
+                // The copy of a Wine app comes from the client that keeps its clipboard. It is the driven window's.
+                const SClient* app = nullptr;
+                for (const auto& [client, c] : clients)
+                    if (!c->keeper && c->agentInput && sameApp(client, owner) && (!app || c->agentAt > app->agentAt))
+                        app = c.get();
+                copyPid = pidOf(app ? app->client : owner);
             }
             if (source) {
                 source->markUsed();
@@ -327,6 +421,27 @@ namespace hyprmasq::selection {
                 if (source && slots[kind].source.lock() == source)
                     clear(kind);
             }
+        }
+
+        // The agent's copies in a Wine app, see keepers().
+        void watchKeeper(wl_client* client) {
+            const auto wrap = [client](auto& wraps, const auto& devices, auto fromResource) {
+                wraps.wrap(devices, client, [client, fromResource](const auto& original, const auto&) {
+                    return [client, fromResource, original](auto* r, wl_resource* sourceR) {
+                        const SP<IDataSource> source = sourceR ? fromResource(sourceR) : nullptr;
+                        if (!agentSelects(client)) {
+                            forget(source);
+                            original(r, sourceR);
+                            return;
+                        }
+                        setAgent(CLIPBOARD, source, client);
+                    };
+                });
+            };
+            if (PROTO::dataWlr)
+                wrap(wrappedWlr, devicesOf(*PROTO::dataWlr), CWLRDataSource::fromResource);
+            if (PROTO::extDataDevice)
+                wrap(wrappedExt, devicesOf(*PROTO::extDataDevice), CExtDataSource::fromResource);
         }
 
         void watch(wl_client* client) {
@@ -376,6 +491,19 @@ namespace hyprmasq::selection {
             wl_client_add_destroy_listener(client, &ref.destroyed);
             clients.emplace(client, std::move(c));
             return ref;
+        }
+
+        // The agent's input is in the client's app, or about to be, see keepers().
+        void offerKeepers(wl_client* client, bool keyboard, bool pointer) {
+            for (auto* keeper : keepers(client)) {
+                auto& c      = record(keeper);
+                c.keeper     = true;
+                c.agentInput = true;
+                c.agentAt    = Time::steadyNow();
+                watchKeeper(keeper);
+                if (keyboard || pointer)
+                    offer(c, true, keyboard, pointer);
+            }
         }
 
         // X apps of one X server share its selections. Hyprland's window manager learns of a new owner of one, and takes
@@ -498,6 +626,7 @@ namespace hyprmasq::selection {
         }
         if (keyboard || pointer)
             offer(c, true, keyboard, pointer);
+        offerKeepers(client, keyboard, pointer);
     }
 
     void userInput(wl_client* client, const SP<CWLSurfaceResource>& reached) {
@@ -509,16 +638,18 @@ namespace hyprmasq::selection {
         // before the input arrives. Not the primary selection: GTK drops a text selection whose source gets a cancel.
         auto&      slot   = slots[CLIPBOARD];
         const auto source = slot.source.lock();
-        const bool ended  = source && slot.owner == client && !userSelection(source);
+        const bool ended  = source && slot.owner && sameApp(slot.owner, client) && !userSelection(source);
         if (ended) {
             hl::log(Log::DEBUG, "the user's input ends the agent's clipboard {:x} in its app", rc<uintptr_t>(source.get()));
             clear(CLIPBOARD);
             source->cancelled();
         }
-        if (auto* c = find(client)) {
+        for (const auto& [other, c] : clients) {
+            if (other != client && !(c->keeper && sameApp(other, client)))
+                continue;
             c->userInput = true;
             c->userAt    = Time::steadyNow();
-            if (ended)
+            if (ended || c->keeper)
                 offer(*c, false);
         }
         if (client == x11::xwaylandClient()) {
@@ -529,7 +660,10 @@ namespace hyprmasq::selection {
     }
 
     bool pastesInto(const PHLWINDOW& window) {
-        return !hl::isX11(window) || (g_pXWayland && g_pXWayland->m_wm && lendable(clipboardOf(*g_pXWayland->m_wm).owner));
+        if (hl::isX11(window))
+            return g_pXWayland && g_pXWayland->m_wm && lendable(clipboardOf(*g_pXWayland->m_wm).owner);
+        const auto surface = window->resource();
+        return !surface || std::ranges::none_of(keepers(surface->client()), madeUserCopy);
     }
 
     std::expected<uint64_t, SError> setAgentText(std::string text, const PHLWINDOW& window) {
@@ -552,7 +686,8 @@ namespace hyprmasq::selection {
                 next->touchHooks = std::move(*touch);
             // The text below replaces that of the last loan, which the app hears of once.
             loan.reset();
-        }
+        } else if (window && !pastesInto(window))
+            return std::unexpected(SError{eErrorCode::UNSUPPORTED, "the user's clipboard is a copy in this Wine prefix, which a paste into its window would end"});
         const auto held = makeShared<heldtext::CHeldText>(std::move(text));
         // No app owns it, so no app pastes it as its own copy, and the user's input has nothing to end.
         setAgent(CLIPBOARD, held, nullptr);
@@ -561,11 +696,14 @@ namespace hyprmasq::selection {
         ++heldSerial;
         if (next) {
             loan = std::move(next);
-            if (!x11::takeSelection(HYPRATOMS["CLIPBOARD"], clipboardOf(*g_pXWayland->m_wm).window)) {
+            if (!takeClipboard()) {
                 loan.reset();
                 return std::unexpected(SError{eErrorCode::INTERNAL, "the X server takes no requests"});
             }
         }
+        // Before the keys, as Wine's desktop process hears of the text on a connection of its own.
+        if (const auto surface = window && !hl::isX11(window) ? window->resource() : nullptr)
+            offerKeepers(surface->client(), true, false);
         return heldSerial;
     }
 
@@ -620,8 +758,10 @@ namespace hyprmasq::selection {
     }
 
     void restore(wl_client* client) {
-        if (auto* c = client ? find(client) : nullptr)
-            offer(*c, false);
+        for (const auto& [other, c] : clients) {
+            if (other == client || (c->keeper && sameApp(other, client)))
+                offer(*c, false);
+        }
     }
 
     void shutdown() {
@@ -637,6 +777,9 @@ namespace hyprmasq::selection {
         refresher = nullptr;
         for (const auto& [client, c] : clients) {
             offer(*c, false);
+            // Hyprland gives the other apps the user's clipboard with the focus, but these only when it changes.
+            if (c->keeper && c->views[CLIPBOARD] != eView::USER)
+                send(client, CLIPBOARD, g_pSeatManager->m_selection.currentSelection.lock());
             wl_list_remove(&c->destroyed.link);
         }
         clients.clear();
@@ -669,6 +812,8 @@ namespace hyprmasq::selection {
         attributingHooks.reset();
         wrappedData.restore();
         wrappedPrimary.restore();
+        wrappedWlr.restore();
+        wrappedExt.restore();
     }
 }
 

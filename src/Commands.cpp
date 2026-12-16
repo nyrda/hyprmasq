@@ -11,6 +11,7 @@
 #include "Selection.hpp"
 #include "Wait.hpp"
 #include "Windows.hpp"
+#include "Wine.hpp"
 #include "X11.hpp"
 
 #include <hyprland/src/output/Monitor.hpp>
@@ -28,6 +29,7 @@
 #include <poll.h>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -50,6 +52,8 @@ namespace hyprmasq {
             "  hyprctl hyprmasq eis list\n"
             "  hyprctl hyprmasq clipboard\n"
             "  hyprctl hyprmasq clipboard set <text-hex> [window-address]\n"
+            "  hyprctl hyprmasq clipboard stage <offset> <text-hex>\n"
+            "  hyprctl hyprmasq clipboard set staged <bytes> [window-address]\n"
             "  hyprctl hyprmasq clipboard read <copy> <max-bytes>\n"
             "  hyprctl hyprmasq hooks [check]\n"
             "  hyprctl hyprmasq version\n";
@@ -524,6 +528,8 @@ namespace hyprmasq {
         // How long the app of a copy may take to write its text.
         constexpr int  COPY_READ_MS   = 1000;
         constexpr long MAX_COPY_BYTES = 1 << 20;
+        // The longest text of clipboard stage.
+        constexpr size_t MAX_STAGED_BYTES = 1048576;
 
         std::string toHex(std::string_view bytes) {
             std::string out;
@@ -605,6 +611,33 @@ namespace hyprmasq {
             });
         }
 
+        constexpr std::string_view NOT_HEX = "the text must be hex, two digits a byte";
+
+        // The text of clipboard stage that clipboard set staged takes.
+        std::string staged;
+
+        // clipboard stage <offset> <text> adds a part of a text that is too long for one request, at its offset, 0 for the
+        // first. An app then pastes the text at once: Wine drops a text that comes while an app still has the clipboard
+        // open for the paste of the one before.
+        SResponse clipboardStage(eOutputFormat format, const std::vector<std::string>& args) {
+            const auto offset = args.size() == 3 ? parseNumber<size_t>(args[1]) : std::nullopt;
+            if (!offset)
+                return usage(format);
+            const auto part = fromHex(args[2]);
+            if (!part)
+                return error(format, eErrorCode::INVALID_ARGUMENTS, NOT_HEX);
+            if (*offset == 0)
+                staged.clear();
+            if (*offset != staged.size() || staged.size() + part->size() > MAX_STAGED_BYTES)
+                return error(format, eErrorCode::INVALID_ARGUMENTS, std::format("{} bytes are staged, and a text has at most {}", staged.size(), MAX_STAGED_BYTES));
+            staged += *part;
+            return format == FORMAT_JSON ? std::format(R"({{"ok":true,"staged":{}}})", staged.size()) : std::format("staged {}", staged.size());
+        }
+
+        // How long Wine gets to take a text of clipboard set before the reply. In a test with twice as many busy processes
+        // as cores, it took a text in time for a paste right after the reply also without this.
+        constexpr auto WINE_SETTLE = std::chrono::milliseconds(50);
+
         // clipboard set <text> [window] makes the text the agent's clipboard, for the agent's paste, which an X11 window
         // pastes only when it is named, and clipboard reports how far the pastes of that text have read it, and the last copy that an app made the agent's clipboard.
         SResponse clipboardCommand(eOutputFormat format, const std::vector<std::string>& args) {
@@ -625,18 +658,35 @@ namespace hyprmasq {
             }
             if (args[0] == "read")
                 return clipboardRead(format, args);
-            if (args.size() < 2 || args.size() > 3 || args[0] != "set")
+            if (args[0] == "stage")
+                return clipboardStage(format, args);
+            const bool   fromStage = args.size() > 2 && args[0] == "set" && args[1] == "staged";
+            const size_t at        = fromStage ? 3 : 2; // of the window
+            if (args[0] != "set" || args.size() < at || args.size() > at + 1)
                 return usage(format);
-            auto text = fromHex(args[1]);
-            if (!text)
-                return error(format, eErrorCode::INVALID_ARGUMENTS, "the text must be hex, two digits a byte");
-            const auto window = args.size() > 2 ? windowFromAddress(args[2]) : nullptr;
-            if (args.size() > 2 && !window)
-                return windowGone(format, args[2]);
+            std::optional<std::string> text;
+            if (fromStage) {
+                // A text that another caller staged over, or whose parts are missing, is not pasted in part.
+                text = std::exchange(staged, {});
+                if (const auto bytes = parseNumber<size_t>(args[2]); !bytes || *bytes != text->size())
+                    return error(format, eErrorCode::INVALID_ARGUMENTS, std::format("{} bytes are staged, not {}", text->size(), args[2]));
+            } else if (text = fromHex(args[1]); !text)
+                return error(format, eErrorCode::INVALID_ARGUMENTS, NOT_HEX);
+            const auto window = args.size() > at ? windowFromAddress(args[at]) : nullptr;
+            if (args.size() > at && !window)
+                return windowGone(format, args[at]);
             const auto serial = selection::setAgentText(std::move(*text), window);
             if (!serial)
                 return error(format, serial.error());
-            return format == FORMAT_JSON ? std::format(R"({{"ok":true,"serial":{}}})", *serial) : std::format("text {}", *serial);
+            auto reply = format == FORMAT_JSON ? std::format(R"({{"ok":true,"serial":{}}})", *serial) : std::format("text {}", *serial);
+            // Wine's desktop process now tells the window's process of the text, on a connection of its own, and nothing
+            // says when it has. A paste before then would paste what was on the clipboard earlier.
+            if (window && wine::known(hl::pid(window)) && deferred::canDefer())
+                return defer(format, [reply = std::move(reply)] {
+                    std::this_thread::sleep_for(WINE_SETTLE);
+                    return reply;
+                });
+            return reply;
         }
 
         SResponse waitCommand(eOutputFormat format, const std::vector<std::string>& args) {
@@ -807,7 +857,14 @@ namespace hyprmasq {
                 const auto result = openEis(window, args.size() == 3);
                 if (!result)
                     return error(format, result.error());
-                return format == FORMAT_JSON ? std::format(R"({{"ok":true,"path":{},"socketId":{}}})", jsonString(result->path), jsonString(result->id)) : result->path;
+                auto reply = format == FORMAT_JSON ? std::format(R"({{"ok":true,"path":{},"socketId":{}}})", jsonString(result->path), jsonString(result->id)) : result->path;
+                // The clipboard of a Wine window is that of its prefix, whose processes the input after this needs to know.
+                if (wine::process(hl::pid(window)))
+                    return defer(format, [reply = std::move(reply)] {
+                        wine::learn();
+                        return reply;
+                    });
+                return reply;
             }
             if (args.size() != 2)
                 return usage(format);

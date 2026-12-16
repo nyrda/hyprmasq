@@ -41,12 +41,14 @@ namespace hyprmasq::selection {
     // stays: GTK drops a text selection whose source gets a cancel.
     // Apps of Hyprland's XWayland paste the X CLIPBOARD instead. With an X11 window, which needs a socket, its app gets the
     // text for that too, until the agent's clipboard changes, the socket closes or an X11 app copies, while the last
-    // input to the app was not the user's. Every other X11 app gets the user's clipboard as before. Fails, with the
-    // agent's clipboard as it was, while that is a copy the user made in an X11 app, see pastesInto().
+    // input to the app was not the user's. Every other X11 app gets the user's clipboard as before. With a window of Wine
+    // on Wayland, its desktop process gets the text at once, which takes it a moment to tell the window's process. Fails,
+    // with the agent's clipboard as it was, while a paste would end the user's copy, see pastesInto().
     // Returns the serial of the text, which rises with every text the agent's clipboard becomes.
     std::expected<uint64_t, SError> setAgentText(std::string text, const PHLWINDOW& window = nullptr);
     // Whether a text of setAgentText() can be pasted into the window now: not into an X11 window while the X CLIPBOARD is
-    // a copy that the user made in an X11 app. Only its app can hold that copy, and it would end with the paste.
+    // a copy that the user made in an X11 app, nor into a window of Wine while the user's clipboard is a copy they made in
+    // its prefix. Only the app can hold that copy, and it would end with the paste.
     bool pastesInto(const PHLWINDOW& window);
     // The text that the agent's clipboard is, if it still is one: its serial, how many pastes asked for it, how many of
     // them have ended, and how many of these got all of it.

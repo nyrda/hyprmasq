@@ -431,33 +431,39 @@ selections](automation.md#clipboard-and-selections) has the details.
 
 `["paste", text]` inserts a long text at once, where `type` would press a key
 for each character. It makes the text the agent clipboard, which the plugin
-holds, and presses Shift+Insert, which GTK, Qt, Chromium, Electron, Firefox and
-LibreOffice apps paste the clipboard on. Your clipboard and primary selection
-stay as they are, and so does the agent's primary selection, so a text selected
-in the window is replaced by the paste. Text over 16000 bytes pastes in parts,
-each once the app has read the part before. Input after a paste waits until the
-app has read its text, for at most 3 s.
+holds, and presses Shift+Insert, which GTK, Qt, Chromium, Electron, Firefox
+and LibreOffice apps paste the clipboard on. Your clipboard and primary
+selection stay as they are, and so does the agent's primary selection, so a
+text selected in the window is replaced by the paste. Input after a paste
+waits until the app has read its text, for at most 3 s.
 
 The line breaks and tabs of a paste are text, not Enter and Tab presses, so
 `type` is the action for moving between fields or spreadsheet cells. A
 multi-line paste into a LibreOffice Calc cell opens its Text Import dialog.
 Terminals such as foot paste the primary selection on Shift+Insert, not the
 clipboard: when no app reads all of a paste within 3 s, the result lists it in
-`actions.unread_pastes`, and its hint suggests `type`. When a later part of a
-long paste cannot be set, the error says that the parts before it were pasted,
-so that the agent pastes only what is missing.
+`actions.unread_pastes`, and its hint suggests `type`.
 
 X11 apps of Hyprland's XWayland paste the X server's clipboard, so the plugin
 gives the window's app, and no other X11 app, the agent's text for it. GTK, Qt
 and Chromium apps paste that way, but not Tk apps, which paste the primary
-selection on Shift+Insert as terminals do, nor Wine apps, for which Wine's
-desktop process reads the clipboard. While your clipboard is a copy that you
-made in an X11 app, a paste would end that copy, which only its app holds.
-Then `act` types the text instead and says so in its hint. It refuses a text
-with line breaks, tabs or other control characters with `unsupported` before
-it sends anything, as typing them would press keys such as Enter, Tab and
-BackSpace. A copy that you make in a Wayland app, or a clipboard manager that
-takes over your copies, such as `wl-clip-persist`, makes pastes work again.
+selection on Shift+Insert as terminals do.
+
+Wine apps, Proton's among them, paste on X11 and on Wayland. The apps of a
+Wine prefix share one clipboard, which the prefix's desktop process reads, on
+Wayland as clipboard managers do. So the plugin gives that process the agent's
+text, and the other apps of the prefix can paste it too, until your input to
+one of them. On Hyprland 0.56, Wine on Wayland has no clipboard, for you
+neither, as its clipboard process crashes on an event that Hyprland 0.57 no
+longer sends it.
+
+While your clipboard is a copy that you made in an X11 app, or in the window's
+Wine prefix, a paste would end that copy, which only its app holds. Then `act`
+types the text instead and says so in its hint. It refuses a text with line
+breaks, tabs or other control characters with `unsupported` before it sends
+anything, as typing them would press keys such as Enter, Tab and BackSpace. A
+copy that you make in another app, or a clipboard manager that takes over your
+copies, such as `wl-clip-persist`, makes pastes work again.
 
 The agent clipboard is one for all agents. Pastes take turns, but a copy
 that input makes in another app, such as Ctrl+C there, replaces it at once,
