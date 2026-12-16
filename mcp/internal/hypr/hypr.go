@@ -652,9 +652,9 @@ type CopyText struct {
 	Complete bool `json:"complete"`
 }
 
-// clipboardPart is the most text of one request to the plugin, which takes it in hex, within MaxRequest. A longer text goes
-// in parts.
-const clipboardPart = 16000
+// ClipboardPart is the most text of one request to the plugin, which takes it in hex, within MaxRequest. A longer text goes
+// in parts, which a plugin that does not report the paste capability does not take.
+const ClipboardPart = 16000
 
 // SetClipboard makes the text the agent's clipboard, which the plugin holds and pastes, and returns its serial. It sets
 // neither the user's clipboard nor the agent's primary selection. X11 windows, and those of Wine, paste the text only when
@@ -664,11 +664,11 @@ func (c *Client) SetClipboard(ctx context.Context, text, window string) (uint64,
 		Serial uint64 `json:"serial"`
 	}
 	request := "clipboard set "
-	if len(text) <= clipboardPart {
+	if len(text) <= ClipboardPart {
 		request += hex.EncodeToString([]byte(text))
 	} else {
-		for at := 0; at < len(text); at += clipboardPart {
-			part := text[at:min(at+clipboardPart, len(text))]
+		for at := 0; at < len(text); at += ClipboardPart {
+			part := text[at:min(at+ClipboardPart, len(text))]
 			if err := c.Plugin(ctx, fmt.Sprintf("clipboard stage %d %s", at, hex.EncodeToString([]byte(part))), nil); err != nil {
 				return 0, err
 			}

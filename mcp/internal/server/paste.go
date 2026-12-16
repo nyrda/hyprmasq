@@ -90,6 +90,11 @@ func (s *Server) setPaste(ctx context.Context, r *actRequest, st hypr.State, ind
 	window := ""
 	if st.Capabilities.Paste != nil {
 		window = r.window
+	} else if len(text) > hypr.ClipboardPart {
+		// After an update, until Hyprland loads the new plugin.
+		return 0, &toolError{Code: "unsupported",
+			Message: fmt.Sprintf("%s: the loaded hyprmasq plugin is older than this server and pastes at most %d bytes at once, so nothing was pasted", describe(index, r.batch[index]), hypr.ClipboardPart),
+			Hint:    fmt.Sprintf("Paste the text in parts of at most %d bytes, each in a paste action of its own. Tell the user to load the current plugin.", hypr.ClipboardPart)}
 	}
 	serial, err := s.hypr.SetClipboard(setCtx, text, window)
 	if err == nil {

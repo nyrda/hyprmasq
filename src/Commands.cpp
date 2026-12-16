@@ -859,7 +859,9 @@ namespace hyprmasq {
                     return error(format, result.error());
                 auto reply = format == FORMAT_JSON ? std::format(R"({{"ok":true,"path":{},"socketId":{}}})", jsonString(result->path), jsonString(result->id)) : result->path;
                 // The clipboard of a Wine window is that of its prefix, whose processes the input after this needs to know.
-                if (wine::process(hl::pid(window)))
+                if (wine::process(hl::pid(window)) && !deferred::canDefer())
+                    wine::learnLater(); // for another plugin's call, whose reply cannot wait
+                else if (wine::process(hl::pid(window)))
                     return defer(format, [reply = std::move(reply)] {
                         wine::learn();
                         return reply;

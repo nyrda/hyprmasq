@@ -11,10 +11,13 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include <dirent.h>
+#include <pthread.h>
 #include <unistd.h>
 
 namespace hyprmasq::wine {
@@ -25,6 +28,9 @@ namespace hyprmasq::wine {
         };
         std::mutex                mutex; // learn() runs on other threads
         std::map<pid_t, SProcess> processes;
+        // learnLater()'s thread, whether it runs, and whether it was asked again since it began to look.
+        std::thread worker;
+        bool        working = false, again = false;
 
         // What a link of /proc names, or "". The kernel answers without the process, unlike for its environment.
         std::string target(const std::string& path) {
@@ -103,6 +109,44 @@ namespace hyprmasq::wine {
         }
         const std::lock_guard lock{mutex};
         processes = std::move(found);
+    }
+
+    void learnLater() {
+        {
+            const std::lock_guard lock{mutex};
+            again = true;
+            if (working)
+                return;
+            working = true;
+        }
+        // Done, so this returns at once.
+        if (worker.joinable())
+            worker.join();
+        try {
+            worker = std::thread([] {
+                pthread_setname_np(pthread_self(), "hyprmasq-wine");
+                while (true) {
+                    {
+                        const std::lock_guard lock{mutex};
+                        if (!again) {
+                            working = false;
+                            return;
+                        }
+                        again = false;
+                    }
+                    learn();
+                }
+            });
+        } catch (const std::system_error&) {
+            // No thread to spare: the next socket of a Wine window tries again.
+            const std::lock_guard lock{mutex};
+            working = false;
+        }
+    }
+
+    void shutdown() {
+        if (worker.joinable())
+            worker.join();
     }
 
     bool known(pid_t pid) {

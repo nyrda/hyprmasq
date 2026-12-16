@@ -53,6 +53,14 @@ with subtest("the agent's paste pastes its text into Wine apps on X11 and on Way
         wait_for(title, lambda: client(title) is not None, timeout=120)
         assert client(title)["xwayland"] == (driver == "x11"), client(title)
         wine_windows[driver] = client(title)["address"]
+        if driver == "x11":
+            # Another plugin opens this window's socket, whose reply cannot wait for the lookup of the prefix's processes,
+            # and act the other's. The other prefix starts later, so this lookup does not find it.
+            caller = machine.succeed("cat /etc/hyprmasq-hyprctl-caller").strip()
+            assert hypr(f"plugin load {caller}") == "ok"
+            reply = json.loads(alice(f"{ipc} timeout 10 hyprctl -j hmcall hyprmasq eis open {wine_windows[driver]}"))
+            assert reply["ok"], reply
+            assert hypr(f"plugin unload {caller}") == "ok"
     focus_workspace(4)
     # The user closes an X11 app that has their focus, as a game they quit. Hyprland goes on naming its window as the
     # active one, and Wine on X11 takes keys only for a window that is named so.

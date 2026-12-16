@@ -81,6 +81,8 @@ func pasteEnv(t *testing.T, c *fakeClipboard) *testEnv {
 	e := newTestEnv(t)
 	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Socket, w.Commits = true, 10 })
 	e.fake.onPlugin = c.plugin
+	pastes := true
+	e.fake.with(func() { e.fake.find("0xa1").Caps.Paste = &pastes })
 	return e
 }
 
@@ -186,6 +188,18 @@ func TestAPasteThatAnX11WindowStopsTakingMeanwhileAsksForARetry(t *testing.T) {
 	}
 	if inputs := e.inputs(); len(inputs) != 0 || len(c.texts) != 0 {
 		t.Errorf("sent %v, set %v", inputs, c.texts)
+	}
+}
+
+// A plugin from before long texts went in parts pastes a text in one request only. The error names the limit, so that the
+// agent can paste such a text in several actions.
+func TestALongTextForAnOlderPluginNamesItsLimit(t *testing.T) {
+	c := &fakeClipboard{}
+	e := pasteEnv(t, c)
+	e.fake.with(func() { e.fake.find("0xa1").Caps.Paste = nil })
+	res := e.act(`{"window":"0xa1","actions":[["paste","` + strings.Repeat("x", 16001) + `"]]}`)
+	if code := errorCode(t, res); code != "unsupported" || !strings.Contains(text(res), "16000 bytes") || c.staged != "" || len(c.texts) != 0 {
+		t.Errorf("code %q, staged %d, set %d: %s", code, len(c.staged), len(c.texts), text(res))
 	}
 }
 

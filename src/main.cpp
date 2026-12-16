@@ -10,6 +10,7 @@
 #include "Selection.hpp"
 #include "Suspension.hpp"
 #include "Wait.hpp"
+#include "Wine.hpp"
 #include "X11.hpp"
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -95,6 +96,7 @@ static void shutdownAll() {
     hyprmasq::wait::shutdown();
     hyprmasq::shutdownCaptures();
     hyprmasq::deferred::shutdown();
+    hyprmasq::wine::shutdown();
     hyprmasq::shutdownEis();
     hyprmasq::selection::shutdown();
     hyprmasq::cursor::shutdown();
