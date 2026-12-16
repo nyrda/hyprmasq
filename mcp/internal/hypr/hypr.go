@@ -228,8 +228,11 @@ type Capabilities struct {
 	DnD bool `json:"dnd"`
 	// A drag-and-drop that emulated input starts in the window runs privately, within its app, and a plugin without
 	// private drags reports none.
-	PrivateDnD bool   `json:"privateDnd"`
-	Keyboard   string `json:"keyboard"`
+	PrivateDnD bool `json:"privateDnd"`
+	// The agent's text can be pasted into the window. A plugin without pastes into X11 windows reports none, see
+	// State.Pastes.
+	Paste    bool   `json:"paste"`
+	Keyboard string `json:"keyboard"`
 }
 
 // X11Kind tells what Hyprland's close dispatcher does with a window of its XWayland: it asks one that takes
@@ -280,6 +283,12 @@ type State struct {
 	// The window's mapped popups, parents before their children, or nil from a plugin that does not tell. Always empty
 	// for X11 windows, whose menus are windows of their own.
 	Popups []Popup `json:"popups"`
+}
+
+// Pastes tells whether a text of SetClipboard can be pasted into the window now: always into a Wayland window, also as a
+// plugin sees it that does not report the capability.
+func (s State) Pastes() bool {
+	return !s.XWayland || s.Capabilities.Paste
 }
 
 // Popup is a mapped popup of a window: its box in window-local logical pixels, where pointer input reaches it, and
@@ -641,12 +650,17 @@ type CopyText struct {
 }
 
 // SetClipboard makes the text the agent's clipboard, which the plugin holds and pastes, and returns its serial. It sets
-// neither the user's clipboard nor the agent's primary selection.
-func (c *Client) SetClipboard(ctx context.Context, text string) (uint64, error) {
+// neither the user's clipboard nor the agent's primary selection. An X11 window pastes the text only when x11Window is
+// its address, which is "" for a paste into a Wayland window.
+func (c *Client) SetClipboard(ctx context.Context, text, x11Window string) (uint64, error) {
 	var out struct {
 		Serial uint64 `json:"serial"`
 	}
-	err := c.Plugin(ctx, "clipboard set "+hex.EncodeToString([]byte(text)), &out)
+	request := "clipboard set " + hex.EncodeToString([]byte(text))
+	if x11Window != "" {
+		request += " " + x11Window
+	}
+	err := c.Plugin(ctx, request, &out)
 	return out.Serial, err
 }
 

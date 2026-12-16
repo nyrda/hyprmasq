@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 )
 
 // A paste action puts its text on the agent clipboard, which the plugin holds and which pastes only in windows that
@@ -40,13 +43,54 @@ func pasteChunks(text string) []string {
 	return append(chunks, text)
 }
 
-// checkPaste refuses a paste into an X11 window of Hyprland's XWayland, whose apps paste the X server's selections,
-// not the agent clipboard.
-func checkPaste(batch []action, xwayland bool) error {
+// X11 apps paste the X CLIPBOARD, which the plugin lends the agent's text for the window's app alone. It cannot while that
+// is a copy that the user made in an X11 app, which a paste would end: the window then lacks the paste capability.
+
+// noPaste says why a window lacks the paste capability, as a clause of a message.
+const noPaste = "this X11 window takes no paste now, as while the user's clipboard is a copy in an X11 app, which the paste would end"
+
+// typePastes turns the pastes of a batch for a window that lacks the paste capability into typing, which puts the same
+// text into the app. Not those with line breaks or tabs, which would press Enter and Tab and may send a message or leave
+// the field half-way: checkPaste refuses them.
+func typePastes(batch []action) {
+	for i := range batch {
+		if a := &batch[i]; a.Kind == "paste" && !breaksLines(a.Text) {
+			a.Kind, a.TypedPaste = "type", true
+		}
+	}
+}
+
+// breaksLines tells whether typing the text presses Enter or Tab.
+func breaksLines(text string) bool {
+	return strings.ContainsAny(text, "\n\r\t")
+}
+
+// typedPasteNote names the paste actions that typePastes made typing, also where nothing was sent.
+func typedPasteNote(batch []action) string {
+	var typed []int
 	for i, a := range batch {
-		if a.Kind == "paste" && xwayland {
-			return &toolError{Code: "unsupported", Message: fmt.Sprintf("%s: paste works in Wayland windows, and this is an X11 window", describe(i, a)),
-				Hint: `Type the text with ["type",text] instead.`}
+		if a.TypedPaste {
+			typed = append(typed, i)
+		}
+	}
+	if len(typed) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("act types the text of the paste at actions %v key by key, since %s.", typed, noPaste)
+}
+
+// checkPaste refuses a paste into a window that lacks the paste capability. One that typePastes would have made typing
+// is left only when the window lost the capability since.
+func checkPaste(batch []action, st hypr.State) error {
+	for i, a := range batch {
+		if a.Kind == "paste" && !st.Pastes() {
+			if !breaksLines(a.Text) {
+				return &toolError{Code: "unsupported", Message: fmt.Sprintf("%s: %s", describe(i, a), noPaste),
+					Hint: "The user copied while the call waited. Retry, and act types the text instead."}
+			}
+			return &toolError{Code: "unsupported",
+				Message: fmt.Sprintf("%s: %s, and typing its line breaks or tabs would press Enter or Tab", describe(i, a), noPaste),
+				Hint:    `Where the line breaks and tabs may press Enter and Tab, as in a text editor, send the text with ["type",text]. Where Enter submits, type the lines apart, with the app's key for a new line between them, such as ["key","shift+enter"].`}
 		}
 	}
 	return nil
@@ -55,21 +99,35 @@ func checkPaste(batch []action, xwayland bool) error {
 // setPaste makes the text of a part of the paste action at index the agent clipboard, before its Shift+Insert, and
 // returns the text's serial. When that fails after earlier parts of the paste went in, the error says so, as pasting
 // the whole text again would insert them twice.
-func (s *Server) setPaste(ctx context.Context, r *actRequest, index int, step inputStep) (uint64, error) {
+func (s *Server) setPaste(ctx context.Context, r *actRequest, xwayland bool, index int, step inputStep) (uint64, error) {
 	setCtx, cancel := context.WithTimeout(ctx, pasteSetTimeout)
 	defer cancel()
-	serial, err := s.hypr.SetClipboard(setCtx, *step.PasteText)
+	x11Window := ""
+	if xwayland {
+		x11Window = r.window
+	}
+	serial, err := s.hypr.SetClipboard(setCtx, *step.PasteText, x11Window)
 	if err == nil {
 		return serial, nil
 	}
-	if step.PastePart == 0 {
-		return 0, &toolError{Code: "internal", Message: fmt.Sprintf("%s: setting the agent clipboard failed, so nothing was pasted: %v", describe(index, r.batch[index]), err),
-			Hint: `Type the text with ["type",text] instead, or retry.`}
+	// The plugin's reasons, such as a hook that another plugin holds, keep their codes.
+	code, hint := "internal", ""
+	switch te := asToolError(err); te.Code {
+	case "window_gone":
+		return 0, te
+	case "unsupported":
+		code = te.Code
+	case "hook_held":
+		code, hint = te.Code, hintHookHeld
 	}
-	return 0, &toolError{Code: "internal",
+	if step.PastePart == 0 {
+		return 0, &toolError{Code: code, Message: fmt.Sprintf("%s: setting the agent clipboard failed, so nothing was pasted: %v", describe(index, r.batch[index]), err),
+			Hint: joinHints(hint, `Type the text with ["type",text] instead, or retry.`)}
+	}
+	return 0, &toolError{Code: code,
 		Message: fmt.Sprintf("%s: setting the agent clipboard for part %d of %d of the text failed, so only the parts before it were pasted: %v",
 			describe(index, r.batch[index]), step.PastePart+1, step.PasteParts, err),
-		Hint: "Look at the window before you paste again: pasting the whole text again would insert its first parts twice. Paste or type only what is missing."}
+		Hint: joinHints(hint, "Look at the window before you paste again: pasting the whole text again would insert its first parts twice. Paste or type only what is missing.")}
 }
 
 // pasteRead waits until the pastes of the text of serial have ended, so that what comes after the Shift+Insert, another

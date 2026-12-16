@@ -13,8 +13,15 @@ when the choice changes.
 
 The window is TITLE, 300x400, with a scrolled column of 200 rows, and logs "scroll V" with the column's vertical
 position in pixels whenever it changes, as a wheel or a kinetic scroll moves it.
+
+    hyprmasq-combo-probe --text TITLE
+
+The window is TITLE, 300x400, with an empty text view that has the keyboard focus. It logs "ready" once it has drawn,
+"paste BYTES TEXT" for each text inserted at once, with at most its first 60 characters as JSON, and "typed TEXT" for
+each character typed.
 """
 
+import json
 import sys
 import time
 
@@ -76,7 +83,30 @@ def scroll_probe(title):
     Gtk.main()
 
 
+def text_probe(title):
+    window = Gtk.Window(title=title)
+    window.set_default_size(300, 400)
+    window.connect("destroy", Gtk.main_quit)
+    view = Gtk.TextView()
+
+    def inserted(buffer, at, text, length):
+        if len(text) > 1:
+            say("paste", len(text.encode()), json.dumps(text[:60]))
+        else:
+            say("typed", json.dumps(text))
+
+    view.get_buffer().connect("insert-text", inserted)
+    window.add(view)
+    window.show_all()
+    view.grab_focus()
+    GLib.idle_add(lambda: say("ready"))
+    Gtk.main()
+
+
 def main():
+    if sys.argv[1] == "--text":
+        text_probe(sys.argv[2])
+        return
     if sys.argv[1] == "--scroll":
         scroll_probe(sys.argv[2])
         return

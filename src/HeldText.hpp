@@ -24,6 +24,10 @@ namespace hyprmasq::heldtext {
       public:
         explicit CHeldText(std::string text);
         SReads reads() const;
+        // For an X11 app, which gets the text from the plugin through the X server rather than through a pipe.
+        const std::string& text() const;
+        // An X11 app asked for the text and was given all of it.
+        void given();
         std::vector<std::string> mimes() override;
         void send(const std::string& mime, Hyprutils::OS::CFileDescriptor fd) override;
         void accepted(const std::string& mime) override {}

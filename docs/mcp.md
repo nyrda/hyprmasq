@@ -417,13 +417,15 @@ meanwhile. The result then keeps its delivery, has
 `the user's focus came to this app during a hold` in its summary, and its
 hint points at the shot: the hold may have lasted its time or ended early.
 
-In Wayland windows, what an agent copies or selects goes to an agent
-clipboard of its own, which pastes in the other windows it drives, never in
-yours, and `act` returns the text of a copy, see [Copying](#copying). Your input to an app that made the agent's copy ends that copy, so the
-app pastes your clipboard again. X11 apps of one X server share its selections, so an X11 app the agent
-drives can paste your X11 clipboard, and what it copies is available to your
-other apps on that X server. See
-[Clipboard and selections](automation.md#clipboard-and-selections).
+In Wayland windows, what an agent copies or selects goes to an agent clipboard
+of its own, which pastes in the other windows it drives, never in yours, and
+`act` returns the text of a copy, see [Copying](#copying). Your input to an
+app that made the agent's copy ends that copy, so the app pastes your
+clipboard again. X11 apps of one X server share its selections, so an X11 app
+the agent drives can paste your X11 clipboard with Ctrl+V, and what it copies
+is available to your other apps on that X server. A `paste` still pastes only
+its own text, see [Pasting](#pasting), and [Clipboard and
+selections](automation.md#clipboard-and-selections) has the details.
 
 ### Pasting
 
@@ -443,8 +445,19 @@ Terminals such as foot paste the primary selection on Shift+Insert, not the
 clipboard: when no app reads all of a paste within 3 s, the result lists it in
 `actions.unread_pastes`, and its hint suggests `type`. When a later part of a
 long paste cannot be set, the error says that the parts before it were pasted,
-so that the agent pastes only what is missing. A paste into an X11 window
-is refused with `unsupported`, as X11 apps paste the X server's clipboard.
+so that the agent pastes only what is missing.
+
+X11 apps of Hyprland's XWayland paste the X server's clipboard, so the plugin
+gives the window's app, and no other X11 app, the agent's text for it. GTK, Qt
+and Chromium apps paste that way, but not Tk apps, which paste the primary
+selection on Shift+Insert as terminals do, nor Wine apps, for which Wine's
+desktop process reads the clipboard. While your clipboard is a copy that you
+made in an X11 app, a paste would end that copy, which only its app holds.
+Then `act` types the text instead and says so in its hint. It refuses a text
+with line breaks or tabs with `unsupported` before it sends anything, as
+typing them would press Enter and Tab. A copy that you make in a Wayland app,
+or a clipboard manager that takes over your copies, such as `wl-clip-persist`,
+makes pastes work again.
 
 The agent clipboard is one for all agents. Pastes take turns, but a copy
 that input makes in another app, such as Ctrl+C there, replaces it at once,
@@ -680,7 +693,7 @@ input is not an error.
 | `stale_shot` | The shot is unknown, of another window, shows an older frame, or the window was resized or its target moved since the shot. |
 | `out_of_bounds` | A point lies outside the shot, or outside what pointer input can reach. |
 | `cannot_type` | The keymap cannot produce a character. |
-| `unsupported` | The window lacks a capability the batch needs, such as `hold`, or `close` would end or break the window's whole X11 app. |
+| `unsupported` | The window lacks a capability the batch needs, such as `hold`, a paste with line breaks or tabs would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
 | `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, or, for an X11 window, the user is in another window of its X server. |
 | `deadline` | The deadline arrived before or while the input was sent, or `launch` found no window within `timeout_ms`. |
 | `cancelled` | The server is shutting down, or the call was cancelled. |

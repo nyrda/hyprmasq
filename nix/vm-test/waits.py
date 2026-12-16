@@ -65,7 +65,7 @@ with subtest("plugin version and window state"):
     assert reply["resizing"] is False, reply
     assert reply["scale"] == 1 and reply["socket"] is None and reply["commits"] is None and reply["lease"] is None, reply
     # A hidden window on a connection of its own, while another app has the real focus.
-    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "keyboard": "yes"}, reply
+    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes"}, reply
     stated_path = open_socket(stated)
     reply = window_state(stated)
     assert reply["socket"] == stated_path and isinstance(reply["commits"], int) and reply["commits"] >= 0, reply
@@ -73,7 +73,7 @@ with subtest("plugin version and window state"):
                              "ended": []}, reply
     assert "\ndrag: 0 none started=0 finished=0 cancelled=0 unconfirmed=0\n" in hypr(f"hyprmasq state {stated}")
     # The focused window has the real focus on its own connection.
-    assert window_state(visible)["capabilities"] == {"lease": False, "hold": False, "dnd": True, "privateDnd": False, "keyboard": "yes"}
+    assert window_state(visible)["capabilities"] == {"lease": False, "hold": False, "dnd": True, "privateDnd": False, "paste": True, "keyboard": "yes"}
 
 with subtest("errors carry stable codes"):
     green = windows[1][1]

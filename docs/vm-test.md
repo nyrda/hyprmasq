@@ -22,7 +22,7 @@ The test's own Wayland clients are in `nix/` and share `nix/probe-common.h`:
 `CLOCK_MONOTONIC` in milliseconds, and exit with status 2 on arguments they do
 not take.
 `qt-probe.py`, a Qt 6 app in PySide6, logs the same way. `combo-probe.py` is a
-GTK 3 app on X11 with a combo box, or a scrolled column, which logs alike, and
+GTK 3 app on X11 with a combo box, a scrolled column or a text view, which logs alike, and
 so does `slider-probe.py`, a slider in Qt 6, GTK 3 or Tk. `scroll-probe.py`
 is a GTK 4 app with an entry above a scrolling page, which logs the positions
 of its viewport. It can show a spinner beside the entry and open a second
@@ -343,6 +343,9 @@ and the code drift apart.
 | an X11 app's selection that the agent's input makes once the input hooks have gone stays in its X server | The agent double-clicks a word in a hidden `xterm` that is stopped, while the user's `xterm` has the focus. Once the input and X11 input groups are out, with the X selection group still in, the `xterm` continues and takes the X primary selection, and the user's selections stay, also after it exits. |
 | the agent's paste pastes its text through the agent clipboard, a long one in parts, and leaves every selection alone | `act`'s `paste` into a clip probe that selected a text as the agent's primary selection: the probe pastes the text on Shift+Insert, then a text of 40000 bytes in three parts in order, each whole. The probe's selection gets no cancel, and the user's selections and focus stay. |
 | pastes into windows of different apps take turns, and each app gets its own text | Two servers paste into two clip probes of separate processes. The second paste waits, with the progress message about another window's paste, while the first one's batch pauses after its paste. Each probe pastes its own text and never the other's, and the user's selections and focus stay. |
+| the agent's paste pastes its text into X11 apps, and no other X11 app gets it | `act` pastes ASCII and other text into a hidden GTK 3 text view, `combo-probe.py --text`, and a hidden Chromium on X11 with `guest/clip.html`, while the user works in a Wayland window. Line breaks and tabs stay text, and 40000 bytes go in three parts in order. The user's selections and focus stay. With the text still given to the GTK app, `xclip` beside the user's `xterm` reads the user's clipboard. |
+| the user's paste in the X11 app that the agent pastes into pastes the user's clipboard | The user focuses the agent's X11 Chromium window, and the agent's pastes there and the user's Ctrl+V take turns three times: each pastes its own clipboard. |
+| the agent's paste follows its own copy in an X11 app, and never ends the user's copy in one | A paste after the agent's Ctrl+C in the GTK 3 text view pastes its text. After the user's copy through `xclip`, the `x11-paste` hooks are gone, `state` reports no `paste` capability for the X11 window, `act` types a paste of one line and says so, refuses one with a line break before it sends anything, and `clipboard set` for the window fails with `unsupported`. The user's X11 copy stays. A copy of the user's in a Wayland app makes pastes work again, and the `x11-paste` hooks go once the window's socket closes. |
 
 ### `xwayland`
 

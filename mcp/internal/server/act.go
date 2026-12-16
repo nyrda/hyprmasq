@@ -305,9 +305,17 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	if err := validateBatch(r.batch, sh, st.Capabilities, r.window); err != nil {
 		return failShot(err)
 	}
+	if !st.Pastes() {
+		typePastes(r.batch)
+		if err := checkPaste(r.batch, st); err != nil {
+			return failShot(err)
+		}
+	}
 	steps := translateBatch(r.batch, sh)
 	if err := fitsDeadline(steps, r.deadline); err != nil {
-		return fail(err)
+		te := asToolError(err)
+		te.Hint = joinHints(typedPasteNote(r.batch), te.Hint)
+		return fail(te)
 	}
 
 	// Locks and input share the time before the capture's reserve. Input ends senderStop earlier, so that a sender the

@@ -374,6 +374,7 @@ namespace hyprmasq {
         CHookGroup x11Input{"x11-input", "input to X11 windows", true};
         CHookGroup launch{"launch", "keeping the windows that it places from taking the focus", true};
         CHookGroup x11Selection{"x11-selection", "keeping the agent's X selections from your Wayland selections", true};
+        CHookGroup x11Paste{"x11-paste", "pasting into X11 windows", true};
         CHookGroup clipboard{"clipboard", "ending the agent's copy in its app before your touch reaches that app", true};
         CHookGroup suspension{"suspension", "keeping hidden windows that it drives or waits on from being told that they are suspended", true};
         CHookGroup placement{"placement", "placing the windows that emulated input opens", false};
@@ -381,7 +382,7 @@ namespace hyprmasq {
         CHookGroup pluginCalls{"plugin-calls", "hyprctl calls from other plugins", false};
 
         const std::vector<CHookGroup*>& all() {
-            static const std::vector<CHookGroup*> groups{&input, &x11Input, &launch, &x11Selection, &clipboard, &suspension, &placement, &idle, &pluginCalls};
+            static const std::vector<CHookGroup*> groups{&input, &x11Input, &launch, &x11Selection, &x11Paste, &clipboard, &suspension, &placement, &idle, &pluginCalls};
             return groups;
         }
 

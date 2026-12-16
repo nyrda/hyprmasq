@@ -792,6 +792,92 @@ namespace hyprmasq::x11 {
         // time the app set it since. It keeps the list when the app deletes the property, which apps do not do.
         return SWindowKind{.overrideRedirect = surface->m_overrideRedirect, .deleteWindow = std::ranges::contains(surface->m_protocols, HYPRATOMS["WM_DELETE_WINDOW"])};
     }
+
+    bool ownsWindow(const PHLWINDOW& window, xcb_window_t other) {
+        const auto id = xWindow(window);
+        auto*      wm = windowManager();
+        return id && wm && sameClient(wm, *id, other);
+    }
+
+    bool sameApp(const PHLWINDOW& window, const PHLWINDOW& other) {
+        const auto id = xWindow(other);
+        return id && ownsWindow(window, *id);
+    }
+
+    bool userIn(const PHLWINDOW& window, const SP<CWLSurfaceResource>& reached) {
+        const auto& seat = g_pSeatManager->m_state;
+        return std::ranges::any_of(Desktop::windowState()->windows(), [&](const auto& w) {
+            const auto surface = w && hl::isX11(w) ? w->resource() : nullptr;
+            return surface && (surface == reached || surface == seat.keyboardFocus || surface == seat.pointerFocus || surface == seat.touchFocus) && sameApp(window, w);
+        });
+    }
+
+    std::optional<xcb_window_t> selectionOwner(xcb_atom_t selection) {
+        CWaitBudget budget;
+        auto*       c     = x();
+        const auto  owner = c ? reply<xcb_get_selection_owner_reply_t>(c, xcb_get_selection_owner(c, selection).sequence) : nullptr;
+        return owner ? std::optional{owner->owner} : std::nullopt;
+    }
+
+    bool takeSelection(xcb_atom_t selection, xcb_window_t owner) {
+        CWaitBudget budget;
+        auto*       wm = windowManager();
+        return wm && submit(wm, [&] { xcb_set_selection_owner(wm, owner, selection, XCB_CURRENT_TIME); });
+    }
+
+    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string& text) {
+        CWaitBudget budget;
+        auto*       wm = windowManager();
+        // An app whose request gets no answer gives up by itself.
+        if (!wm || !takes(wm))
+            return false;
+        // What Hyprland has queued goes out first, so that the text finds the socket's buffer as writable() promises.
+        xcb_flush(wm);
+        if (!takes(wm))
+            return false;
+        const xcb_atom_t utf8 = HYPRATOMS["UTF8_STRING"], anyText = HYPRATOMS["TEXT"], targets = HYPRATOMS["TARGETS"];
+        // STRING is Latin-1, which UTF-8 agrees with in ASCII only.
+        const bool ascii = std::ranges::all_of(text, [](unsigned char c) { return c < 0x80; });
+        // An app of the first version of ICCCM names no property and means the one of the target's name.
+        const xcb_atom_t property = request.property == XCB_ATOM_NONE ? request.target : request.property;
+        const auto       set      = [&](xcb_atom_t type, uint8_t format, uint32_t length, const void* data) {
+            xcb_change_property(wm, XCB_PROP_MODE_REPLACE, request.requestor, property, type, format, length, data);
+        };
+        bool answered = true, given = false;
+        if (request.target == targets) {
+            std::vector<xcb_atom_t> types{targets, HYPRATOMS["TIMESTAMP"], utf8, anyText};
+            if (ascii)
+                types.push_back(XCB_ATOM_STRING);
+            set(XCB_ATOM_ATOM, 32, types.size(), types.data());
+        } else if (request.target == HYPRATOMS["TIMESTAMP"])
+            set(XCB_ATOM_INTEGER, 32, 1, &timestamp);
+        else if (text.size() <= MAX_SELECTION_TEXT && (request.target == utf8 || request.target == anyText || (request.target == XCB_ATOM_STRING && ascii))) {
+            set(request.target == XCB_ATOM_STRING ? request.target : utf8, 8, text.size(), text.data());
+            given = true;
+        } else
+            answered = false;
+        // The size of every event, which xcb_send_event reads whole.
+        union {
+            xcb_selection_notify_event_t notify;
+            char                         bytes[32];
+        } event{.bytes = {}};
+        event.notify = {
+            .response_type = XCB_SELECTION_NOTIFY,
+            .pad0          = 0,
+            .sequence      = 0,
+            .time          = request.time,
+            .requestor     = request.requestor,
+            .selection     = request.selection,
+            .target        = request.target,
+            .property      = answered ? property : sc<xcb_atom_t>(XCB_ATOM_NONE),
+        };
+        xcb_send_event(wm, false, request.requestor, XCB_EVENT_MASK_NO_EVENT, event.bytes);
+        // The text may have filled the socket as far as writable() allows while the X server reads nothing, and a flush
+        // would then wait for it. The event fits libxcb's buffer, and goes out with Hyprland's next flush instead.
+        if (writable(wm))
+            xcb_flush(wm);
+        return given;
+    }
 }
 
 template struct hyprmasq::SPinned<hyprmasq::x11::ActivateSurface, &CXWM::activateSurface>;

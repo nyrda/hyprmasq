@@ -66,6 +66,16 @@ namespace hyprmasq::heldtext {
         return *m_reads;
     }
 
+    const std::string& CHeldText::text() const {
+        return *m_text;
+    }
+
+    void CHeldText::given() {
+        ++m_reads->asked;
+        ++m_reads->ended;
+        ++m_reads->complete;
+    }
+
     std::vector<std::string> CHeldText::mimes() {
         return {TEXT_TYPES.begin(), TEXT_TYPES.end()};
     }

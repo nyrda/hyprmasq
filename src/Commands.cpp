@@ -49,7 +49,7 @@ namespace hyprmasq {
             "  hyprctl hyprmasq eis close <window-address>\n"
             "  hyprctl hyprmasq eis list\n"
             "  hyprctl hyprmasq clipboard\n"
-            "  hyprctl hyprmasq clipboard set <text-hex>\n"
+            "  hyprctl hyprmasq clipboard set <text-hex> [window-address]\n"
             "  hyprctl hyprmasq clipboard read <copy> <max-bytes>\n"
             "  hyprctl hyprmasq hooks [check]\n"
             "  hyprctl hyprmasq version\n";
@@ -379,18 +379,18 @@ namespace hyprmasq {
             if (format == FORMAT_JSON)
                 return std::format(
                     R"({{"ok":true,"address":{},"stableId":"{:x}","xwayland":{},"x11":{},"size":{{"width":{},"height":{}}},"resizing":{},"starved":{},"outdated":{},"scale":{},)"
-                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"keyboard":"{}"}},"source":{},"popups":{}}})",
+                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}"}},"source":{},"popups":{}}})",
                     jsonString(windowAddress(window)), hl::stableID(window), hl::isX11(window), x11Json(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late,
                     jsonOrNull(scale), socket ? jsonString(socket->path) : "null", socket ? jsonString(socket->id) : "null", jsonOrNull(commits), jsonOrNull(cut),
                     paused ? jsonString(*paused) : "null", dragJson(drags), lease ? "{" + leaseFields(*lease) + "}" : "null", caps.lease, caps.hold, caps.dnd, caps.privateDnd,
-                    keyboard, sourceJson(source), popupsJson(popups));
+                    caps.paste, keyboard, sourceJson(source), popupsJson(popups));
             return std::format(
                 "address: {}\nstableId: {:x}\nxwayland: {}\nx11: {}\nsize: {}x{}\nresizing: {}\nstarved: {}\noutdated: {}\nscale: {}\nsocket: {}\nsocketId: {}\ncommits: {}\n"
-                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} keyboard={}\nsource: {}\npopups: {}\n",
+                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={}\nsource: {}\npopups: {}\n",
                 windowAddress(window), hl::stableID(window), hl::isX11(window), x11Text(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late, jsonOrNull(scale),
                 socket ? socket->path : "none", socket ? socket->id : "none", commits ? std::to_string(*commits) : "none", cut ? std::to_string(*cut) : "none",
-                paused.value_or("none"), dragText(drags), lease ? leaseText(*lease) : "none", caps.lease, caps.hold, caps.dnd, caps.privateDnd, keyboard, sourceText(source),
-                popupsText(popups));
+                paused.value_or("none"), dragText(drags), lease ? leaseText(*lease) : "none", caps.lease, caps.hold, caps.dnd, caps.privateDnd, caps.paste, keyboard,
+                sourceText(source), popupsText(popups));
         }
 
         constexpr int MAX_LEASE_MS = 600000;
@@ -605,8 +605,8 @@ namespace hyprmasq {
             });
         }
 
-        // clipboard set <text> makes the text the agent's clipboard, for the agent's paste, and clipboard reports how far
-        // the pastes of that text have read it, and the last copy that an app made the agent's clipboard.
+        // clipboard set <text> [window] makes the text the agent's clipboard, for the agent's paste, which an X11 window
+        // pastes only when it is named, and clipboard reports how far the pastes of that text have read it, and the last copy that an app made the agent's clipboard.
         SResponse clipboardCommand(eOutputFormat format, const std::vector<std::string>& args) {
             if (args.empty()) {
                 const auto text = selection::agentText();
@@ -625,13 +625,18 @@ namespace hyprmasq {
             }
             if (args[0] == "read")
                 return clipboardRead(format, args);
-            if (args.size() != 2 || args[0] != "set")
+            if (args.size() < 2 || args.size() > 3 || args[0] != "set")
                 return usage(format);
             auto text = fromHex(args[1]);
             if (!text)
                 return error(format, eErrorCode::INVALID_ARGUMENTS, "the text must be hex, two digits a byte");
-            const auto serial = selection::setAgentText(std::move(*text));
-            return format == FORMAT_JSON ? std::format(R"({{"ok":true,"serial":{}}})", serial) : std::format("text {}", serial);
+            const auto window = args.size() > 2 ? windowFromAddress(args[2]) : nullptr;
+            if (args.size() > 2 && !window)
+                return windowGone(format, args[2]);
+            const auto serial = selection::setAgentText(std::move(*text), window);
+            if (!serial)
+                return error(format, serial.error());
+            return format == FORMAT_JSON ? std::format(R"({{"ok":true,"serial":{}}})", *serial) : std::format("text {}", *serial);
         }
 
         SResponse waitCommand(eOutputFormat format, const std::vector<std::string>& args) {

@@ -27,9 +27,11 @@ type action struct {
 	DX, DY    float64
 	Unit      string
 	Text      string
-	Keys      []string
-	Repeat    int
-	Ms        int
+	// A paste that act types, see typePastes.
+	TypedPaste bool
+	Keys       []string
+	Repeat     int
+	Ms         int
 	// The page scroll that next_page asks for, which messages name as next_page: it is no member of actions.
 	NextPage bool
 	// The shot whose pixels X and Y are, for a next_page that names a shot of its own, or nil for the batch's shot.
@@ -738,6 +740,9 @@ func translate(index int, a action, toLogical func(x, y float64) (float64, float
 func describe(index int, a action) string {
 	if a.NextPage {
 		return "next_page"
+	}
+	if a.TypedPaste {
+		return fmt.Sprintf("actions[%d] (paste, typed)", index)
 	}
 	return fmt.Sprintf("actions[%d] (%s)", index, a.Kind)
 }

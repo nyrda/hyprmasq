@@ -817,7 +817,7 @@ namespace hyprmasq::input {
             drag::watchDevices(s->client());
         // What the app copies or selects now is the agent's, and keys and presses, which can paste, as a click on
         // a menu's Paste does, find the agent's selections there, before the enters they bring.
-        selection::emulatedInput(s->client(), isKeyboard || presses, presses);
+        selection::emulatedInput(s->client(), w, isKeyboard || presses, presses);
         // A drag that ended without the release of its button leaves the release nothing to do.
         if (!isKeyboard && dragButton && !activeDrag()) {
             buttons.erase(std::exchange(dragButton, 0));

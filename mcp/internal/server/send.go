@@ -28,7 +28,7 @@ func watchesGeometry(batch []action) bool {
 // clientCtx tells a cancellation from the deadline of sendCtx.
 func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps []inputStep, sh *shot, st hypr.State, start time.Time, p *progress,
 	locale targetLocale) (*actionsOut, hypr.State, error) {
-	out := &actionsOut{Total: len(r.batch), Delivery: "none"}
+	out := &actionsOut{Total: len(r.batch), Delivery: "none", composeNote: typedPasteNote(r.batch)}
 	// Locks are taken in one order: the window's, its app's send lock, then the clipboard's.
 	p.set("waiting for input to other windows of the same app")
 	sendLock, err := acquireLock(sendCtx, s.sendLockPath(r.pid, st.XWayland))
@@ -121,12 +121,12 @@ func (s *Server) sendable(clientCtx, sendCtx context.Context, r *actRequest, sh 
 	if err := checkCapabilities(r.batch[r.from:], cur.Capabilities, r.window); err != nil {
 		return cur, err
 	}
-	return cur, checkPaste(r.batch[r.from:], cur.XWayland)
+	return cur, checkPaste(r.batch[r.from:], cur)
 }
 
 // runBatch runs the batch in one hyprmasq-input, and stops it when the window is resized or replaced meanwhile.
 func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, steps []inputStep, sh *shot, st hypr.State, locale targetLocale) (*actionsOut, error) {
-	out := &actionsOut{Total: len(r.batch), Delivery: "none"}
+	out := &actionsOut{Total: len(r.batch), Delivery: "none", composeNote: typedPasteNote(r.batch)}
 	runCtx, stop := context.WithCancelCause(sendCtx)
 	defer stop(nil)
 	watched := make(chan struct{})
@@ -148,7 +148,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		if steps[step].PasteText != nil {
 			// Without the text on the agent clipboard, Shift+Insert would paste what was there before: the sync gets no
 			// answer, and the sender stops there.
-			serial, err := s.setPaste(runCtx, r, steps[step].Batch, steps[step])
+			serial, err := s.setPaste(runCtx, r, st.XWayland, steps[step].Batch, steps[step])
 			if err != nil {
 				stop(err)
 				return false
@@ -183,7 +183,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 	<-watched
 	out.UnreadPastes = unread
 	if reply.Delivery != "none" {
-		out.composeNote = composeNote(reply, locale)
+		out.composeNote = joinHints(typedPasteNote(r.batch), composeNote(reply, locale))
 	}
 	var changed *toolError
 	errors.As(context.Cause(runCtx), &changed)
