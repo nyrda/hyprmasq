@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
@@ -50,19 +51,20 @@ func pasteChunks(text string) []string {
 const noPaste = "this X11 window takes no paste now, as while the user's clipboard is a copy in an X11 app, which the paste would end"
 
 // typePastes turns the pastes of a batch for a window that lacks the paste capability into typing, which puts the same
-// text into the app. Not those with line breaks or tabs, which would press Enter and Tab and may send a message or leave
-// the field half-way: checkPaste refuses them.
+// text into the app. Not those with control characters, whose keys may send a message, leave the field or
+// delete text half-way: checkPaste refuses them.
 func typePastes(batch []action) {
 	for i := range batch {
-		if a := &batch[i]; a.Kind == "paste" && !breaksLines(a.Text) {
+		if a := &batch[i]; a.Kind == "paste" && !typesKeys(a.Text) {
 			a.Kind, a.TypedPaste = "type", true
 		}
 	}
 }
 
-// breaksLines tells whether typing the text presses Enter or Tab.
-func breaksLines(text string) bool {
-	return strings.ContainsAny(text, "\n\r\t")
+// typesKeys tells whether typing the text presses keys that insert no text, which the sender does for control characters:
+// Enter for a line break, and Tab, BackSpace, Escape and Delete for theirs.
+func typesKeys(text string) bool {
+	return strings.ContainsFunc(text, unicode.IsControl)
 }
 
 // typedPasteNote names the paste actions that typePastes made typing, also where nothing was sent.
@@ -84,12 +86,12 @@ func typedPasteNote(batch []action) string {
 func checkPaste(batch []action, st hypr.State) error {
 	for i, a := range batch {
 		if a.Kind == "paste" && !st.Pastes() {
-			if !breaksLines(a.Text) {
+			if !typesKeys(a.Text) {
 				return &toolError{Code: "unsupported", Message: fmt.Sprintf("%s: %s", describe(i, a), noPaste),
 					Hint: "The user copied while the call waited. Retry, and act types the text instead."}
 			}
 			return &toolError{Code: "unsupported",
-				Message: fmt.Sprintf("%s: %s, and typing its line breaks or tabs would press Enter or Tab", describe(i, a), noPaste),
+				Message: fmt.Sprintf("%s: %s, and typing its line breaks, tabs or other control characters would press keys such as Enter and Tab", describe(i, a), noPaste),
 				Hint:    `Where the line breaks and tabs may press Enter and Tab, as in a text editor, send the text with ["type",text]. Where Enter submits, type the lines apart, with the app's key for a new line between them, such as ["key","shift+enter"].`}
 		}
 	}

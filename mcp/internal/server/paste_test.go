@@ -116,8 +116,8 @@ func TestAPasteIntoAnX11WindowNamesItToThePlugin(t *testing.T) {
 }
 
 // While an X11 window takes no paste, as a paste would end the user's copy in an X11 app, act types a paste that comes out
-// the same as typing, and says so. One with line breaks or tabs would press Enter and Tab, so it is refused before any
-// input, also of the actions before it.
+// the same as typing, and says so. One with control characters would press keys such as Enter, Tab and BackSpace, so it is
+// refused before any input, also of the actions before it.
 func TestAPasteThatAnX11WindowDoesNotTakeIsTypedOrRefused(t *testing.T) {
 	c := &fakeClipboard{}
 	e := x11PasteEnv(t, c, false)
@@ -130,7 +130,7 @@ func TestAPasteThatAnX11WindowDoesNotTakeIsTypedOrRefused(t *testing.T) {
 	}
 
 	// Also beside a paste whose typing takes longer than the deadline, which is not what the agent has to change first.
-	for _, pasted := range []string{`two\nlines`, `two\tcells`, strings.Repeat("x", 5000) + `"],["paste","two\nlines`} {
+	for _, pasted := range []string{`two\nlines`, `two\tcells`, `ab\bcd`, `ab\u001bcd`, `ab\u007fcd`, strings.Repeat("x", 5000) + `"],["paste","two\nlines`} {
 		e := x11PasteEnv(t, c, false)
 		res := e.act(`{"window":"0xa1","actions":[["key","a"],["paste","` + pasted + `"]]}`)
 		if code := errorCode(t, res); code != "unsupported" {
