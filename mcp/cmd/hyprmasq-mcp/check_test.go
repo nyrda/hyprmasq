@@ -46,7 +46,7 @@ func fakeHyprland(t *testing.T, instance string, replies map[string]string) (run
 			if err != nil {
 				return
 			}
-			buf := make([]byte, 1023)
+			buf := make([]byte, 4096)
 			n, _ := conn.Read(buf)
 			reply, ok := replies[strings.TrimSpace(string(buf[:n]))]
 			if !ok {

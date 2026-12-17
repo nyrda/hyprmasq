@@ -18,7 +18,6 @@ class CExtDataDevice;
 class CExtDataDeviceProtocol;
 class CFunctionHook;
 class CHookSystem;
-class CHyprCtl;
 class CIdleNotifyProtocol;
 class CPrimarySelectionDevice;
 class CPrimarySelectionProtocol;
@@ -40,7 +39,6 @@ class CZwpPrimarySelectionDeviceV1;
 class IDataDevice;
 class IDataSource;
 class IKeyboard;
-struct SHyprCtlCommand;
 struct SXSelection;
 struct wl_resource;
 namespace Desktop::Rule {

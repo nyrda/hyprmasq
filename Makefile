@@ -28,8 +28,8 @@ CPPFLAGS += $(VERSION_CPPFLAGS) -DWLR_USE_UNSTABLE $(shell pkg-config --cflags $
 # main from that release.
 HYPRLAND_TARGETS := $(shell cat HYPRLAND_VERSION)
 HYPRLAND_FOUND := $(shell pkg-config --modversion hyprland 2>/dev/null)
-# The Hyprland that the objects were compiled against, rewritten only when pkg-config finds another, as in another dev
-# shell: then the plugin builds anew instead of keeping objects of the other release.
+# The Hyprland that the objects were compiled against, rewritten only when pkg-config finds another, as after a
+# Hyprland update: then the plugin builds anew instead of keeping objects of the old one.
 HYPRLAND_STAMP := $(BUILD_DIR)/hyprland
 HYPRLAND_BUILT := $(HYPRLAND_FOUND) $(shell pkg-config --variable=prefix hyprland 2>/dev/null)
 

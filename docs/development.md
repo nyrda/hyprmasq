@@ -335,8 +335,7 @@ one.
 1. In a PR of its own, set `VERSION` and the lines of the docs that quote it:
    the first paragraph and the `pacman -Q` example of `docs/installation.md`,
    and the two `version` rows of `docs/automation.md`. It changes what the
-   plugin and the tools report, so it passes the [test gate](#contributing)
-   on both Hyprland releases.
+   plugin and the tools report, so it passes the [test gate](#contributing).
 2. Tag the PR's commit on `main` and push the tag:
    `git tag -a vX.Y.Z -m "hyprmasq X.Y.Z" <commit>`, then
    `git push origin vX.Y.Z`. The tags are not signed yet, as
@@ -349,7 +348,7 @@ one.
    downloaded plugin and the tools archive.
 4. Write the GitHub release's notes. They are the project's changelog: what
    changed since the last release, what a user has to change, and the Hyprland
-   releases it builds against. Their links go to the docs at the tag,
+   release it builds against. Their links go to the docs at the tag,
    `blob/vX.Y.Z/docs/…`.
 
 ## AUR packages

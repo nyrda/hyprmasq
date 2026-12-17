@@ -771,19 +771,6 @@ hl.config({
 })
 ```
 
-In `hyprland.conf`:
-
-```ini
-plugin {
-    hyprmasq {
-        virtual_cursor = true
-        virtual_cursor_color = rgb(6ec6ff)
-        virtual_cursor_timeout = 3000
-        place_new_windows = true
-    }
-}
-```
-
 ## Other plugins
 
 Hyprland's hook system takes one hook for a function, and refuses a second.

@@ -55,13 +55,12 @@ with subtest("launching applications on a hidden workspace"):
     second = second_window()
     assert launched(first)["initialTitle"] == "hm-first" and second["workspace"]["name"] == "hm-launch", second
     assert snapshot() == before_focus
-    # Words that hyprctl and Hyprland look for anywhere in a request reach the application unchanged, in hex: a
-    # title of /instances, rollinglog -f and /--batch;kill; would otherwise list instances, keep the connection open
-    # or kill a window. A workspace that starts with - is no option of hyprctl's.
-    started = time.monotonic()
-    title = "/instances rollinglog -f /--batch;kill;"
+    # Words that hyprctl looks for anywhere in a request reach the application unchanged, in hex: a title of
+    # /instances and /--batch;kill; would otherwise list instances or kill a window. A workspace that starts with - is
+    # no option of hyprctl's.
+    title = "/instances /--batch;kill;"
     edge = launched(alice(f"{ipc} hyprmasq-launch --workspace -dash -- foot -T {shlex.quote(title)}").strip())
-    assert edge["initialTitle"] == title and edge["workspace"]["name"] == "-dash" and time.monotonic() - started < 4, edge
+    assert edge["initialTitle"] == title and edge["workspace"]["name"] == "-dash", edge
     dispatch('hl.dsp.window.close({ window = "address:' + edge["address"] + '" })')
     tokens = {w["address"]: w["token"] for w in json.loads(hypr("-j hyprmasq launched"))["windows"]}
     assert tokens[first] == tokens[second["address"]] and tokens[first] != tokens[orphans["hm-cleared"]["address"]], tokens

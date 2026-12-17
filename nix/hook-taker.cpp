@@ -106,11 +106,7 @@ namespace {
     }
 #endif
 
-#if __has_include(<hyprland/src/ipc/s1/S1.hpp>)
     IPC::Socket1::SResponse report(const IPC::Socket1::SRequest&) {
-#else
-    std::string report(eHyprCtlOutputFormat, std::string) {
-#endif
 #if defined(HOOK_TAKER_CHAIN)
         return std::format("calls {} linked {} members {}", calls, held && hookchain::linked(*held) ? "yes" : "no", hookchain::members(address));
 #else
@@ -172,11 +168,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         held = nullptr;
         throw std::runtime_error(std::string{NAME} + ": cannot hook " + std::string{SIGNATURE} + ", which another plugin may hold");
     }
-#if __has_include(<hyprland/src/ipc/s1/S1.hpp>)
     HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{.name = COMMAND, .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = report});
-#else
-    HyprlandAPI::registerHyprCtlCommand(handle, SHyprCtlCommand{.name = COMMAND, .exact = false, .fn = report});
-#endif
     Log::logger->log(Log::INFO, NAME, "holds {}", SIGNATURE);
     return {NAME, "Test-only: holds a function that hyprmasq hooks", "hyprmasq", "1"};
 }

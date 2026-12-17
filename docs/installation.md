@@ -183,7 +183,7 @@ commit. The programs report the `VERSION`, here `0.5.1`.
 It installs the plugin as `/usr/lib/hyprmasq/hyprmasq.so`, and as the loader
 `/etc/xdg/hypr/hyprmasq_plugin.lua` the line
 `hl.plugin.load("/usr/lib/hyprmasq/hyprmasq.so")`, which the same `dofile`
-line loads. With `hyprland.conf`, use `plugin = /usr/lib/hyprmasq/hyprmasq.so`.
+line loads.
 
 This plugin is compiled against one Hyprland build, so after every update of
 the `hyprland` package, rebuild and restart Hyprland:
@@ -353,12 +353,6 @@ hl.on("hyprland.start", function()
 end)
 ```
 
-or in `hyprland.conf`:
-
-```ini
-exec-once = hyprpm reload -n
-```
-
 hyprpm installs only the plugin. From a clone, run `make` and copy
 `hyprmasq-input`, `hyprmasq-launch` and `hyprmasq-reaper` onto the `PATH`
 that Hyprland starts with, install `jq`, and build `hyprmasq-mcp` as in the
@@ -393,11 +387,8 @@ On Hyprland 0.56.2:
 
 ## Loading the plugin
 
-Hyprland supports a Lua configuration, `hyprland.lua`, and the
-hyprlang `hyprland.conf`. The plugin works with either, and the VM test uses a
-Lua configuration.
-
-**Lua**, with the NixOS module or the [Arch package](#arch-and-omarchy):
+Hyprland 0.57 reads its configuration from `hyprland.lua`. With the NixOS
+module or the [Arch package](#arch-and-omarchy):
 
 ```lua
 dofile("/etc/xdg/hypr/hyprmasq_plugin.lua")
@@ -409,25 +400,9 @@ or by absolute path:
 hl.plugin.load("/usr/local/lib/hyprmasq.so")
 ```
 
-**hyprlang**, by absolute path:
-
-```ini
-plugin = /usr/local/lib/hyprmasq.so
-```
-
 The Arch packages install the plugin as `/usr/lib/hyprmasq/<version>/hyprmasq.so`
 from the AUR, and as `/usr/lib/hyprmasq/hyprmasq.so` from a clone, see
 [Arch and Omarchy](#arch-and-omarchy).
-
-The NixOS module ships only the Lua loader. For `hyprland.conf` on NixOS,
-write the path from the module's package, for example:
-
-```nix
-environment.etc."xdg/hypr/hyprmasq_plugin.conf".text =
-  "plugin = ${config.programs.hyprmasq.package}/lib/hyprmasq.so";
-```
-
-and add `source = /etc/xdg/hypr/hyprmasq_plugin.conf` to `hyprland.conf`.
 
 The plugin's options are listed in [Configuration](automation.md#configuration).
 

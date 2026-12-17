@@ -342,8 +342,8 @@ type Source struct {
 }
 
 // LaunchRequest is the plugin request that starts the shell command line on the workspace under the token. The
-// workspace and the line are written in hex, since hyprctl and Hyprland look for words such as --batch, /instances and
-// rollinglog anywhere in a request.
+// workspace and the line are written in hex, since hyprctl looks for words such as /--batch and /instances anywhere in
+// a request.
 func LaunchRequest(workspace, token, line string) string {
 	return fmt.Sprintf("launch %s %s %s", hex.EncodeToString([]byte(workspace)), token, hex.EncodeToString([]byte(line)))
 }
