@@ -24,12 +24,12 @@ provides=("hyprmasq-plugin=$pkgver")
 conflicts=(hyprmasq-plugin 'hyprmasq<0.3.0')
 options=(!debug !strip)
 # The Hyprland version of the build that each plugin was compiled against.
-_plugins=(0.57.2 0.56.2)
+_plugins=(0.57.2)
 source=(hyprland-builds hyprmasq_plugin.lua "LICENSE-$pkgver::https://raw.githubusercontent.com/nyrda/hyprmasq/v$pkgver/LICENSE")
 for _plugin in "${_plugins[@]}"; do
   source+=("hyprmasq-$pkgver-hyprland-$_plugin.so::$url/releases/download/v$pkgver/hyprmasq-$pkgver-hyprland-$_plugin.so")
 done
-sha256sums=(SKIP SKIP SKIP SKIP SKIP)
+sha256sums=(SKIP SKIP SKIP SKIP)
 
 package() {
   local plugin abi label version how

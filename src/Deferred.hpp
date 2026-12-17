@@ -11,7 +11,7 @@ namespace hyprmasq::deferred {
     void shutdown();
 
     // Runs work on its own thread. Returns the reply for the command handler to return: one that hyprctl sends once work
-    // finishes (a promise on Hyprland 0.57, a placeholder on 0.56), or work's own result when the caller needs the reply
+    // finishes through a promise, or work's own result when the caller needs the reply
     // at once. Work goes on the main thread once it has run, so it may hold what only the main thread may free.
     SResponse run(std::move_only_function<std::string()> work);
     // Like run(), for work that waits for the main thread, which therefore never runs it or waits for it. Where run()
@@ -29,10 +29,8 @@ namespace hyprmasq::deferred {
     // the main thread may only start when this is true.
     bool canDefer();
     // Whether the main thread waits for the work that calls this to end: work on the main thread itself, which run()
-    // runs there when it cannot defer the reply, as for HyprlandAPI::invokeHyprctlCommand, or cannot start a thread, and
-    // on Hyprland 0.56 work whose reply a request that cannot be deferred collects, as a batch through
-    // HyprlandAPI::invokeHyprctlCommand does. Such work must not wait for anything outside Hyprland, such as a pipe's
-    // reader.
+    // runs there when it cannot defer the reply, as for HyprlandAPI::invokeHyprctlCommand, or cannot start a thread.
+    // Such work must not wait for anything outside Hyprland, such as a pipe's reader.
     bool waited();
     // An eventfd that becomes readable when the plugin unloads, or -1 while it is not loaded. shutdown() waits for every
     // job, so work that waits for something outside Hyprland, such as a pipe's reader, watches it and ends early. It

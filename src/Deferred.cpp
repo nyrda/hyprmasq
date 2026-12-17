@@ -17,8 +17,7 @@
 #include <thread>
 #include <vector>
 
-// Hyprland 0.57 answers a hyprctl request with a promise. Deferred056.cpp does the same for 0.56.
-#if HYPRMASQ_HYPRLAND >= 57
+// Hyprland answers a hyprctl request with a promise.
 
 namespace hyprmasq::deferred {
     namespace {
@@ -250,5 +249,3 @@ namespace hyprmasq::deferred {
 }
 
 template struct hyprmasq::SPinned<hyprmasq::deferred::InvokeHyprctlCommand, &HyprlandAPI::invokeHyprctlCommand>;
-
-#endif

@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// serveLikeHyprland answers one connection after reading the request as Hyprland does: in chunks of 1023 bytes, until
-// the first short read.
+// serveLikeHyprland answers one connection after reading the request as Hyprland does: what has arrived once the
+// first bytes have, until a read would block, which a short deadline stands in for here.
 func serveLikeHyprland(t *testing.T, l net.Listener, got chan<- string) {
 	conn, err := l.Accept()
 	if err != nil {
@@ -20,22 +20,21 @@ func serveLikeHyprland(t *testing.T, l net.Listener, got chan<- string) {
 	}
 	defer conn.Close()
 	var request []byte
-	buf := make([]byte, readChunk)
+	buf := make([]byte, 4096)
 	for {
 		n, err := conn.Read(buf)
-		if n < 1 || err != nil {
-			break
-		}
 		request = append(request, buf[:n]...)
-		if n < readChunk {
+		if err != nil {
 			break
 		}
+		conn.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
 	}
 	got <- string(request)
+	conn.SetDeadline(time.Time{})
 	conn.Write([]byte("ok"))
 }
 
-func TestRequestNeverFillsTheLastChunk(t *testing.T) {
+func TestRequestArrivesWhole(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), ".socket.sock")
 	l, err := net.Listen("unix", socket)
 	if err != nil {
@@ -43,7 +42,7 @@ func TestRequestNeverFillsTheLastChunk(t *testing.T) {
 	}
 	defer l.Close()
 	c := &Client{Socket: socket}
-	for _, size := range []int{10, readChunk - 1, readChunk, 3 * readChunk} {
+	for _, size := range []int{10, 4095, 4096, 3 * 4096, MaxRequest} {
 		got := make(chan string, 1)
 		go serveLikeHyprland(t, l, got)
 		request := strings.Repeat("x", size)
@@ -53,7 +52,7 @@ func TestRequestNeverFillsTheLastChunk(t *testing.T) {
 		if err != nil || string(reply) != "ok" {
 			t.Fatalf("%d bytes: %q %v", size, reply, err)
 		}
-		if r := <-got; r != request && r != request+" " {
+		if r := <-got; r != request {
 			t.Errorf("%d bytes arrived as %d", size, len(r))
 		}
 	}
@@ -77,7 +76,7 @@ func TestPluginMissingSaysWhyItDidNotLoad(t *testing.T) {
 			if err != nil {
 				return
 			}
-			conn.Read(make([]byte, readChunk))
+			conn.Read(make([]byte, 4096))
 			conn.Write([]byte("unknown request"))
 			conn.Close()
 		}
@@ -195,7 +194,7 @@ func TestRequestEndedByItsDeadline(t *testing.T) {
 			// Hyprland is busy: it reads the request and answers nothing.
 			go func() {
 				defer conn.Close()
-				conn.Read(make([]byte, readChunk))
+				conn.Read(make([]byte, 4096))
 				<-done
 			}()
 		}

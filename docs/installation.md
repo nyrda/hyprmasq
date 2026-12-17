@@ -1,8 +1,7 @@
 # Installation
 
 hyprmasq 0.5.1 is built and tested against **Hyprland v0.57.2** at the
-release commit `flake.lock` pins, and against **v0.56.2**, the release before
-it, on x86_64 Linux. Both build from the same source, see
+release commit `flake.lock` pins, on x86_64 Linux. For an older Hyprland, see
 [Older Hyprland releases](#older-hyprland-releases).
 A Hyprland plugin must be compiled against the exact Hyprland build
 that loads it: hyprmasq compares the build hash when it loads and refuses to
@@ -65,8 +64,7 @@ pcall(dofile, "/etc/xdg/hypr/hyprmasq_plugin.lua")
 `pcall` keeps the config working after you remove the package. The loader
 loads the plugin for the running Hyprland's version, and shows a
 notification instead when the package has none. Hyprland 0.57 reads only
-`hyprland.lua`. On Hyprland 0.56.2 with `hyprland.conf`, add
-`plugin = /usr/lib/hyprmasq/0.56.2/hyprmasq.so` instead.
+`hyprland.lua`.
 
 Restart Hyprland, or load the plugin into the running session with
 `hyprctl plugin load /usr/lib/hyprmasq/<version>/hyprmasq.so`, with the
@@ -169,9 +167,8 @@ git clone https://github.com/nyrda/hyprmasq && cd hyprmasq && makepkg -si
 installs the package, both through pacman. It replaces the AUR packages, and
 pacman offers to remove `hyprmasq-plugin-bin`, and `hyprmasq-bin` if it is
 installed. The package has no install
-script and no pacman hook. The installed Hyprland must be version 0.57.2 or
-0.56.2. Other releases have other internals, and the build stops on their
-version.
+script and no pacman hook. The installed Hyprland must be version 0.57.2.
+Other releases have other internals, and the build stops on their version.
 
 makepkg builds the commit that is checked out, `HEAD`. It leaves out
 uncommitted changes and warns when there are any, so commit a change to build
@@ -312,7 +309,7 @@ cd hyprmasq
 ```
 
 Without Nix, install a C++23 compiler, a C compiler, Make, pkg-config, and the
-development files of Hyprland 0.57.2 or 0.56.2 and their dependencies, libei 1.x
+development files of Hyprland 0.57.2 and their dependencies, libei 1.x
 (`libei-1.0` and `libeis-1.0`), libpng, xkbcommon and xcb. Then:
 
 ```sh
@@ -367,39 +364,32 @@ hyprpm installs only the plugin. From a clone, run `make` and copy
 that Hyprland starts with, install `jq`, and build `hyprmasq-mcp` as in the
 manual build. Run `hyprpm update` after every Hyprland update.
 
-hyprpm builds `main` on Hyprland 0.57.2 and 0.56.2. `commit_pins` in
-`hyprpm.toml` give a patch release that `main` moved past the last commit of
-`main` for it, so hyprpm on Hyprland 0.57.0 or 0.57.1 builds that commit.
+hyprpm builds `main` on Hyprland 0.57.2. `commit_pins` in `hyprpm.toml` give
+a release that `main` moved past the last commit of `main` for it, so hyprpm
+on Hyprland 0.56.2, 0.57.0 or 0.57.1 builds that commit.
 
 ## Older Hyprland releases
 
-`main` builds against the latest stable Hyprland and the release before it,
-from the same source, so both get every change. The build picks the code for
-the Hyprland whose headers it finds.
+`main` builds against the latest stable Hyprland alone. A Hyprland release
+that `main` moved past gets no further changes: update Hyprland, or stay on
+the last hyprmasq for your release.
 
-| Hyprland | Status |
+| Hyprland | hyprmasq |
 | --- | --- |
-| v0.57.2 | The release `flake.lock` pins. |
-| v0.56.2 | The previous supported release. |
+| v0.57.2 | `main`, the release `flake.lock` pins. |
+| v0.57.0, v0.57.1 | The commit that `commit_pins` in `hyprpm.toml` names. |
+| v0.56.2 | Release 0.5.1, or the commit that `commit_pins` names. |
 
-On Hyprland 0.56.2, install as on 0.57.2:
+On Hyprland 0.56.2:
 
-- Arch and Omarchy: nothing to change. `hyprmasq-plugin-bin` has a plugin
-  for 0.56.2, and a build from a clone uses the installed Hyprland's headers.
-- Manual build and hyprpm: nothing to change. The build uses the headers of
-  the installed Hyprland.
-- NixOS module: set
-  `programs.hyprmasq.package = inputs.hyprmasq.packages.x86_64-linux.hyprmasq-hyprland056;`
-  and `programs.hyprland.package = inputs.hyprmasq.packages.x86_64-linux.hyprland-hyprland056;`,
-  the plugin and the Hyprland 0.56.2 it is tested with.
-- Nix packages: `hyprmasq-hyprland056`, or build `nix/package.nix` against
-  your own Hyprland 0.56.2.
-
-`main` drops the older release once neither Arch nor any of Omarchy's
-channels ships it. The patch releases that `main` moved past, v0.57.0 and
-v0.57.1, get no further changes. Update Hyprland to v0.57.2, or build the
-commit that `commit_pins` in `hyprpm.toml` names for your release, as hyprpm
-does on its own.
+- Arch and Omarchy: `hyprmasq-plugin-bin` 0.5.1 has a plugin for 0.56.2.
+  Later releases have none, and the loader shows a notification in its place.
+  Hold the packages at 0.5.1 with `IgnorePkg` in `/etc/pacman.conf`, or build
+  the `v0.5.1` tag from a clone.
+- hyprpm: nothing to change. It builds the commit that `commit_pins` names.
+- Nix: use the flake at `github:nyrda/hyprmasq/v0.5.1`, whose
+  `hyprmasq-hyprland056` and `hyprland-hyprland056` packages are the plugin
+  and the Hyprland 0.56.2 it was tested with.
 
 ## Loading the plugin
 

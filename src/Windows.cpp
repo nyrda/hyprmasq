@@ -10,9 +10,7 @@
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
-#if HYPRMASQ_HYPRLAND >= 57
 #include <hyprland/src/desktop/view/window/X11Backend.hpp>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -114,13 +112,8 @@ namespace hyprmasq {
         const auto differs = [](const Vector2D& a, const Vector2D& b) { return std::abs(a.x - b.x) >= 1 || std::abs(a.y - b.y) >= 1; };
         // Hyprland takes the size it configured an X11 window to last as reported once the window commits.
         if (hl::isX11(window)) {
-#if HYPRMASQ_HYPRLAND >= 57
             const auto reported = window->backend().reportedSize();
             const auto pending  = pendingReportedSizeOf(sc<Desktop::View::CX11Backend&>(window->backend())).value_or(reported);
-#else
-            const auto reported = window->m_reportedSize;
-            const auto pending  = window->m_pendingReportedSize;
-#endif
             return differs(reported, pending) && differs(surface->m_current.size, pending);
         }
         const auto geometry = hl::xdgGeometry(window);

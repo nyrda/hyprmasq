@@ -35,10 +35,6 @@ def wine_user(driver, *keys):
 
 
 wine_workspaces = {"x11": 96, "wayland": 97}
-# Hyprland 0.56 sends every data-control device the primary selection, which the version that Wine binds does not have, and
-# Wine's desktop process crashes on it: Wine on Wayland has no clipboard there.
-if hyprland_release == "0.56":
-    del wine_workspaces["wayland"]
 wine_windows = {}
 
 with subtest("the agent's paste pastes its text into Wine apps on X11 and on Wayland, and no clipboard manager gets it"):

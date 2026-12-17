@@ -10,15 +10,12 @@ Run `./dev.sh` from the repository root.
 | `./dev.sh container-test` | Run the same test in containers at once, in about a sixth of the time. It needs a GPU and [these Nix settings](vm-test.md#containers). |
 | `./dev.sh vm-test-interactive` | Open the test's interactive driver. |
 
-`--hyprland 0.56` after the command builds or tests against Hyprland 0.56.2,
-the older of the [two Hyprland releases](#two-hyprland-releases), as in
-`./dev.sh gate --hyprland 0.56`. The VM commands need Nix and KVM, and pass
-extra arguments to `nix build`.
+The VM commands need Nix and KVM, and pass extra arguments to `nix build`.
 `vm-test` builds `.#checks.x86_64-linux.vm-test -L`, and `vm-test-interactive`
 builds its `driverInteractive` attribute and opens the driver.
 
-CI runs `nix flake check --no-build` and builds `hyprmasq`, the plugin for
-Hyprland 0.56.2 `hyprmasq-hyprland056`, and `hyprmasq-mcp` with the Go tests
+CI runs `nix flake check --no-build` and builds `hyprmasq` and `hyprmasq-mcp`
+with the Go tests
 that do not wait on real time. It builds the flake's checks
 `mcp-tests`, which runs all Go tests, `format`, which checks C/C++ formatting
 with clang-format and Go formatting with gofmt, `vm-test-docs`, which checks the
@@ -47,10 +44,8 @@ The test gate, `./dev.sh gate`, is local, and CI does not run it. It runs the
 commit before the PR is opened, and again before merging whenever the head commit is no longer the one it passed on. A
 PR that changes how the test itself runs in the VM or the container passes both
 tests. A PR that changes none of the plugin, its tools, the MCP server, the NixOS
-module and the test, such as one of docs or `bench/` alone, skips it. A PR that
-touches what differs between the two Hyprland releases also passes the gate on
-Hyprland 0.56.2, see [when 0.56 is tested](#when-056-is-tested). The PR template
-asks for each run.
+module and the test, such as one of docs or `bench/` alone, skips it. The PR
+template asks for each run.
 
 The flake's dev shell, `nix develop`, has the build inputs of the plugin and
 `hyprmasq-input`, Go for `hyprmasq-mcp`, and clang-format from `clang-tools`.
@@ -91,8 +86,7 @@ through the flake, and there is no other supported setup.
    subtest for new behaviour and list it in the
    [subtest tables](vm-test.md#subtests).
    A PR that changes none of the plugin, its tools, the MCP server, the NixOS
-   module and the test skips it. Run `./dev.sh gate --hyprland 0.56` as well
-   when [the PR needs it](#when-056-is-tested).
+   module and the test skips it.
 4. Fill in `.github/pull_request_template.md`, including the commit the test
    passed on and which test ran.
 
@@ -228,7 +222,7 @@ nix-build bench/tasks/calc/check-test.nix
 
 | Path | Contents |
 | --- | --- |
-| `src/` | The plugin. `main.cpp` registers the hyprctl command and sets up the features, `Hooks.cpp` resolves the hooked functions at load and installs them in groups while their features are in use, `Commands.cpp` parses `hyprctl hyprmasq …`, `PrivateAccess.cpp` reaches the private members of Hyprland that the plugin uses, and `Hyprland.hpp` holds what differs between the [two Hyprland releases](#two-hyprland-releases). |
+| `src/` | The plugin. `main.cpp` registers the hyprctl command and sets up the features, `Hooks.cpp` resolves the hooked functions at load and installs them in groups while their features are in use, `Commands.cpp` parses `hyprctl hyprmasq …`, `PrivateAccess.cpp` reaches the private members of Hyprland that the plugin uses, and `Hyprland.hpp` holds the Hyprland headers and accessors that releases move, see [one Hyprland release](#one-hyprland-release). |
 | `tools/` | `hyprmasq-input`, `hyprmasq-reaper` and `hyprmasq-launch`. |
 | `mcp/` | `hyprmasq-mcp`, see [above](#hyprmasq-mcp). |
 | `nix/` | The package, the NixOS module, the [VM test](vm-test.md) and its probe clients. |
@@ -238,50 +232,28 @@ nix-build bench/tasks/calc/check-test.nix
 
 The C and C++ code follows Hyprland's `.clang-format`. Go code is `gofmt`ed.
 
-## Two Hyprland releases
+## One Hyprland release
 
-The plugin builds against two Hyprland releases from the same source: the one
-`flake.lock` pins, 0.57.2, and the release before it, 0.56.2. Omarchy can
-keep the older release after Arch moves on. `HYPRLAND_VERSION` names both,
-the pinned one first, and the Makefile refuses other versions.
+The plugin builds against one Hyprland release, the one `flake.lock` pins,
+0.57.2. `HYPRLAND_VERSION` names it, and the Makefile refuses other versions.
+Each PR passes the test gate on that release alone.
 
-- `src/HyprlandVersion.hpp` sets `HYPRMASQ_HYPRLAND` to 57 or 56 from the
-  headers it finds, so every build system picks the right code without a flag.
-- `src/Hyprland.hpp` includes the Hyprland headers that moved, and has a
-  helper in `hyprmasq::hl` for each accessor that differs, such as
-  `hl::mapped(window)`, `hl::isX11(window)` and `hl::log(...)`. Use those
-  instead of the Hyprland call.
-- What has no helper sits behind `#if HYPRMASQ_HYPRLAND >= 57` in the file
-  that needs it: two hooked functions with other names in
-  `src/FocusPolicy.cpp`, the render context in `src/Screenshot.cpp` and
-  `src/Cursor.cpp`, and the private members of `src/PrivateAccess.cpp`.
-  0.56 has no deferred hyprctl replies, so `src/Deferred056.cpp` implements
-  `src/Deferred.hpp` for it with placeholders that a wrapped batch command
-  fills in.
-- The flake builds the plugin for 0.56.2 as `hyprmasq-hyprland056`, against the
-  Hyprland of its `nixpkgs` input, and runs the test on it as
-  `vm-test-hyprland056` and `container-test-hyprland056`. Areas read
-  `hyprland_release` where Hyprland itself answers differently, as hyprctl's
-  batches do.
+`src/Hyprland.hpp` includes the Hyprland headers that releases move, and has a
+helper in `hyprmasq::hl` for each accessor that a recent release moved, such
+as `hl::mapped(window)`, `hl::isX11(window)` and `hl::log(...)`. Use those
+instead of the Hyprland call, so that a port changes them in one place.
 
-### When 0.56 is tested
+A Hyprland release that `main` moves past keeps the last hyprmasq for it:
 
-Every PR builds the plugin for both releases in CI, which catches an API that
-one of them lacks. A PR also passes the gate on 0.56, with
-`./dev.sh gate --hyprland 0.56`, when it:
+| Hyprland | Last hyprmasq release | `commit_pins` in `hyprpm.toml` |
+| --- | --- | --- |
+| 0.56.2 | 0.5.1 | `d9cb4662`, the last commit of `main` that built for it |
+| 0.57.0 | 0.1.0 | the last commit of `main` for it |
+| 0.57.1 | none | the last commit of `main` for it |
 
-1. adds, removes or changes a hook, or relies on more of what a hooked function
-   does.
-2. changes code that differs between the releases: `src/Hyprland.hpp`,
-   `src/HyprlandVersion.hpp`, `src/Deferred056.cpp`, or a
-   `#if HYPRMASQ_HYPRLAND` block.
-3. starts using a Hyprland function, member, event or header that the plugin
-   did not use before, also through `src/PrivateAccess.cpp`.
-4. changes the test itself.
-
-Other changes, such as to the MCP server, the tools, the docs or plugin logic
-that uses Hyprland as before, pass the gate on 0.57.2 alone. A release commit
-passes both.
+[Older Hyprland releases](installation.md#older-hyprland-releases) tells users
+what to install. Releases 0.3.0 to 0.5.1 also built for 0.56.2, behind
+`#if HYPRMASQ_HYPRLAND`: #139 shows how to build for two releases at once.
 
 ## Moving to a new Hyprland release
 
@@ -343,15 +315,14 @@ against a new release, but not what they do:
   (`template struct SExpose<…>`), each with a comment naming the Hyprland
   source it mirrors and with the member's type, which the build checks.
   Check that every member listed there still means the same.
-- Update the pin in `flake.nix` and `HYPRLAND_VERSION`. The release that was
-  pinned becomes the older of the [two releases](#two-hyprland-releases): its
-  differences go behind `#if HYPRMASQ_HYPRLAND` and the helpers of
-  `src/Hyprland.hpp`, and the flake's `nixpkgs` input moves to a revision
-  whose Hyprland is that release. The release before it drops out with its
-  code, once neither Arch nor any of Omarchy's channels ships it. Run the
-  whole test on both, and add a `commit_pins` entry in `hyprpm.toml` for a
-  patch release that `main` moved past, mapping its Hyprland commit to the
-  last commit of `main` that targets it.
+- Update the pin in `flake.nix` and `HYPRLAND_VERSION`, which replace the
+  release that was pinned: `main` builds for one release, see
+  [one Hyprland release](#one-hyprland-release). Change the helpers of
+  `src/Hyprland.hpp` for the accessors that moved. Add a `commit_pins` entry
+  in `hyprpm.toml` for the release that `main` moved past, mapping its
+  Hyprland commit to the last commit of `main` that targets it, and add it to
+  the tables of [one Hyprland release](#one-hyprland-release) and
+  [Older Hyprland releases](installation.md#older-hyprland-releases).
 
 ## Releasing
 

@@ -271,11 +271,7 @@ namespace hyprmasq::placement {
                 }
                 return false;
             }
-#if HYPRMASQ_HYPRLAND >= 57
             const bool shortcut = sc<bool>(g_pInputManager->getModsFromAllKBs() & (Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT | Input::HL_MODIFIER_META));
-#else
-            const bool shortcut = sc<bool>(g_pInputManager->getModsFromAllKBs() & (HL_MODIFIER_CTRL | HL_MODIFIER_ALT | HL_MODIFIER_META));
-#endif
             if (!shortcut && (event.keycode == KEY_ENTER || event.keycode == KEY_KPENTER)) {
                 auto* const field = g_pInputManager->m_relay.getFocusedTextInput();
                 if ((field && field->isEnabled()) || (surface && typedInto == surface && now - typedAt < LINE))
