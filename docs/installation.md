@@ -380,7 +380,10 @@ On Hyprland 0.56.2:
   Later releases have none, and the loader shows a notification in its place.
   Hold the packages at 0.5.1 with `IgnorePkg` in `/etc/pacman.conf`, or build
   the `v0.5.1` tag from a clone.
-- hyprpm: nothing to change. It builds the commit that `commit_pins` names.
+- hyprpm: it builds the plugin at the commit that `commit_pins` names,
+  `d9cb4662`. Build the tools and `hyprmasq-mcp` from a clone at that commit
+  too, with `git checkout d9cb4662`: the build of `main` stops on 0.56.2, and
+  its tools no longer pad requests as 0.56.2 needs.
 - Nix: use the flake at `github:nyrda/hyprmasq/v0.5.1`, whose
   `hyprmasq-hyprland056` and `hyprland-hyprland056` packages are the plugin
   and the Hyprland 0.56.2 it was tested with.

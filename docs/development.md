@@ -236,7 +236,7 @@ The C and C++ code follows Hyprland's `.clang-format`. Go code is `gofmt`ed.
 
 The plugin builds against one Hyprland release, the one `flake.lock` pins,
 0.57.2. `HYPRLAND_VERSION` names it, and the Makefile refuses other versions.
-Each PR passes the test gate on that release alone.
+A PR that needs the test gate runs it on that release alone.
 
 `src/Hyprland.hpp` includes the Hyprland headers that releases move, and has a
 helper in `hyprmasq::hl` for each accessor that a recent release moved, such
