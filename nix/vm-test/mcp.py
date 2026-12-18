@@ -279,7 +279,9 @@ with subtest("hyprmasq-mcp runs a detached macro beside its calls, waits for it,
     walking = mcp.call("macro", {"window": probe, "detach": True, "events": [[0, "key_down", "w"], [2500, "key_up", "w"]]})
     assert not walking.is_error and walking.data["macro"]["state"] == "running" and "holds" not in walking.data["macro"], walking
     assert re.match(r"macro running, [12]\.\d s left · ", walking.text), walking
-    assert time.monotonic() - began < 2.5 and [e for _, e in probe_input(start)] == ["key hm-m-probe 17 1"], probe_events("m-probe", start)
+    assert time.monotonic() - began < 2.5 and "quiet" not in walking.text and "wait" not in walking.data, walking
+    # The call does not wait for the window, so the press may still be on its way.
+    wait_for("the press", lambda: [e for _, e in probe_input(start)] == ["key hm-m-probe 17 1"], timeout=2)
     joined = mcp.call("macro", {"window": probe})
     assert not joined.is_error and "macro" not in joined.data, joined
     keys = probe_input(start)

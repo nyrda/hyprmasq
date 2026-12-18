@@ -661,7 +661,9 @@ none of the call's.
   does, and returns what changed. Events that take longer than `deadline_ms`
   leaves are refused before anything is sent.
 - **`detach` true returns as the events start**, with the shot of that
-  moment. `screenshot` shows the window while they run.
+  moment and without the wait for the window, which a game that never stops
+  drawing would stretch to more than a second. `screenshot` shows the window
+  while they run.
 - **A further call adds events** to the macro that runs, and a call without
   events waits for its last event.
 - **What the events leave down stays down** after the call. The macro then
