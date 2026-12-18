@@ -7,8 +7,11 @@
 #include <hyprland/src/pointer/cursor/CursorManager.hpp>
 #include <hyprland/src/protocols/DataDeviceWlr.hpp>
 #include <hyprland/src/protocols/ExtDataDevice.hpp>
+#include <hyprland/src/managers/input/PointerConstraintController.hpp>
 #include <hyprland/src/protocols/IdleNotify.hpp>
+#include <hyprland/src/protocols/PointerConstraints.hpp>
 #include <hyprland/src/protocols/PrimarySelection.hpp>
+#include <hyprland/src/protocols/RelativePointer.hpp>
 #include <hyprland/src/protocols/XDGActivation.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
@@ -247,6 +250,23 @@ namespace hyprmasq {
         };
         template struct SExpose<SIdleInhibited, &CIdleNotifyProtocol::isInhibited>;
 
+        struct SRelativePointers {
+            using type = std::vector<UP<CRelativePointer>> CRelativePointerProtocol::*;
+            friend constexpr type                          exposed(SRelativePointers);
+        };
+        template struct SExpose<SRelativePointers, &CRelativePointerProtocol::m_relativePointers>;
+
+        struct SConstraintState {
+            using type = CPointerConstraintState CPointerConstraint::*;
+            friend constexpr type                exposed(SConstraintState);
+        };
+        template struct SExpose<SConstraintState, &CPointerConstraint::m_state>;
+        struct SNativeConstraint {
+            using type = WP<CPointerConstraint> CPointerConstraintController::*;
+            friend constexpr type               exposed(SNativeConstraint);
+        };
+        template struct SExpose<SNativeConstraint, &CPointerConstraintController::m_native>;
+
         struct SActiveHooks {
             using type = std::unordered_set<uint64_t> CHookSystem::*;
             friend constexpr type                     exposed(SActiveHooks);
@@ -474,6 +494,18 @@ namespace hyprmasq {
 
     bool& inhibitedOf(CIdleNotifyProtocol& protocol) {
         return protocol.*exposed(SIdleInhibited{});
+    }
+
+    std::vector<UP<CRelativePointer>>& relativePointersOf(CRelativePointerProtocol& protocol) {
+        return protocol.*exposed(SRelativePointers{});
+    }
+
+    CPointerConstraintState& stateOf(CPointerConstraint& constraint) {
+        return constraint.*exposed(SConstraintState{});
+    }
+
+    WP<CPointerConstraint>& nativeOf(CPointerConstraintController& controller) {
+        return controller.*exposed(SNativeConstraint{});
     }
 
     std::unordered_set<uint64_t>& activeHooksOf(CHookSystem& system) {

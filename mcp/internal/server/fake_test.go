@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-var inputArity = map[string]int{"move": 2, "click": 3, "wheel": 2, "scroll": 2, "keys": 2, "text": 1, "sleep": 1, "sync": 2}
+var inputArity = map[string]int{"move": 2, "click": 3, "look": 3, "wheel": 2, "scroll": 2, "keys": 2, "text": 1, "sleep": 1, "sync": 2}
 
 // fakeInput logs its arguments and prints the reply that FAKE_INPUT_MODE asks for:
 //
@@ -288,6 +288,10 @@ type fakeWindow struct {
 	Interrupted int64
 	// Why the plugin last paused the socket's devices, which state reports with a socket, or "" for none.
 	LastPause string
+	// What the window's app has asked of the pointer, which state reports: locked, confined or "", and the pointer
+	// locks that the socket has seen.
+	PointerLock  string
+	PointerLocks int64
 	// The plugin's record of the drag-and-drop operations of the window's app, which state reports with a socket, or
 	// nil as from a plugin that keeps none.
 	Drag *hypr.Drag
@@ -606,7 +610,13 @@ func (f *fakeHyprland) state(w *fakeWindow) map[string]any {
 	st := map[string]any{"ok": true, "address": w.Address, "stableId": w.StableID, "xwayland": w.XWayland,
 		"size": map[string]any{"width": w.Width, "height": w.Height}, "resizing": w.Resizing, "starved": w.Starved, "outdated": w.Outdated, "scale": f.scale, "socket": nil, "commits": nil,
 		"lease": nil, "capabilities": w.Caps, "source": w.Source, "x11": w.X11, "popups": w.Popups}
+	pointer := map[string]any{"lock": nil, "locks": nil}
+	if w.PointerLock != "" {
+		pointer["lock"] = w.PointerLock
+	}
+	st["pointer"] = pointer
 	if w.Socket {
+		pointer["locks"] = w.PointerLocks
 		st["socket"] = "/fake/" + w.Address + ".eis"
 		st["socketId"] = w.socketID()
 		st["commits"] = w.Commits
@@ -977,7 +987,7 @@ func (e *testEnv) setExe(pid int, exe string) {
 
 func (e *testEnv) window(address, stableID string, width, height float64, options ...func(*fakeWindow)) *fakeWindow {
 	w := &fakeWindow{Window: hypr.Window{Address: address, StableID: stableID, Class: "test.app", Title: "Test", PID: 4242}, Width: width, Height: height,
-		Caps: hypr.Capabilities{Lease: true, Hold: true, PrivateDnD: true, Keyboard: "yes"}}
+		Caps: hypr.Capabilities{Lease: true, Hold: true, PrivateDnD: true, Keyboard: "yes", Relative: ptr(true)}}
 	for _, option := range options {
 		option(w)
 	}

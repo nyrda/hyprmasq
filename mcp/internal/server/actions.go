@@ -36,6 +36,9 @@ type action struct {
 	NextPage bool
 	// The shot whose pixels X and Y are, for a next_page that names a shot of its own, or nil for the batch's shot.
 	Shot *shot
+	// For a look that holds a button, the window's centre in window-local logical pixels, where the button goes down.
+	// resolveLooks sets it.
+	CX, CY float64
 }
 
 // in returns the shot whose pixels the action's coordinates are: its own, or sh, the batch's.
@@ -60,10 +63,15 @@ func (a *action) pressesKeys() bool {
 }
 
 // holdsButton tells whether the action holds a button down while the pointer moves, as a path with a button does: a
-// drag, which can start an app's drag-and-drop.
+// drag, which can start an app's drag-and-drop. A look whose button is auto counts, since it may hold one.
 func (a *action) holdsButton() bool {
-	return a.Kind == "path" && a.Button != "none"
+	return (a.Kind == "path" || a.Kind == "look") && a.Button != "none"
 }
+
+// lookAuto is the button of a look that names none: the left one, unless the window's app has the pointer locked when
+// the look goes out, which turns the view without a button. resolveLooks decides it for the looks whose answer the
+// window's state before the batch gives, and the sender for the others, from act's answer to the sync before them.
+const lookAuto = "auto"
 
 // points returns the shot coordinates of the action, named for messages.
 func (a *action) points() []namedPoint {
@@ -89,6 +97,7 @@ var actionFields = map[string][]string{
 	"click":  {"x", "y", "button", "count", "modifiers"},
 	"move":   {"x", "y"},
 	"path":   {"points", "curve", "button", "modifiers"},
+	"look":   {"dx", "dy", "button"},
 	"scroll": {"x", "y", "dx", "dy", "unit"},
 	"type":   {"text"},
 	"paste":  {"text"},
@@ -123,6 +132,7 @@ var actionRequired = map[string][]string{
 	"click":  {"x", "y"},
 	"move":   {"x", "y"},
 	"path":   {"points"},
+	"look":   {"dx", "dy"},
 	"scroll": {"x", "y"},
 	"type":   {"text"},
 	"paste":  {"text"},
@@ -181,6 +191,8 @@ const (
 	// chord with modifiers 20 s, which fit the longest.
 	maxRepeat  = 500
 	maxNotches = 100
+	// The sender's MAX_LOOK: the most that a look turns on an axis.
+	maxLook = 100000
 	// A chord of hyprmasq-input has at most nine keys, with names under 64 bytes and 256 bytes in all.
 	maxChordKeys  = 9
 	maxKeyName    = 63
@@ -236,7 +248,7 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 	var a action
 	kindRaw, ok := fields["action"]
 	if !ok {
-		return a, invalidf("%s.action is missing; it is one of click, move, path, scroll, type, paste, key, hold, pause", path)
+		return a, invalidf("%s.action is missing; it is one of %s", path, actionNames)
 	}
 	var named string
 	err := json.Unmarshal(kindRaw, &named)
@@ -248,7 +260,7 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 		return a, dragRefused(path, named)
 	}
 	if err != nil || actionFields[named] == nil && !isAlias {
-		return a, invalidf("%s.action must be one of click, move, path, scroll, type, paste, key, hold, pause, not %s", path, kindRaw)
+		return a, invalidf("%s.action must be one of %s, not %s", path, actionNames, kindRaw)
 	}
 	a.Kind = named
 	allowed := actionFields[a.Kind]
@@ -293,6 +305,9 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 		return nil
 	}
 	a.Button, a.Count, a.Repeat, a.Unit, a.Curve = "left", 1, 1, "notch", "line"
+	if a.Kind == "look" {
+		a.Button = lookAuto
+	}
 	var modifiers []string
 	var points [][]float64
 	errs := []error{
@@ -342,6 +357,16 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 			return a, err
 		}
 		a.Modifiers = mods
+	case "look":
+		if _, given := fields["button"]; given && a.Button != "left" && a.Button != "right" && a.Button != "middle" && a.Button != "none" {
+			return a, invalidf("%s.button must be left, right, middle or none, not %q", path, a.Button)
+		}
+		if a.DX == 0 && a.DY == 0 {
+			return a, invalidf("%s: dx and dy are both 0; positive dx turns right and positive dy down", path)
+		}
+		if math.Abs(a.DX) > maxLook || math.Abs(a.DY) > maxLook {
+			return a, invalidf("%s: dx and dy are at most %d", path, maxLook)
+		}
 	case "scroll":
 		if unitAliases[a.Unit] != "" {
 			a.Unit = unitAliases[a.Unit]
@@ -403,11 +428,17 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 	return a, nil
 }
 
+// actionKinds are the actions in the order that messages list them, and actionNames that list.
+var actionKinds = []string{"click", "move", "path", "look", "scroll", "type", "paste", "key", "hold", "pause"}
+
+var actionNames = strings.Join(actionKinds, ", ")
+
 // compactForms are the array forms of the actions, the names of their items in order after the action name.
 var compactForms = map[string][]string{
 	"click":  {"x", "y", "button", "count", "modifiers"},
 	"move":   {"x", "y"},
 	"path":   {"points", "curve", "button", "modifiers"},
+	"look":   {"dx", "dy", "button"},
 	"scroll": {"x", "y", "dy", "unit", "dx"},
 	"type":   {"text"},
 	"paste":  {"text"},
@@ -426,7 +457,8 @@ const pointForm = "[x,y,button?,count?,modifiers?], such as [10,20] for a left c
 func compactForm(kind string) string {
 	items := []string{kind}
 	for _, name := range compactForms[kind] {
-		if compactOptional[name] {
+		// A look's dx is no option, as a scroll's is.
+		if compactOptional[name] && !slices.Contains(actionRequired[kind], name) {
 			name += "?"
 		}
 		items = append(items, name)
@@ -437,7 +469,7 @@ func compactForm(kind string) string {
 // allCompactForms lists every array form, for an action whose name is missing or unknown.
 func allCompactForms() string {
 	forms := []string{"[x,y,button?,count?,modifiers?]"}
-	for _, kind := range []string{"click", "move", "path", "scroll", "type", "paste", "key", "hold", "pause"} {
+	for _, kind := range actionKinds {
 		forms = append(forms, compactForm(kind))
 	}
 	return strings.Join(forms, ", ")
@@ -548,7 +580,7 @@ func buttonNumber(raw json.RawMessage, kind, path string) (string, error) {
 		return name, nil
 	}
 	names := "left, right or middle"
-	if kind == "path" {
+	if kind == "path" || kind == "look" {
 		names = "left, right, middle or none"
 	}
 	return "", invalidf("%s.button must be %s, not %s", path, names, bytes.TrimSpace(raw))
@@ -702,6 +734,14 @@ func translate(index int, a action, toLogical func(x, y float64) (float64, float
 			argv = append(argv, formatNumber(p[0]), formatNumber(p[1]))
 		}
 		return []inputStep{step(append(argv, a.Button, joinModifiers(a.Modifiers))...)}
+	case "look":
+		turn := step("look", formatNumber(a.DX), formatNumber(a.DY), a.Button)
+		if a.Button == "none" {
+			return []inputStep{turn}
+		}
+		// The button goes down at the window's centre. An app that has the pointer locked gets no motion to a point,
+		// and the button where the pointer is locked.
+		return []inputStep{step("move", formatNumber(a.CX), formatNumber(a.CY)), turn}
 	case "scroll":
 		verb := "wheel"
 		if a.Unit == "px" {

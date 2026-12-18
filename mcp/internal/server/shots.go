@@ -54,6 +54,10 @@ type shot struct {
 	// The animations that the window drew during the wait before the shot, in window-local logical pixels, whose changes
 	// do not count as the window moving its content.
 	Animated []hypr.IntRect
+	// What the window's app had asked of the pointer when the shot was taken: locked, confined or "", and the pointer
+	// locks that its socket had seen by then, see hypr.Pointer.
+	PointerLock  string
+	PointerLocks int64
 	// The size of the file at Path, which the store counts towards shotBytes.
 	fileBytes int64
 }

@@ -16,7 +16,7 @@ agent needs once before acting on it, so agents need no further instructions.
 
 | Tool | Main arguments | What it does |
 | --- | --- | --- |
-| `windows` | `match`, `wait_ms` (0 to 10000) | List the windows, or those whose class or title contains `match`: address, class, title, workspace, visible or hidden, size, and the capabilities each lacks. When it lists exactly one window, it also returns a shot of it. With `wait_ms`, it first waits for a window that is not there yet. |
+| `windows` | `match`, `wait_ms` (0 to 10000) | List the windows, or those whose class or title contains `match`: address, class, title, workspace, visible or hidden, size, whether its app has the [pointer locked](#turning-a-3d-view), and the capabilities each lacks. When it lists exactly one window, it also returns a shot of it. With `wait_ms`, it first waits for a window that is not there yet. |
 | `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, and return its address with a shot. |
 | `screenshot` | `window`, `region` | Take a shot of the window now. With `region`, zoom into part of an earlier shot. |
 | `act` | `window`, `shot`, `actions`, `next_page`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
@@ -71,8 +71,8 @@ the agent never converts anything.
 The first usable full shot of each window, from `windows`, `screenshot` or
 `launch`, comes with a note of what an agent needs once before it acts on
 that window: notch scrolling for short moves and `next_page` for long pages,
-whose pixels the point of `next_page` is in, how an open menu behaves, how much one `act` types, and that a zoom of the
-hardest part of precise work shows whether it landed. The note states facts
+whose pixels the point of `next_page` is in, how an open menu behaves, how much one `act` types, that a zoom of the
+hardest part of precise work shows whether it landed, and that a [`look`](#turning-a-3d-view) turns a 3D view. The note states facts
 about the tools rather than orders, since models weigh orders in a tool's
 result less than facts. Keeping it out of `act`'s description leaves room for
 input, safety and recording instructions within the 2048 UTF-16 code units
@@ -165,6 +165,7 @@ object when you need to skip an optional position.
 | click | `[x, y]`, or `["click", x, y, button?, count?, modifiers?]` |
 | move | `["move", x, y]` |
 | path | `["path", points, curve?, button?, modifiers?]` |
+| look | `["look", dx, dy, button?]` |
 | scroll | `["scroll", x, y, dy, unit?, dx?]` |
 | type | `["type", text]` |
 | paste | `["paste", text]` |
@@ -342,6 +343,7 @@ page.
 | `click` | `x`, `y`, `button` (`left`, `right`, `middle`), `count` (1 to 3), `modifiers` |
 | `move` | `x`, `y`, for hover |
 | `path` | `points`, 2 to 500 points [[x, y], …], `curve` (`line` or `spline`, default `line`), `button` (also `none`), `modifiers` |
+| `look` | `dx`, `dy`, how far the mouse moves, in mouse counts, and `button` (`left`, `right`, `middle` or `none`). See [Turning a 3D view](#turning-a-3d-view). |
 | `scroll` | `x`, `y`, `dx`, `dy`, `unit` (`page`, a measured page, `notch`, a wheel click, or `px`, smooth scrolling). See [A scroll at the end of a batch](#a-scroll-at-the-end-of-a-batch). |
 | `type` | `text`, typed literally with the active keymap. A line break presses Enter. At most 65536 bytes per batch, with the text of pastes. |
 | `paste` | `text`, inserted at once through the agent clipboard with Shift+Insert. Line breaks and tabs stay text. See [Pasting](#pasting). |
@@ -380,11 +382,75 @@ diagonal that a submenu needs. A path is paced like a hand's drag: a press,
 50 ms, steps 10 ms apart, 50 ms and a release. A spline's samples count as
 points, and the paths of one batch move through at most 4000 points.
 
-Paths with a button, clicks with modifiers, chords that hold a key other
+Paths with a button, looks with a button, clicks with modifiers, chords that hold a key other
 than a modifier and every `hold` need the window's `hold` capability. A path without a button
 needs it only with modifiers. A path with a button can start an app's own
 drag-and-drop, which runs privately inside the window when the window has the
 `dnd` capability. See [Drag-and-drop](automation.md#drag-and-drop).
+
+### Turning a 3D view
+
+`["look", dx, dy]` moves the mouse by `dx`,`dy` without a point to move to,
+which is how the view of a game or a model viewer turns: positive `dx` turns
+right and positive `dy` down. The units are mouse counts, and how far a count
+turns depends on the app and its settings, so an agent tries a small turn,
+such as 200, and reads the result before a larger one. A look turns by at most
+100000 on an axis and is paced like a path: steps of up to 10 counts, 10 ms
+apart.
+
+```json
+{"window":"0x55d1c0a3e4b0","actions":[["look",300,0]]}
+```
+
+Apps read that motion in two ways, and the look serves both:
+
+- An app that **has the pointer locked**, as a first-person game does while it
+  is played, turns by the motion alone. The look sends nothing else. A click
+  then presses where the pointer is locked, whatever its point, so `[x, y]`
+  fires or uses what the view aims at, and `act` does not compare the window
+  with the shot around it.
+- Any other app gets the look as a drag from the window's centre with the left
+  button held: the button goes down, the pointer moves by as much as the look
+  turns, and the button goes up. An app that locks the pointer while a mouse
+  button is down, as many third-person games do, turns from the press on, and
+  one that turns its view by dragging turns too. `button` names the button to
+  hold where the app turns on another one, such as `right` to steer in such a
+  game or `middle` in a 3D editor, and is held also while the pointer is
+  locked, as to aim. With `none` the look holds no button.
+
+`act` reads whether the pointer is locked right before the look. After input
+of the same batch that can change it, such as the click into a page that then
+locks the pointer, it reads it once the window has answered that input, so
+`[[x, y], ["look", 200, 0]]` holds no button once the click has locked the
+pointer.
+
+The result says what became of the pointer, in its summary and in
+`actions.look`, with `pointer` and the `button` that the look held:
+
+| `actions.look.pointer` | Summary | Meaning |
+| --- | --- | --- |
+| `locked` | `pointer locked` | The app has the pointer locked after the batch. |
+| `held` | `pointer locked during the look` | The app locked the pointer during the batch and let it go again. |
+| `free` | `look without a pointer lock` | The app never locked the pointer, so the look moved the pointer, as a drag where it held a button. The hint says what to try if nothing turned. |
+
+Every result of a window whose app has the pointer locked has `pointer`
+`locked` and says `pointer locked` in its summary, also without a look, and
+`windows` lists the window as `pointer locked`. The first such result of a
+window explains in its hint what a look and a click do then. `pointer` is
+`confined` while the app keeps the pointer within a region. The result reads
+the pointer with its capture. With `capture` `"none"` it reads it only after a
+look, or when the pointer was locked before the call, so a lock that a click
+of such a call brings shows in the next result.
+
+A look with a button needs the window's `hold` capability, as a path with one
+does, and is refused with `unsupported` without it. Its motion to the centre
+and its press count as a click for
+[a press outside an open popup](#a-press-outside-an-open-popup). The lock
+lasts as long as the [focus lease](#focus-lease), which `act` renews, and
+ends when the app lets the pointer go, as on Escape or when it opens a menu.
+An app whose time runs on between calls, as a game's does, does not wait for
+the agent. See [Relative motion](automation.md#relative-motion) for what the
+plugin sends.
 
 ### Holding keys
 
@@ -861,6 +927,12 @@ carry every rule.
 - When another X11 window of the same X server covers the point of a scroll
   in an X11 window, as the X server stacks them, GTK 3 and Chromium count
   only the first notch of each scroll.
+- A `look` and the keys of the same batch go out one after the other, so an
+  agent cannot turn a view while it holds a key, as to walk and turn at once.
+  A window on the Wayland connection of the window with your pointer, as
+  every X11 window is while your pointer is on another one, gets no pointer
+  lock from hyprmasq and holds no button, so a look turns there only once the
+  app works without the lock's grant, as XWayland does.
 - The comparison misses changes below its thresholds, such as a faint hover
   highlight, and a window that keeps animating tends to get full shots.
 - A hidden window that only animates, such as a spinner, shows the frame of

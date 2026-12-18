@@ -40,6 +40,14 @@ func validateBatch(batch []action, sh *shot, caps hypr.Capabilities, address str
 			}
 		}
 	}
+	if !(caps.Relative != nil && *caps.Relative) {
+		for i, a := range batch {
+			if a.Kind == "look" {
+				return &toolError{Code: "unsupported", Message: fmt.Sprintf("%s needs relative motion, which the plugin does not deliver to window %s", describe(i, a), address),
+					Hint: hintLookPlugin}
+			}
+		}
+	}
 	return checkCapabilities(batch, caps, address)
 }
 
@@ -71,6 +79,9 @@ func checkCapabilities(batch []action, caps hypr.Capabilities, address string) e
 	for i, a := range batch {
 		what, hint := describe(i, a), hintHoldMissing
 		switch {
+		case a.Kind == "look" && a.holdsButton():
+			what += " with a button held"
+			hint = hintLookHold
 		case a.holdsButton():
 		case (a.Kind == "click" || a.Kind == "path") && len(a.Modifiers) > 0:
 			what += " with modifiers"
@@ -118,7 +129,8 @@ const (
 // least until keys or text after the click come clickSettleMs after its end. That time counts the sender's gap before
 // every action and the sleeps, but not how long motion or scrolling take, which can only make the wait longer. A click
 // or such a path that comes after keys or text gets a sync before it too, as the keys may have opened or closed a popup
-// that the click would land in or close, see closingPopup.
+// that the click would land in or close, see closingPopup. A look whose button the sender decides gets a sync right
+// before it, whose answer tells whether the pointer is locked by then.
 func translateBatch(batch []action, sh *shot) []inputStep {
 	var steps []inputStep
 	sync := -1      // the index of the sync after the last click or held-button path, while no keys followed it
@@ -128,6 +140,9 @@ func translateBatch(batch []action, sh *shot) []inputStep {
 		if keyed && (a.Kind == "click" || a.holdsButton()) {
 			steps = append(steps, inputStep{Batch: i, Argv: []string{"sync", "0", strconv.Itoa(answerMaxMs)}})
 			keyed = false
+		}
+		if a.Kind == "look" && a.Button == lookAuto && (len(steps) == 0 || steps[len(steps)-1].Argv[0] != "sync") {
+			steps = append(steps, inputStep{Batch: i, Argv: []string{"sync", "0", strconv.Itoa(answerMaxMs)}})
 		}
 		for _, step := range translate(i, a, func(x, y float64) (float64, float64) { return a.in(sh).inputPoint(x, y) }) {
 			verb := step.Argv[0]

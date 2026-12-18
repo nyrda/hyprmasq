@@ -21,7 +21,12 @@ class CExtDataDeviceProtocol;
 class CFunctionHook;
 class CHookSystem;
 class CIdleNotifyProtocol;
+class CPointerConstraint;
+class CPointerConstraintController;
+class CPointerConstraintState;
 class CPrimarySelectionDevice;
+class CRelativePointer;
+class CRelativePointerProtocol;
 class CPrimarySelectionProtocol;
 class CDataDeviceWLRProtocol;
 class CWLDataDeviceProtocol;
@@ -199,6 +204,21 @@ namespace hyprmasq {
     // CIdleNotifyProtocol::isInhibited: whether an idle inhibitor holds off the notifications that obey inhibitors, as
     // CIdleNotifyProtocol::setInhibit last set it.
     bool& inhibitedOf(CIdleNotifyProtocol& protocol);
+
+    // Relative pointers, src/protocols/RelativePointer.hpp.
+    // CRelativePointerProtocol::m_relativePointers: every relative pointer, each of the Wayland client that made it.
+    // Hyprland's sendRelativeMotion sends only to those of the client with the real pointer focus.
+    std::vector<UP<CRelativePointer>>& relativePointersOf(CRelativePointerProtocol& protocol);
+
+    // Pointer constraints, src/protocols/PointerConstraints.hpp and src/managers/input/PointerConstraintController.hpp.
+    // CPointerConstraint::m_state: whether the constraint is active, and whether one of the one-shot lifetime has ended,
+    // which stays with its surface until its client destroys it.
+    CPointerConstraintState& stateOf(CPointerConstraint& constraint);
+    // CPointerConstraintController::m_native: the constraint of the surface with the user's pointer and keyboard focus,
+    // the only one that Hyprland activates, enforces on the user's pointer and deactivates as that focus moves. The
+    // plugin activates the lock of a driven window itself, see SSession::syncLock, which Hyprland then neither enforces
+    // nor ends, since CPointerConstraint::activate() and deactivate() only send the lock's events and keep its state.
+    WP<CPointerConstraint>& nativeOf(CPointerConstraintController& controller);
 
     // The renderer, src/render/Renderer.hpp.
     // IHyprRenderer::renderWindow, protected: draws a window into the render of ctx, presented as presentation says.

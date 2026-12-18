@@ -302,6 +302,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	if r.captureMode == "changes" || endsWithPage(r) {
 		r.base, r.baseReason = s.changesBase(r.window, sh, st)
 	}
+	resolveLooks(r.batch, st)
 	if err := validateBatch(r.batch, sh, st.Capabilities, r.window); err != nil {
 		return failShot(err)
 	}
@@ -478,6 +479,8 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	closed = closed || out.Wait != nil && out.Wait.Ended == "window_closed"
 	cancelled := out.Wait != nil && out.Wait.Ended == "cancelled"
 	var images [][]byte
+	// The shot of the result, which also tells what the window's app had asked of the pointer by then.
+	var captured *shot
 	if !closed && r.captureMode != "none" && !s.stopping() {
 		var sh *shot
 		var err error
@@ -502,6 +505,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 				out.CaptureError = &errorOut{Code: te.Code, Message: te.Message}
 			}
 		} else {
+			captured = sh
 			s.shots.returned(sh)
 			// The animations count for the check of targets in the shot, as they do for its changes.
 			sh.Animated = mergeAnimated(slices.Clone(sh.Animated), out.Wait.animatedBoxes())
@@ -528,6 +532,28 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 					out.Lease = leaseInfo(cur.Lease)
 				}
 			}
+		}
+	}
+	// What the window's app has asked of the pointer by now, and what became of the batch's looks. st is the window
+	// right before the input.
+	pointer := ""
+	if !closed && out.Actions != nil {
+		// The capture read the window after the wait. Without one, the window is read for a batch that looked, and for
+		// a pointer that was locked, which a result names as long as it is.
+		before, after, known := pointerOf(st), pointerSeen{}, false
+		if captured != nil {
+			after, known = pointerSeen{captured.PointerLock, captured.PointerLocks}, true
+		} else if applied && batchLooks(r.batch) || before.lock != "" {
+			if cur, err := s.hypr.State(capCtx, r.window); err == nil && cur.StableID == st.StableID {
+				after, known = pointerOf(cur), true
+			}
+		}
+		if known {
+			out.Pointer = after.lock
+			if applied {
+				out.Actions.Look = looked(r.batch[:min(out.Actions.Done, len(r.batch))], before, after)
+			}
+			pointer = lookHint(out.Actions.Look, after.lock == "locked" && s.tellsLock(r.window, st.StableID))
 		}
 	}
 	// An app may open a window a moment after the window that got the input has settled, so input that was delivered
@@ -665,7 +691,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		wait = joinHints(wait, closedHint(out.Source))
 	}
 	// A shortcut beside the user's window that changed nothing may have come too late for the shared keyboard focus.
-	out.Hint = joinHints(heldBackHint(out.Actions, r.batch), focus, drag, wait, unchanged, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
+	out.Hint = joinHints(heldBackHint(out.Actions, r.batch), focus, drag, wait, unchanged, pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
 		out.captureNote, frameHints(out.Shot), frameHints(sourceShot(out.Source)), newWindowsHint(out.NewWindows), lateHint(out.LateWindows), newWindowsHint(out.LateWindows))
 	if out.Actions != nil {
 		out.Hint = joinHints(out.Hint, out.Actions.composeNote, unreadPasteHint(out.Actions.UnreadPastes), copiedHint(out.Actions.Copied))

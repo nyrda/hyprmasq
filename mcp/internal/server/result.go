@@ -106,6 +106,8 @@ type actionsOut struct {
 	// Present only when the window's app made a copy, through this act's input or after the session's last act on the
 	// window: what the agent clipboard holds.
 	Copied *copiedOut `json:"copied,omitempty"`
+	// Present only when the batch had a look: what became of the pointer during it.
+	Look *lookOut `json:"look,omitempty"`
 }
 
 // dragOut tells how the last drag-and-drop went that the window's app started during the batch.
@@ -301,6 +303,9 @@ type actOut struct {
 	NewWindows []newWindowOut `json:"new_windows"`
 	// Windows that the input of earlier acts opened after those acts had returned, which no result has reported yet.
 	LateWindows []newWindowOut `json:"late_windows,omitempty"`
+	// locked while the window's app holds a pointer lock, as a game does to turn its view by the mouse: a look turns it
+	// then, and a click presses where the pointer is locked. confined while the app keeps the pointer within a region.
+	Pointer string `json:"pointer,omitempty"`
 	// For a batch that ended with scrolling after other input, which act sent in two parts, what the input before the
 	// scroll did. Wait and Shot are then the scroll's. See split.go.
 	BeforeScroll *beforeScrollOut `json:"before_scroll,omitempty"`

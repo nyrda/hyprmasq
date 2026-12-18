@@ -60,6 +60,7 @@ let
   sliderProbe = pkgs.callPackage ./slider-probe.nix { };
   scrollProbe = pkgs.callPackage ./scroll-probe.nix { };
   suspendProbe = pkgs.callPackage ./suspend-probe.nix { };
+  lookProbe = pkgs.callPackage ./look-probe.nix { };
   # hyprland-dialog, without which Hyprland does not watch for apps that stop answering its pings. This one logs each
   # dialog that it opens, with its arguments on one line, also one that closes again within milliseconds. It comes from
   # hyprland-qtutils of the flake's own nixpkgs: Hyprland's nixpkgs no longer has it, and the hyprland-dialog of its
@@ -231,6 +232,7 @@ let
         sliderProbe
         scrollProbe
         suspendProbe
+        lookProbe
         dialog
         # The user's own clipboard: wl-copy and wl-paste use data-control, as clipboard managers do.
         pkgs.wl-clipboard
@@ -238,6 +240,8 @@ let
         userInput
         pkgs.xterm
         pkgs.xev
+        # The raw motion that XWayland gives an X11 app.
+        pkgs.xinput
         pkgs.xdotool
         pkgs.xclip
         pkgs.xprop

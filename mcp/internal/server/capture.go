@@ -283,7 +283,7 @@ func (s *Server) capture(ctx context.Context, window, stableID string, z *zoom) 
 				return nil, nil, err
 			}
 			sh = &shot{ID: id, Window: window, StableID: pre.StableID, Size: post.Size, Frame: reply.Region,
-				Width: reply.Width, Height: reply.Height, Scale: reply.Scale, Resizing: reply.Resizing, Path: path}
+				Width: reply.Width, Height: reply.Height, Scale: reply.Scale, Resizing: reply.Resizing, Path: path, PointerLock: post.PointerLock(), PointerLocks: post.PointerLocks()}
 			// A small zoom is enlarged for the agent, which places points more precisely in a larger image. The shot's
 			// pixels map to the window through its scale, so act takes those of the enlarged image, while the file and
 			// the reference image keep the captured pixels.
@@ -382,7 +382,8 @@ func (s *Server) frameShot(id, window string, f *frame) (*shot, []byte, error) {
 	}
 	reply := f.reply
 	sh := &shot{ID: id, Window: window, StableID: f.pre.StableID, Size: f.post.Size, Frame: reply.Region,
-		Width: reply.Width, Height: reply.Height, Scale: reply.Scale, Resizing: reply.Resizing, Path: path, Detail: f.detail}
+		Width: reply.Width, Height: reply.Height, Scale: reply.Scale, Resizing: reply.Resizing, Path: path, Detail: f.detail,
+		PointerLock: f.post.PointerLock(), PointerLocks: f.post.PointerLocks()}
 	// The overview is the detail image, whose pixels its PNG keeps once they leave memory.
 	if f.detail != nil && reply.Detail == nil {
 		f.detail.Path = path

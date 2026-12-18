@@ -175,6 +175,9 @@ type windowOut struct {
 	Launched     bool             `json:"launched"`
 	Lease        *windowLeaseOut  `json:"lease"`
 	Capabilities *capabilitiesOut `json:"capabilities"`
+	// locked while the window's app holds a pointer lock, as a game does to turn its view by the mouse, confined while
+	// it keeps the pointer within a region, and otherwise left out.
+	Pointer string `json:"pointer,omitempty"`
 	// The window whose input in an earlier act opened this one after that act had returned, while no earlier result has
 	// reported it: this one does, with a shot, unless it is past the limit of shots.
 	OpenedByInput string `json:"opened_by_input,omitempty"`
@@ -195,6 +198,7 @@ func (s *Server) describeWindow(ctx context.Context, w hypr.Window, visible map[
 		out.Size = sizeOut(st.Size)
 		out.Resizing = st.Resizing
 		out.Capabilities = &capabilitiesOut{Lease: st.Capabilities.Lease, Hold: st.Capabilities.Hold, DnD: st.Capabilities.PrivateDnD, Keyboard: st.Capabilities.Keyboard}
+		out.Pointer = st.PointerLock()
 		if st.Lease != nil && st.Lease.Held {
 			out.Lease = &windowLeaseOut{Held: true, RemainingS: int(math.Round(float64(st.Lease.RemainingMs) / 1000)), Mine: st.Lease.Owner == s.owner}
 		}
@@ -523,6 +527,9 @@ func windowLine(w windowOut) string {
 		parts = append(parts, "opened by your input to "+w.OpenedByInput)
 	case w.OpenedByInput != "":
 		parts = append(parts, fmt.Sprintf("opened by your input to %s, not yet reported", w.OpenedByInput))
+	}
+	if w.Pointer == "locked" {
+		parts = append(parts, "pointer locked")
 	}
 	if w.Lease != nil {
 		owner := "another session"

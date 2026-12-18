@@ -14,6 +14,8 @@
 #include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/protocols/PointerConstraints.hpp>
+#include <hyprland/src/protocols/RelativePointer.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
@@ -44,6 +46,9 @@ namespace hyprmasq::input {
         constexpr int IDLE_MS = 1000;
         // How often a session that keeps the X focus for an X11 app's open menu looks whether the menu has closed.
         constexpr int MENU_CHECK_MS = 100;
+        // How often a session that keeps the emulated pointer on its window through a lease looks whether the window's app
+        // has asked for a pointer lock, see SSession::syncLock.
+        constexpr int LOCK_CHECK_MS = 100;
         // How often a sender that has sent nothing gets a ping, which tells whether it is still there.
         constexpr int PING_INTERVAL_MS = 1000;
         // The most events of unfinished frames a session keeps. A sender that sends more is disconnected.
@@ -143,6 +148,7 @@ namespace hyprmasq::input {
         // Input events, which a frame then delivers, and frames.
         bool carriesInput(eis_event* e) {
             switch (eis_event_get_type(e)) {
+                case EIS_EVENT_POINTER_MOTION:
                 case EIS_EVENT_POINTER_MOTION_ABSOLUTE:
                 case EIS_EVENT_BUTTON_BUTTON:
                 case EIS_EVENT_SCROLL_DELTA:
@@ -189,6 +195,32 @@ namespace hyprmasq::input {
                 if (type == EIS_EVENT_SCROLL_STOP && (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL ? eis_event_scroll_get_stop_x(e) : eis_event_scroll_get_stop_y(e)))
                     p->sendAxisStop(now, axis);
             }
+        }
+    }
+
+    SP<CPointerConstraint> constraintOf(const PHLWINDOW& window) {
+        SP<CPointerConstraint> found;
+        // Hyprland's input manager lists the constraints that have not ended.
+        if (g_pInputManager->m_constraints.empty())
+            return found;
+        forEachSurface(window, [&](SP<CWLSurfaceResource> surface) {
+            if (found && found->isLocked())
+                return;
+            const auto hlSurface  = Desktop::View::CWLSurface::fromResource(surface);
+            const auto constraint = hlSurface ? hlSurface->constraint() : nullptr;
+            if (constraint && !stateOf(*constraint).exhausted())
+                found = constraint;
+        });
+        return found;
+    }
+
+    namespace {
+        // Sends relative motion to the relative pointers of the Wayland client, as Hyprland's own sendRelativeMotion does
+        // for the client of the real pointer focus. The motion is not accelerated, so both of its deltas are the same.
+        void sendRelativeMotion(wl_client* client, uint64_t timeMs, const Vector2D& delta) {
+            for (const auto& relative : relativePointersOf(*PROTO::relativePointer))
+                if (relative && relative->client() == client)
+                    relative->sendRelativeMotion(timeMs * 1000, delta, delta);
         }
     }
 
@@ -309,6 +341,7 @@ namespace hyprmasq::input {
 
     void SSession::leavePointer() {
         pressSerials.clear();
+        releaseLock();
         auto s = wlSeat();
         if (s && scrollBaseline == s->client())
             scrollBaseline = nullptr;
@@ -481,6 +514,44 @@ namespace hyprmasq::input {
         return w && sharesConnection(w, g_pSeatManager->m_state.keyboardFocus);
     }
 
+    bool SSession::sharesPointerFocus() {
+        auto w = window.lock();
+        return w && sharesConnection(w, g_pSeatManager->m_state.pointerFocus);
+    }
+
+    void SSession::syncLock() {
+        const auto w      = window.lock();
+        const auto asked  = w ? constraintOf(w) : nullptr;
+        const auto wanted = asked && asked->isLocked() ? asked : nullptr;
+        if (seenLock.lock() != wanted) {
+            seenLock = wanted;
+            locks += wanted ? 1 : 0;
+        }
+        const bool grants = !enteredPointer.expired() && !sharesPointerFocus();
+        if (const auto held = lock.lock(); held && (held != wanted || !grants))
+            releaseLock();
+        if (wanted && grants && !wanted->isActive()) {
+            wanted->activate();
+            if (wanted->isActive())
+                lock = wanted;
+        }
+    }
+
+    bool SSession::pointerLocked() {
+        const auto asked = seenLock.lock();
+        return asked && (asked->isActive() || sharesPointerFocus());
+    }
+
+    void SSession::releaseLock() {
+        const auto held = lock.lock();
+        lock.reset();
+        if (!held || !held->isActive())
+            return;
+        if (nativeOf(g_pInputManager->pointerConstraints()).lock() == held)
+            return;
+        held->deactivate();
+    }
+
     void SSession::makePointer() {
         if (pointer || !seat)
             return;
@@ -491,6 +562,10 @@ namespace hyprmasq::input {
         eis_device_configure_name(pointer, "hyprmasq window pointer");
         for (auto c : {EIS_DEVICE_CAP_POINTER_ABSOLUTE, EIS_DEVICE_CAP_BUTTON, EIS_DEVICE_CAP_SCROLL})
             eis_device_configure_capability(pointer, c);
+        // Relative motion comes from the same device as the buttons, so that a button held around it stays in order
+        // with it.
+        if (relative)
+            eis_device_configure_capability(pointer, EIS_DEVICE_CAP_POINTER);
         regions = pointerRegions(w);
         for (const auto& region : regions) {
             auto r = eis_device_new_region(pointer);
@@ -807,11 +882,12 @@ namespace hyprmasq::input {
         const auto has        = [&](auto predicate) { return std::ranges::any_of(pending, [&](eis_event* e) { return eis_event_get_device(e) == device && predicate(e); }); };
         const bool presses    = !isKeyboard && has([](eis_event* e) { return eis_event_get_type(e) == EIS_EVENT_BUTTON_BUTTON && eis_event_button_get_is_press(e); });
         const bool scrolls = !isKeyboard && has([](eis_event* e) { return eis_event_get_type(e) == EIS_EVENT_SCROLL_DELTA || eis_event_get_type(e) == EIS_EVENT_SCROLL_DISCRETE; });
+        const bool turns   = !isKeyboard && has([](eis_event* e) { return eis_event_get_type(e) == EIS_EVENT_POINTER_MOTION; });
         // XWayland sends keys to the X focus and pointer events to the topmost X window under the pointer.
-        // Clicks and scrolling take X focus too, as a real click does: Wine only takes input once X focus has
-        // made it the foreground window. If the X server does not respond, the sender learns that input was
+        // Clicks, scrolling and relative motion take X focus too, as a real click does: Wine only takes input once X
+        // focus has made it the foreground window. If the X server does not respond, the sender learns that input was
         // dropped.
-        const bool takesFocus = isKeyboard || presses || scrolls;
+        const bool takesFocus = isKeyboard || presses || scrolls || turns;
         // A press can start a drag, whose request then tells its serial.
         if (presses)
             drag::watchDevices(s->client());
@@ -851,6 +927,10 @@ namespace hyprmasq::input {
         // nor of the modifiers lent to the user's window. Events go out only from the main thread, so no real input
         // comes between.
         const uint32_t sentBefore = wl_display_get_serial(g_pCompositor->m_wlDisplay);
+        if (!isKeyboard) {
+            syncLock();
+            frame.locked = pointerLocked();
+        }
         for (auto* e : pending) {
             if (eis_event_get_device(e) != device)
                 continue;
@@ -973,15 +1053,31 @@ namespace hyprmasq::input {
         const auto& w    = frame.window;
         const auto& s    = frame.seat;
         const auto  type = eis_event_get_type(e);
-        if (type == EIS_EVENT_POINTER_MOTION_ABSOLUTE) {
-            const double x = eis_event_pointer_get_absolute_x(e), y = eis_event_pointer_get_absolute_y(e);
+        // Relative motion moves a pointer that is not locked by as much, as a mouse does.
+        Vector2D delta;
+        if (type == EIS_EVENT_POINTER_MOTION) {
+            delta = {eis_event_pointer_get_dx(e), eis_event_pointer_get_dy(e)};
+            if (!std::isfinite(delta.x) || !std::isfinite(delta.y) || delta == Vector2D{})
+                return;
+        }
+        const bool moves = !frame.locked && (type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE);
+        if (type == EIS_EVENT_POINTER_MOTION_ABSOLUTE && !moves)
+            return;
+        if (moves) {
+            const double x = type == EIS_EVENT_POINTER_MOTION ? position.x + delta.x : eis_event_pointer_get_absolute_x(e);
+            const double y = type == EIS_EVENT_POINTER_MOTION ? position.y + delta.y : eis_event_pointer_get_absolute_y(e);
             if (!std::isfinite(x) || !std::isfinite(y))
                 return;
             // A point over one of the window's popups reaches the popup, also outside the window. Any
             // other point is clamped to the window, keeping the fractions of its last pixel.
             const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+            const auto from = position;
             position        = popupAt(w, {x, y}) ? Vector2D{x, y} : Vector2D{std::clamp(x, 0.0, lastInside(size.x)), std::clamp(y, 0.0, lastInside(size.y))};
             pointerAt       = {x, y};
+            // Relative motion that would take the pointer off the window's surfaces, as past the edge of a surface
+            // that is smaller than its window, leaves it where it is: the app still gets the relative motion there.
+            if (Vector2D at; type == EIS_EVENT_POINTER_MOTION && !surfaceAt(w, position, at))
+                position = pointerAt = from;
         }
         if (type == EIS_EVENT_BUTTON_BUTTON) {
             const auto button = eis_event_button_get_button(e);
@@ -993,7 +1089,7 @@ namespace hyprmasq::input {
         // A private drag takes the pointer's motion and the release of its button, which drops, and the
         // window's pointer gets nothing meanwhile.
         if (auto d = activeDrag()) {
-            if (type == EIS_EVENT_POINTER_MOTION_ABSOLUTE)
+            if (moves)
                 dragMotion(d, w);
             else if (type == EIS_EVENT_BUTTON_BUTTON && !eis_event_button_get_is_press(e)) {
                 const auto button = eis_event_button_get_button(e);
@@ -1032,6 +1128,9 @@ namespace hyprmasq::input {
                 }
             enteredPointer = target;
             buttons.clear();
+            // A lock that the app asked for before takes hold where the pointer entered, before the first motion.
+            syncLock();
+            frame.locked = pointerLocked();
         }
         if (!isScroll(e)) {
             if (scrollBaseline == s->client())
@@ -1045,10 +1144,14 @@ namespace hyprmasq::input {
                 }
             scrollBaseline = s->client();
         }
+        if (type == EIS_EVENT_POINTER_MOTION)
+            sendRelativeMotion(s->client(), frame.time, delta);
         for (auto& p : s->m_pointers)
             if (p)
                 sendPointerEvent(frame, p, e, target, local);
-        cursor::show(w, position, type == EIS_EVENT_BUTTON_BUTTON && eis_event_button_get_is_press(e));
+        // A locked pointer shows no cursor.
+        if (!frame.locked)
+            cursor::show(w, position, type == EIS_EVENT_BUTTON_BUTTON && eis_event_button_get_is_press(e));
         if (type == EIS_EVENT_BUTTON_BUTTON) {
             frame.trigger = true;
             if (eis_event_button_get_is_press(e))
@@ -1065,7 +1168,14 @@ namespace hyprmasq::input {
         const auto  now  = frame.time;
         const auto  type = eis_event_get_type(e);
         switch (type) {
-            case EIS_EVENT_POINTER_MOTION_ABSOLUTE: p->sendMotion(now, local); break;
+            case EIS_EVENT_POINTER_MOTION:
+                if (!frame.locked)
+                    p->sendMotion(now, local);
+                break;
+            case EIS_EVENT_POINTER_MOTION_ABSOLUTE:
+                if (!frame.locked)
+                    p->sendMotion(now, local);
+                break;
             case EIS_EVENT_BUTTON_BUTTON: {
                 auto       button = eis_event_button_get_button(e);
                 bool       down   = eis_event_button_get_is_press(e);
@@ -1111,6 +1221,7 @@ namespace hyprmasq::input {
             return 0;
         maybeResume();
         resumeHeld();
+        syncLock();
         const auto now = Time::steadyNow();
         // While the sender holds keys, only the user's input or the sender's going away ends it.
         if (keyboardKept && keys.empty() && now >= keysSettled)
@@ -1151,7 +1262,10 @@ namespace hyprmasq::input {
         awake.reset();
         if (held || client || menu) {
             // A lease keeps the emulated focus until it ends, and a sender gets its pings.
-            const int delay = held ? std::max(1, held->remainingMs) : menu ? MENU_CHECK_MS : PING_INTERVAL_MS;
+            int delay = held ? std::max(1, held->remainingMs) : menu ? MENU_CHECK_MS : PING_INTERVAL_MS;
+            // An app can ask for its lock long after the input that made it, as a page does once it has loaded.
+            if (held && !enteredPointer.expired())
+                delay = std::min(delay, LOCK_CHECK_MS);
             wl_event_source_timer_update(timer, client ? std::min(delay, PING_INTERVAL_MS) : delay);
         }
         // What the socket held has gone back.
@@ -1263,7 +1377,7 @@ namespace hyprmasq::input {
                     client = c;
                     eis_client_connect(c);
                     seat = eis_client_new_seat(c, "hyprmasq window");
-                    for (auto cap : {EIS_DEVICE_CAP_POINTER_ABSOLUTE, EIS_DEVICE_CAP_BUTTON, EIS_DEVICE_CAP_SCROLL, EIS_DEVICE_CAP_KEYBOARD})
+                    for (auto cap : {EIS_DEVICE_CAP_POINTER, EIS_DEVICE_CAP_POINTER_ABSOLUTE, EIS_DEVICE_CAP_BUTTON, EIS_DEVICE_CAP_SCROLL, EIS_DEVICE_CAP_KEYBOARD})
                         eis_seat_configure_capability(seat, cap);
                     eis_seat_add(seat);
                     break;
@@ -1273,6 +1387,12 @@ namespace hyprmasq::input {
                         clearClient();
                     break;
                 case EIS_EVENT_SEAT_BIND:
+                    // A sender that binds the relative pointer gets it on the pointer device, and one that binds it later
+                    // gets a new device.
+                    if (const bool binds = eis_event_seat_has_capability(e, EIS_DEVICE_CAP_POINTER); binds != relative) {
+                        relative = binds;
+                        clearDevice(pointer);
+                    }
                     if (eis_event_seat_has_capability(e, EIS_DEVICE_CAP_POINTER_ABSOLUTE) && eis_event_seat_has_capability(e, EIS_DEVICE_CAP_BUTTON) &&
                         eis_event_seat_has_capability(e, EIS_DEVICE_CAP_SCROLL))
                         makePointer();
@@ -1289,6 +1409,7 @@ namespace hyprmasq::input {
                     if (d == keyboard)
                         clearDevice(keyboard);
                     break;
+                case EIS_EVENT_POINTER_MOTION:
                 case EIS_EVENT_POINTER_MOTION_ABSOLUTE:
                 case EIS_EVENT_BUTTON_BUTTON:
                 case EIS_EVENT_SCROLL_DELTA:

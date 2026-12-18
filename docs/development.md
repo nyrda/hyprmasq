@@ -122,6 +122,7 @@ video. `internal/server` has the tools, a file per area:
 | `act.go` | The `act` tool: its arguments, the order of its steps, and the result it finishes with. |
 | `actions.go`, `batch.go` | Parsing actions, and checking a batch and turning it into `hyprmasq-input` steps. |
 | `path.go` | The steps of a `path`, and the sampling of its spline. |
+| `look.go` | The button of a `look`, and what its result says of the pointer and of a pointer lock. |
 | `paste.go` | The `paste` action: its text on the agent clipboard, and the key that pastes it. |
 | `split.go` | A batch that ends with scrolling, run in two parts, so that the agent sees what its input did before the page moves. |
 | `page.go`, `scrollalign.go` | A page scroll, which measures how far the window scrolled by aligning its views before and after. |
@@ -310,6 +311,17 @@ against a new release, but not what they do:
   aligned and the largest is 4000. `CXDGToplevelResource::setSuspeneded`,
   whose name has Hyprland's typo, must stay the only way that Hyprland tells
   a toplevel that it is suspended.
+- The plugin grants the pointer lock of a driven window itself, in
+  `SSession::syncLock` of `src/Session.cpp`, with
+  `CPointerConstraint::activate()` and `deactivate()`. Check in
+  `src/protocols/PointerConstraints.cpp` that they still only keep the
+  constraint's state and send `locked` and `unlocked`, without moving the
+  pointer focus, as `activate()` did up to 0.56. Check in
+  `src/managers/input/PointerConstraintController.cpp` that Hyprland still
+  enforces and ends only the constraint in `m_native`, that of your focus, so
+  that a lock that is active beside it neither holds your pointer nor ends
+  when your focus moves. Check that `CRelativePointerProtocol` still keeps
+  every client's relative pointers in `m_relativePointers`.
 - Private and protected members are all reached in one place,
   `src/PrivateAccess.cpp`, through explicit template instantiations
   (`template struct SExpose<…>`), each with a comment naming the Hyprland

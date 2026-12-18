@@ -523,7 +523,7 @@ func (s *Server) captureChanges(ctx context.Context, r *actRequest, out *actOut,
 	}
 
 	sh := &shot{ID: s.shots.newID(), Window: r.window, StableID: base.StableID, Size: st.Size, Frame: base.Frame, Width: base.Width, Height: base.Height,
-		Scale: base.Scale, Base: base.ID, Deltas: base.Deltas + 1, Detail: after, Animated: out.Wait.animatedBoxes()}
+		Scale: base.Scale, Base: base.ID, Deltas: base.Deltas + 1, Detail: after, Animated: out.Wait.animatedBoxes(), PointerLock: st.PointerLock(), PointerLocks: st.PointerLocks()}
 	sh.setCommits(reply, st)
 	s.shots.add(sh)
 	info := shotInfo(sh)
