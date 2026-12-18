@@ -447,9 +447,15 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 				return s.finish(ctx, r, out, st, end, region, false, before)
 			}
 		}
-		// A call that detaches returns what the window shows as the events start.
+		// A call that detaches returns what the window shows as the events start, without a wait for the window: a
+		// game, which never stops drawing, would hold the call for the second that the plugin gives a window to
+		// answer input before it takes its frames for animation.
 		if r.macro.detach {
 			r.expectChange = false
+			if len(r.macro.events) > 0 {
+				p.set("capturing")
+				return s.finish(ctx, r, out, st, end, region, applied, before)
+			}
 		}
 	} else {
 		// Without a shot, the baseline is read when the call starts.

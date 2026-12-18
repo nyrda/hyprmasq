@@ -193,6 +193,10 @@ func TestMacroDetachedAndJoined(t *testing.T) {
 	if res.IsError || time.Since(begin) > 700*time.Millisecond || get(t, res, "macro.state") != "running" || !strings.Contains(summaryOf(t, res), "macro running, 0.") {
 		t.Fatalf("%v: %s", time.Since(begin), text(res))
 	}
+	// It does not wait for the window, which a game that keeps drawing would hold back.
+	if strings.Contains(summaryOf(t, res), "quiet") || strings.Contains(summaryOf(t, res), "redraw") || !strings.Contains(summaryOf(t, res), "shot s") {
+		t.Fatal(text(res))
+	}
 	// A call without events waits for the macro's last event.
 	res = e.macro(`{"window":"0xa1"}`)
 	if res.IsError || time.Since(begin) < 900*time.Millisecond || strings.Contains(text(res), "macro") {
