@@ -418,7 +418,7 @@ hyprmasq-input --socket "$socket" at 0 move 150 80 at 50 down left \
 | --- | --- |
 | `keydown CHORD`, `keyup CHORD` | The keys of CHORD go down in order at that time, or come up in reverse. |
 | `down BUTTON`, `up BUTTON` | The button goes down or up where the pointer is. |
-| `move X Y [MS]` | Without MS, the pointer jumps to X,Y. With MS, it glides there in MS ms from where the scheduled move before it ended, in steps 10 ms apart. The first scheduled move takes no MS. |
+| `move X Y [MS] [in W H]` | Without MS, the pointer jumps to X,Y. With MS, it glides there in MS ms from where the scheduled move before it ended, in steps 10 ms apart. The first scheduled move takes no MS. With `in W H`, the move goes out only while the window is W by H logical pixels, see below. |
 | `look DX DY [MS]` | Turn by DX,DY as [relative motion](#relative-motion), in steps 10 ms apart, for MS ms or else as long as the action `look` takes. It holds no button: schedule a `down` for one. |
 | `wheel DX DY` | Whole notches, 20 ms apart, the first at that time. |
 | `scroll DX DY` | A smooth scroll. |
@@ -430,7 +430,19 @@ Scheduled events get no pacing: they go out at their times, also with
 `--no-pace`, and a press is not held back for the motion before it. A move or
 a look that starts before the scheduled move or look before it has ended is
 refused, as the pointer is one. An event comes late when the plugin is busy,
-and by as long as a pointer that a resize replaced takes to come back.
+and by as long as a pointer that a resize replaced takes to come back. Such a
+resize leaves the scheduled events their keys and their buttons, and loses a
+motion that was on its way.
+
+A point is a place in the window as it was when the point was read, as from a
+screenshot, and a resize lays a window out anew. `in W H` names the window's
+size at that time, in whole logical pixels: `size` of [`state`](#window-state),
+rounded down. When the window has another size by the time the move is due,
+the move is skipped, and so are the scheduled presses and scrolls after it,
+which would land where the pointer was left. Keys, releases, looks and the
+actions go on, and a later move whose size is the window's puts the pointer in
+place again. The outcome counts the skipped events in `timeline.skipped`. A
+window that only moves keeps its size, so nothing is skipped.
 
 The scheduled events and the actions each release only what they pressed
 themselves. While one of them holds a key or a button, the other one's press
@@ -489,7 +501,7 @@ In a stream, `timeline` tells of the scheduled events of every batch so far:
 | `pending` | The events, as they go out in frames, that are still to come. |
 | `heldKeys`, `heldButtons` | How many keys and buttons the scheduled events hold. |
 | `failedIndex` | In a batch's outcome, the index of its scheduled event that failed its check, or `null`. |
-| `swallowed` | As without a stream, counted from the stream's start. |
+| `swallowed`, `skipped` | As without a stream, counted from the stream's start. |
 | `error` | `{"code","message"}` when an event could not be sent, which drops the events that are left and releases what they hold. |
 
 Besides the outcomes, the stream prints a line `{"timeline":{…}}` whenever the
@@ -547,7 +559,7 @@ line on stdout is one object:
 | `delivery` | `none`: nothing arrived. `complete`: everything was processed. `partial`: actions before `failedIndex` were processed, the failed one maybe in part, later ones not sent. `uncertain`: the connection ended before the plugin took everything sent. |
 | `progress` | For a failed `keys`, `type` or `text`, `{"keys":N}`: the key presses the plugin processed, or with delivery `uncertain`, the key presses sent, some of which may not have arrived. |
 | `paceMs` | With `--budget`: how long the actions take at least at their pace, or until the last scheduled event, whichever is longer. |
-| `timeline` | With scheduled events: `{"total","done","failedIndex","swallowed"}`. `total` is their number and `done` those that the plugin confirmed whole. `failedIndex` is the 0-based index, among the scheduled events in the order they are written, of the one that failed its check, or `null`. `swallowed` counts the presses that were not sent because the other of the actions and the scheduled events held the key or the button. |
+| `timeline` | With scheduled events: `{"total","done","failedIndex","swallowed","skipped"}`. `total` is their number and `done` those that the plugin confirmed whole, also the skipped ones. `failedIndex` is the 0-based index, among the scheduled events in the order they are written, of the one that failed its check, or `null`. `swallowed` counts the presses that were not sent because the other of the actions and the scheduled events held the key or the button. `skipped` counts the moves that were not sent because the window no longer had the size they name, each step of a move that takes time, and the presses and scrolls after them. |
 | `compose` | `{"locale":L,"requested":R}` when a character was typed through Compose, otherwise `null`. |
 | `error` | `{"code","message"}` or `null`. |
 
@@ -581,9 +593,15 @@ capability, see [Relative motion](#relative-motion). One sender is
 connected at a time, and a new one replaces the previous one. The pointer's
 other regions reach right of and below the window, as far as its monitor is
 wide and high. The pointer device is replaced when the window is resized, or
-moves to a monitor of another size, which releases the buttons that the sender
-holds. A window that moves on its monitor keeps its pointer device and those
-buttons. Reconnect after a keymap
+moves to a monitor of another size. Input that was on its way to the old one
+is dropped. The buttons that the sender holds stay down, and the new device's
+name ends in `buttons kept`: its sender presses them on it again, which the
+plugin takes for nothing new, and releases them when it likes. The pointer
+stays on the window, and so does a pointer lock. A private drag is cancelled.
+`hyprmasq-input` carries on so for its [scheduled events](#scheduled-events),
+unless a press or a release of theirs was on its way. Its actions stop, with
+`unconfirmed`, when they held a button or had input on its way. A window that
+moves on its monitor keeps its pointer device. Reconnect after a keymap
 change. When the plugin refuses input to the window, it offers a seat without
 capabilities instead, named `hyprmasq refused <code>: <message>`, such as
 `hyprmasq refused hook_held: another plugin hooks …`, and closes the

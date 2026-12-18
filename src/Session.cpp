@@ -553,14 +553,15 @@ namespace hyprmasq::input {
         held->deactivate();
     }
 
-    void SSession::makePointer() {
+    void SSession::makePointer(bool kept) {
         if (pointer || !seat)
             return;
         auto w = window.lock();
         if (!w)
             return;
         pointer = eis_seat_new_device(seat);
-        eis_device_configure_name(pointer, "hyprmasq window pointer");
+        // hyprmasq-input reads "buttons kept" in the name, see KEPT_POINTER there.
+        eis_device_configure_name(pointer, kept ? "hyprmasq window pointer, buttons kept" : "hyprmasq window pointer");
         for (auto c : {EIS_DEVICE_CAP_POINTER_ABSOLUTE, EIS_DEVICE_CAP_BUTTON, EIS_DEVICE_CAP_SCROLL})
             eis_device_configure_capability(pointer, c);
         // Relative motion comes from the same device as the buttons, so that a button held around it stays in order
@@ -591,8 +592,14 @@ namespace hyprmasq::input {
                 auto w            = self->window.lock();
                 if (self->pointer && w && pointerRegions(w) != self->regions) {
                     self->cancelDrag("resized");
-                    self->clearDevice(self->pointer);
-                    self->makePointer();
+                    // As clearDevice, without the release of the buttons and the leave of the pointer.
+                    self->drop(self->pointer);
+                    if (self->pointer == self->deferred)
+                        self->deferred = nullptr;
+                    eis_device_remove(self->pointer);
+                    eis_device_unref(self->pointer);
+                    self->pointer = nullptr;
+                    self->makePointer(true);
                 }
             },
             this);
