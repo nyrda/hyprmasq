@@ -590,10 +590,39 @@ parent, or else from the window of the same app that emulated input reached
 in the last 5 seconds. The apps behind one xwayland-satellite share its
 connection and process, so a window of theirs without a parent opens as
 usual, possibly on your workspace. When your own input to that window or app
-is newer, the window is yours and opens as usual. Placed windows float, centered, at
-the size the app asks for. `state`'s `source` says what the plugin found:
-`placed` true, or false with a `reason` of `user_input`, `disabled` or
-`workspace`.
+is newer, the window is yours and opens as usual.
+
+A window of another app that a driven app starts for emulated input, as a
+mail client opens a link in the browser, opens the same way, on the workspace
+of the window that got the input. The plugin knows it by the xdg-activation
+token that the driven app asks for, and that launchers such as GIO pass to the
+new app in `XDG_ACTIVATION_TOKEN` and `DESKTOP_STARTUP_ID`. A token whose
+request names the serial of an event of emulated input is the agent's. Not
+every app names the event it answers: Firefox and Thunderbird name the last
+keyboard focus that you gave them, however old. For such a token, the app's
+input decides as for a window that it opens itself: the token is the agent's
+when emulated input reached the app in the last 5 seconds, unless it names an
+event that the app got after that input, which is yours. Either way, it is
+yours when a click or shortcut of yours in the app came after the agent's input
+and before the app asked for the token, or your own input to the window that
+got the agent's input came after it and before the new window was created. A
+click elsewhere in the app once the token exists leaves it the agent's, since
+the app asked for it before.
+
+The new app presents the token for its window. A Wayland app such as
+Chromium on Wayland presents it with xdg-activation before the window maps,
+and an X11 app such as Chromium on X11 or a GTK app names it in the window's
+`_NET_STARTUP_ID`, which the plugin reads as the window maps. The first
+window, within 30 seconds, that presents the agent's token is placed, and
+Hyprland neither marks it urgent nor activates it for that token. Your own
+later input to the window that got the agent's input makes it yours. A
+window that presents a token only after it mapped, an app that presents none,
+such as xterm, and a link that opens in a browser that is already running,
+which passes the link to its running process, open as usual.
+
+Placed windows float, centered, at the size the app asks for. `state`'s
+`source` says what the plugin found: `placed` true, or false with a `reason`
+of `user_input`, `disabled` or `workspace`.
 
 A driven Wayland window that asks for activation is only marked urgent, so it
 cannot take your focus or switch your workspace. Hyprland itself refuses an

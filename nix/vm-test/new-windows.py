@@ -725,3 +725,97 @@ with subtest("a window that an app opens on another Wayland connection of its pr
     wait_for("electron probe closed", lambda: client("hm-c-user") is None and client(taken["title"]) is None)
     focus_workspace(4)
     wait_for("focus back", lambda: snapshot() == (4, visible))
+
+
+def presented(log, title):
+    """The token that the opener probe of log asked for before it started title, and the one that title presented."""
+    events = [e for _, e in probe_events(log)]
+    asked = next(e.split(" ")[2] for e in events if e.startswith(f"handler {title} "))
+    return asked, next(e.split(" ")[1] for e in events if e.startswith("presented "))
+
+
+with subtest("a Wayland window that another app opens for the agent's input, with that input's activation token, opens next to the agent's window"):
+    # As Thunderbird opens a link in Chromium on Wayland: on U, the probe asks for an xdg-activation token with the key's
+    # serial, and starts another probe outside its process tree with the token in XDG_ACTIVATION_TOKEN, as GIO launches
+    # the browser. That probe presents the token for its toplevel after the first configure, before its first buffer.
+    focus_workspace(63)
+    handler = shlex.quote('exec hyprmasq-focus-probe started "$1"')
+    spawn(f"env HYPRMASQ_PROBE_HANDLER={handler} hyprmasq-focus-probe opener hm-h-agent", "h-agent")
+    agent = opened_window("hm-h-agent")["address"]
+    focus_workspace(4)
+    wait_for("focus back", lambda: snapshot() == (4, visible))
+    watch_events("h-events")
+    linker = Mcp("h")
+    linker.initialize()
+    pressed = linker.call("act", {"window": agent, "actions": [{"action": "key", "keys": ["u"]}]})
+    assert not pressed.is_error and pressed.data["actions"]["delivery"] == "complete", pressed
+    opened = opened_window("hm-h-agent-handler1")
+    asked, shown = presented("h-agent", "hm-h-agent-handler1")
+    assert asked == shown, (asked, shown)
+    assert opened["workspace"]["id"] == 63 and opened["floating"], opened
+    # Hyprland would mark the window urgent as the token is presented, before the window maps.
+    address = opened["address"].removeprefix("0x")
+    wait_for("the window's open event", lambda: any(e.startswith(f"openwindow>>{address},") for e in machine.succeed("cat /tmp/hyprmasq-h-events.log").splitlines()))
+    assert not urgent("h-events", opened["address"]), machine.succeed("cat /tmp/hyprmasq-h-events.log")
+    assert snapshot() == (4, visible), snapshot()
+    assert window_state(opened["address"])["source"] == {"window": agent, "stableId": window_state(agent)["stableId"], "placed": True}, window_state(opened["address"])
+    assert linker.stop() == 0
+    close_titled("hm-h-agent-handler1", "hm-h-agent")
+    focus_workspace(4)
+    wait_for("focus back", lambda: snapshot() == (4, visible))
+
+
+with subtest("an X11 window that another app opens with a token that names an older serial opens next to the agent's window after the agent's input, and as usual after the user's"):
+    # In opener mode, Y asks for the token with the serial of the first keyboard enter of a second wl_seat that the
+    # probe binds, which only the user's focus reaches, as Thunderbird names the last enter of a wl_seat of its own.
+    # Hyprland counts serials by a client's first seat, so the app's input decides then, as for a window that it opens
+    # itself. The X11 probe that it starts names the token in its window's
+    # _NET_STARTUP_ID before it maps, as Chromium on X11 does.
+    focus_workspace(63)
+    handler = shlex.quote(f'exec env {x_env} hyprmasq-focus-probe x11-started "$1"')
+    spawn(f"env HYPRMASQ_PROBE_HANDLER={handler} hyprmasq-focus-probe opener hm-y-agent hm-y-user", "y-agent")
+    agent, user = opened_window("hm-y-agent")["address"], opened_window("hm-y-user")["address"]
+    dispatch(f'hl.dsp.window.move({{ window = "address:{user}", workspace = "4", follow = false }})')
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{user}" }})')
+    wait_for("user window focus", lambda: snapshot() == (4, user))
+    linker = Mcp("y")
+    linker.initialize()
+    pressed = linker.call("act", {"window": agent, "actions": [{"action": "key", "keys": ["y"]}]})
+    assert not pressed.is_error and pressed.data["actions"]["delivery"] == "complete", pressed
+    opened = opened_window("hm-y-agent-handler1")
+    asked, shown = presented("y-agent", "hm-y-agent-handler1")
+    assert asked == shown, (asked, shown)
+    assert opened["xwayland"] and opened["workspace"]["id"] == 63 and opened["floating"], opened
+    assert snapshot() == (4, user), snapshot()
+    assert window_state(opened["address"])["source"] == {"window": agent, "stableId": window_state(agent)["stableId"], "placed": True}, window_state(opened["address"])
+    close_titled("hm-y-agent-handler1")
+
+    # The user's shortcut in their window of the app after the agent's input to it makes the token theirs.
+    typed = linker.call("act", {"window": agent, "actions": [{"action": "key", "keys": ["x"]}]})
+    assert not typed.is_error and typed.data["actions"]["delivery"] == "complete", typed
+    send_key("ctrl-y")
+    opened = opened_window("hm-y-user-handler2")
+    assert opened["workspace"]["id"] == 4, opened
+    assert window_state(opened["address"])["source"] == {
+        "window": agent, "stableId": window_state(agent)["stableId"], "placed": False, "reason": "user_input",
+    }, window_state(opened["address"])
+    wait_for("handler focus", lambda: snapshot() == (4, opened["address"]))
+    close_titled("hm-y-user-handler2")
+    dispatch(f'hl.dsp.focus({{ window = "address:{user}" }})')
+    wait_for("user window focus", lambda: snapshot() == (4, user))
+
+    # So does the user's own key that types, whose serial is newer than the agent's input to the app: U asks for the
+    # token with it.
+    typed = linker.call("act", {"window": agent, "actions": [{"action": "key", "keys": ["x"]}]})
+    assert not typed.is_error and typed.data["actions"]["delivery"] == "complete", typed
+    send_key("u")
+    opened = opened_window("hm-y-user-handler3")
+    assert opened["workspace"]["id"] == 4, opened
+    assert window_state(opened["address"])["source"] == {
+        "window": agent, "stableId": window_state(agent)["stableId"], "placed": False, "reason": "user_input",
+    }, window_state(opened["address"])
+    assert linker.stop() == 0
+    close_titled("hm-y-user-handler3", "hm-y-agent", "hm-y-user")
+    focus_workspace(4)
+    wait_for("focus back", lambda: snapshot() == (4, visible))

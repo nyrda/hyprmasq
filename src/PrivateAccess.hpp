@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <xcb/xcb.h>
@@ -30,9 +32,13 @@ class CWLRDataDevice;
 class CWLSurfaceResource;
 class CWlDataDevice;
 class CXCursorManager;
+class CXDGActivationProtocol;
+class CXDGActivationToken;
 class CXDGToplevelResource;
 class CXWM;
 class CXWaylandSurface;
+class CXdgActivationTokenV1;
+class CXdgActivationV1;
 class CXdgToplevel;
 class CZwlrDataControlDeviceV1;
 class CZwpPrimarySelectionDeviceV1;
@@ -40,6 +46,7 @@ class IDataDevice;
 class IDataSource;
 class IKeyboard;
 struct SXSelection;
+struct wl_client;
 struct wl_resource;
 namespace Desktop::Rule {
     class CWindowRuleApplicator;
@@ -133,6 +140,31 @@ namespace hyprmasq {
     // protocols/xdg-shell.hpp.
     // CXDGToplevelResource::m_resource: a toplevel's wire resource, whose version tells which states it takes.
     SP<CXdgToplevel>& wireOf(CXDGToplevelResource& toplevel);
+
+    // xdg-activation, src/protocols/XDGActivation.hpp, and its wire resources, which hyprwayland-scanner generates into
+    // protocols/xdg-activation-v1.hpp.
+    // CXDGActivationProtocol::m_managers: every activation manager that a client bound. m_tokens: every token request
+    // that its client has not destroyed, newest last.
+    std::vector<UP<CXdgActivationV1>>& managersOf(CXDGActivationProtocol& protocol);
+    std::vector<UP<CXDGActivationToken>>& tokensOf(CXDGActivationProtocol& protocol);
+    // CXDGActivationToken::m_resource: a token request's wire resource. m_serial: the serial that its set_serial named,
+    // or 0.
+    SP<CXdgActivationTokenV1>& wireOf(CXDGActivationToken& token);
+    uint32_t& serialOf(CXDGActivationToken& token);
+    // CXDGActivationProtocol::m_sentTokens: the newest token that Hyprland sent an app, and the client it went to.
+    std::optional<std::pair<std::string, wl_client*>> newestSentToken(CXDGActivationProtocol& protocol);
+    // Removes a token from CXDGActivationProtocol::m_sentTokens, as Hyprland's activate does once a token is presented.
+    void spendSentToken(CXDGActivationProtocol& protocol, const std::string& token);
+    // CXdgActivationV1::requests.getActivationToken and CXdgActivationTokenV1::requests.commit: the handlers of a
+    // manager's get_activation_token and of a token request's commit, which sends the token.
+    using GetActivationToken = std::function<void(CXdgActivationV1*, uint32_t)>;
+    using CommitToken        = std::function<void(CXdgActivationTokenV1*)>;
+    GetActivationToken& getActivationTokenOf(CXdgActivationV1& manager);
+    CommitToken& commitOf(CXdgActivationTokenV1& wire);
+    // CXdgActivationV1::requests.activate: the handler of a manager's activate, with which an app presents a token for a
+    // surface.
+    using ActivateToken = std::function<void(CXdgActivationV1*, const char*, wl_resource*)>;
+    ActivateToken& activateOf(CXdgActivationV1& manager);
 
     // The X window manager, src/xwayland/XWM.hpp.
     // CXWM::m_clipboard and CXWM::m_primarySelection: its X selections.

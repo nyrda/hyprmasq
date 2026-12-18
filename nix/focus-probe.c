@@ -14,6 +14,7 @@
 #include "xdg-activation-v1-client-protocol.h"
 #include "probe-common.h"
 #include <libei.h>
+#include <xcb/xcb.h>
 #include <linux/input-event-codes.h>
 
 #define BLUE   0xff224466
@@ -32,6 +33,8 @@ enum mode {
     MODE_OPENER,
     MODE_BROWSER,
     MODE_IMPORTED,
+    MODE_STARTED,
+    MODE_X11_STARTED,
     MODE_ANSWER,
     MODE_MENU,
     MODE_SHORTCUTS,
@@ -488,6 +491,13 @@ static int run_frames(char** arguments, int count) {
 //                      that got the key as its parent through xdg-foreign after its initial commit, as a portal's file
 //                      chooser does. It leaves the probe's process tree, as a portal is no child of the app. A SIGUSR1
 //                      starts one for the first toplevel without input.
+//   U                  asks for an xdg-activation token with the key's serial and that toplevel, and starts the shell
+//                      command line of $HYPRMASQ_PROBE_HANDLER with the argument TITLE-handlerK and the token in
+//                      XDG_ACTIVATION_TOKEN and DESKTOP_STARTUP_ID, outside the probe's process tree, as a mail client
+//                      opens a link in the browser through GIO. It logs "handler NAME TOKEN".
+//   Y                  as U, with the serial of the first keyboard enter of a second wl_seat that the probe binds
+//                      when $HYPRMASQ_PROBE_HANDLER is set, which only real input reaches, instead of the key's, as
+//                      Thunderbird names the last enter of a wl_seat of its own
 //   A                  a dialog as D does, whose parent answers its close: it asks for a frame callback as the dialog
 //                      closes, and 300 ms after the first one comes, which on a hidden workspace is when hyprmasq lets it
 //                      draw, it redraws in orange, as a page lays out the file that a file chooser gave it, and logs
@@ -512,7 +522,9 @@ enum opening {
     OPEN_OTHER,
     OPEN_FOREIGN,
     OPEN_ANSWERED,
-    OPEN_POPUP
+    OPEN_POPUP,
+    OPEN_HANDLER,
+    OPEN_HANDLER_STALE
 };
 
 static struct window  opened[16];
@@ -533,7 +545,7 @@ static struct window *answered, *answering;
 static int            answer_close_timer = -1;
 
 static bool opens_windows(void) {
-    return mode == MODE_OPENER || mode == MODE_BROWSER || mode == MODE_IMPORTED;
+    return mode == MODE_OPENER || mode == MODE_BROWSER || mode == MODE_IMPORTED || mode == MODE_STARTED;
 }
 // The next free entry of opened, or NULL.
 static struct window* new_opened(void) {
@@ -731,6 +743,64 @@ static void browser_ahead(void) {
     browser_popups[browser_count++] = (struct browser_popup){.from = from, .w = &opened[before], .ahead = true};
 }
 
+// The serial of the key that opener_key handles, of the second seat's first keyboard enter, and the handlers that U and Y
+// started.
+static uint32_t opener_serial;
+static uint32_t first_enter_serial;
+// A second wl_seat, bound after the first, as Firefox and Thunderbird bind one of their own beside GTK's. Hyprland sends
+// its keyboard the user's focus, and hyprmasq's input goes to the first seat's keyboards, as Hyprland counts serials by
+// the first seat of a client.
+static void second_keymap(void* data, struct wl_keyboard* kb, uint32_t format, int32_t fd, uint32_t size) {
+    close(fd);
+}
+static void second_enter(void* data, struct wl_keyboard* kb, uint32_t serial, struct wl_surface* s, struct wl_array* keys) {
+    if (!first_enter_serial)
+        first_enter_serial = serial;
+}
+static void second_leave(void* data, struct wl_keyboard* kb, uint32_t serial, struct wl_surface* s) {}
+static void second_key(void* data, struct wl_keyboard* kb, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {}
+static void second_modifiers(void* data, struct wl_keyboard* kb, uint32_t serial, uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {}
+static const struct wl_keyboard_listener second_keyboard_listener = {
+    .keymap = second_keymap, .enter = second_enter, .leave = second_leave, .key = second_key, .modifiers = second_modifiers};
+static void second_global(void* data, struct wl_registry* registry, uint32_t name, const char* interface, uint32_t version) {
+    if (!strcmp(interface, wl_seat_interface.name))
+        wl_keyboard_add_listener(wl_seat_get_keyboard(wl_registry_bind(registry, name, &wl_seat_interface, 1)), &second_keyboard_listener, NULL);
+}
+static void second_global_remove(void* data, struct wl_registry* registry, uint32_t name) {}
+static const struct wl_registry_listener second_registry_listener = {.global = second_global, .global_remove = second_global_remove};
+static int                               handler_count;
+static void handler_token_done(void* data, struct xdg_activation_token_v1* token, const char* value) {
+    struct window* from = data;
+    xdg_activation_token_v1_destroy(token);
+    char* name;
+    CHECK(asprintf(&name, "%s-handler%d", from->name, ++handler_count) > 0);
+    say("handler %s %s", name, value);
+    const char* command = getenv("HYPRMASQ_PROBE_HANDLER");
+    if (command && fork() == 0) {
+        if (fork() == 0) {
+            setenv("XDG_ACTIVATION_TOKEN", value, 1);
+            setenv("DESKTOP_STARTUP_ID", value, 1);
+            execl("/bin/sh", "sh", "-c", command, "sh", name, (char*)NULL);
+            _exit(127);
+        }
+        _exit(0);
+    }
+    free(name);
+}
+static const struct xdg_activation_token_v1_listener handler_token_listener = {.done = handler_token_done};
+// Asks for a token for the app that U or Y starts, as GIO does before it launches the handler of a link.
+static void open_handler(struct window* from, uint32_t serial) {
+    if (!activation) {
+        say("no xdg-activation");
+        return;
+    }
+    struct xdg_activation_token_v1* token = xdg_activation_v1_get_activation_token(activation);
+    xdg_activation_token_v1_set_serial(token, serial, seat);
+    xdg_activation_token_v1_set_surface(token, from->surface);
+    xdg_activation_token_v1_add_listener(token, &handler_token_listener, from);
+    xdg_activation_token_v1_commit(token);
+}
+
 // Input to one of the first toplevels redraws it in another color, so that it draws something, and opens a window.
 static void opener_input(struct wl_surface* s, enum opening opening) {
     struct window* from = s == windows[0].surface ? &windows[0] : s && s == windows[1].surface ? &windows[1] : NULL;
@@ -751,6 +821,8 @@ static void opener_input(struct wl_surface* s, enum opening opening) {
             break;
         case OPEN_POPUP: browser_click(from); break;
         case OPEN_FOREIGN: open_foreign(from); break;
+        case OPEN_HANDLER: open_handler(from, opener_serial); break;
+        case OPEN_HANDLER_STALE: open_handler(from, first_enter_serial); break;
         case OPEN_ANSWERED: {
             const int before = opened_count;
             open_toplevel(from, "answer", true);
@@ -775,7 +847,8 @@ static void opener_button(uint32_t button) {
         default: break;
     }
 }
-static void opener_key(uint32_t key) {
+static void opener_key(uint32_t key, uint32_t serial) {
+    opener_serial = serial;
     switch (key) {
         case KEY_N: opener_input(keyboard_surface, OPEN_NEW); break;
         case KEY_D: opener_input(keyboard_surface, OPEN_DIALOG); break;
@@ -784,6 +857,8 @@ static void opener_key(uint32_t key) {
         case KEY_F: opener_input(keyboard_surface, OPEN_FOREIGN); break;
         case KEY_A: opener_input(keyboard_surface, OPEN_ANSWERED); break;
         case KEY_G: opener_input(keyboard_surface, OPEN_OTHER); break;
+        case KEY_U: opener_input(keyboard_surface, OPEN_HANDLER); break;
+        case KEY_Y: opener_input(keyboard_surface, OPEN_HANDLER_STALE); break;
         case KEY_S: close_and_follow(keyboard_surface); break;
         case KEY_ENTER: close_opened(keyboard_surface, true); break;
         default: break;
@@ -831,6 +906,10 @@ static void browser_expired(int timer) {
 static int run_opener_with(char** titles, int count) {
     signal(SIGCHLD, SIG_IGN);
     connect_display();
+    if (getenv("HYPRMASQ_PROBE_HANDLER")) {
+        wl_registry_add_listener(wl_display_get_registry(display), &second_registry_listener, NULL);
+        CHECK(wl_display_roundtrip(display) >= 0);
+    }
     for (int i = 0; i < count; ++i)
         create_toplevel(&windows[i], titles[i], NULL, BLUE);
     for (int i = 0; exporter && i < count; ++i)
@@ -864,6 +943,61 @@ static int run_imported(char** arguments, int count) {
     say("opened %s", title);
     zxdg_imported_v2_set_parent_of(zxdg_importer_v2_import_toplevel(importer, handle), w->surface);
     return run_loop();
+}
+
+// Started mode: a toplevel of an app that another app started with an xdg-activation token in XDG_ACTIVATION_TOKEN, as
+// GIO starts the browser for a link. It presents the token for the toplevel after the first configure, before its first
+// buffer, as Chromium does, and logs "presented TOKEN".
+static const char* started_token;
+static void present_token(struct window* w) {
+    xdg_activation_v1_activate(activation, started_token, w->surface);
+    say("presented %s", started_token);
+}
+static int run_started(char** arguments, int count) {
+    started_token = getenv("XDG_ACTIVATION_TOKEN");
+    CHECK(started_token);
+    connect_display();
+    CHECK(activation);
+    struct window* w = new_opened();
+    create_toplevel(w, arguments[0], NULL, GREEN);
+    say("opened %s", arguments[0]);
+    return run_loop();
+}
+
+// X11 started mode: the same as an X11 app, which names the token of DESKTOP_STARTUP_ID in its window's _NET_STARTUP_ID
+// before it maps the window, as Chromium and GTK do, and never presents it to Hyprland. It logs "presented TOKEN", and
+// exits once the X server closes its connection, as when Hyprland closes a window that takes no WM_DELETE_WINDOW.
+static xcb_atom_t intern(xcb_connection_t* c, const char* name) {
+    xcb_intern_atom_reply_t* reply = xcb_intern_atom_reply(c, xcb_intern_atom(c, false, strlen(name), name), NULL);
+    CHECK(reply);
+    const xcb_atom_t atom = reply->atom;
+    free(reply);
+    return atom;
+}
+static int run_x11_started(char** arguments, int count) {
+    const char* title = arguments[0];
+    const char* token = getenv("DESKTOP_STARTUP_ID");
+    CHECK(token);
+    xcb_connection_t* c = xcb_connect(NULL, NULL);
+    CHECK(!xcb_connection_has_error(c));
+    const xcb_screen_t* screen   = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
+    const xcb_window_t  window   = xcb_generate_id(c);
+    const uint32_t      values[] = {screen->white_pixel};
+    xcb_create_window(c, XCB_COPY_FROM_PARENT, window, screen->root, 0, 0, 480, 320, 0, XCB_WINDOW_CLASS_INPUT_OUTPUT, screen->root_visual, XCB_CW_BACK_PIXEL, values);
+    const xcb_atom_t utf8 = intern(c, "UTF8_STRING");
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8, strlen(title), title);
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, intern(c, "_NET_WM_NAME"), utf8, 8, strlen(title), title);
+    const char class[] = "hm-x11-started\0hm-x11-started";
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 8, sizeof(class), class);
+    const uint32_t pid = getpid();
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, intern(c, "_NET_WM_PID"), XCB_ATOM_CARDINAL, 32, 1, &pid);
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, intern(c, "_NET_STARTUP_ID"), utf8, 8, strlen(token), token);
+    say("presented %s", token);
+    xcb_map_window(c, window);
+    xcb_flush(c);
+    for (xcb_generic_event_t* e; (e = xcb_wait_for_event(c));)
+        free(e);
+    return 0;
 }
 
 // Answer mode: one toplevel that answers a left click at once by drawing itself dark gray, as a button that is pressed,
@@ -1247,6 +1381,8 @@ static void configure(void* data, struct xdg_surface* surface, uint32_t serial) 
         frames_configure(w, serial);
     else {
         xdg_surface_ack_configure(surface, serial);
+        if (mode == MODE_STARTED && !w->drawn)
+            present_token(w);
         if (!w->held)
             draw(w);
     }
@@ -1347,7 +1483,7 @@ static void keyboard_key(void* data, struct wl_keyboard* kb, uint32_t serial, ui
     if (mode == MODE_MENU && (key == KEY_DOWN || key == KEY_ENTER))
         menu_key(key);
     if (opens_windows())
-        opener_key(key);
+        opener_key(key, serial);
     if (mode == MODE_CLOSE && key == KEY_ESC)
         close_window();
 }
@@ -1434,26 +1570,29 @@ static int run_loop(void) {
 }
 
 static const struct mode_info modes[MODE_COUNT] = {
-    [MODE_GUARD]     = {"guard", "", "two toplevels whose first press requests a move, a resize, a popup grab and a drag", 0, 0, false, true, NULL, run_guard},
-    [MODE_POPUP]     = {"popup", "TITLE [X Y WIDTH HEIGHT [GX GY]]", "a toplevel that opens and closes a popup on SIGUSR1", 1, 7, false, true, NULL, run_popup},
-    [MODE_REGIONS]   = {"regions", "SOCKET MS", "a libei sender that prints its pointer regions for MS milliseconds", 2, 2, false, false, NULL, run_regions},
-    [MODE_FOCUS]     = {"focus", "TITLE [TITLE]", "one or two toplevels that log their input and focus", 1, 2, true, false, NULL, run_focus},
-    [MODE_CLOSE]     = {"close", "TITLE", "a toplevel that closes on Escape or a left press", 1, 1, true, false, NULL, run_close},
-    [MODE_HOLD]      = {"hold", "SOCKET X Y stop|disconnect|signal", "a libei sender that presses Left Shift, A and the left button at X,Y", 4, 4, true, false, NULL, run_hold},
-    [MODE_RESIZE]    = {"resize", "TITLE hold|ack", "a toplevel that holds back configures of another size from one SIGUSR1 to the next", 2, 2, false, false, resize_paint,
-                        run_resize},
-    [MODE_FRAMES]    = {"frames", "TITLE N", "a toplevel that draws only at frame callbacks, its content at the Nth", 2, 2, false, false, NULL, run_frames},
-    [MODE_OPENER]    = {"opener", "TITLE [TITLE]", "one or two toplevels whose input opens toplevels and dialogs", 1, 2, true, false, NULL, run_opener},
-    [MODE_BROWSER]   = {"browser", "CREATE_MS MAP_MS TITLE [TITLE]", "the opener mode, where a left click opens a popup as a browser does", 3, 4, true, false, NULL, run_browser},
-    [MODE_IMPORTED]  = {"imported", "HANDLE TITLE", "the toplevel that F in the opener mode opens in another process", 2, 2, true, false, NULL, run_imported},
-    [MODE_ANSWER]    = {"answer", "TITLE MS", "a toplevel that draws its answer to a click at a frame callback MS milliseconds later", 2, 2, true, false, NULL, run_answer},
-    [MODE_MENU]      = {"menu", "TITLE MS", "a toplevel whose click opens a menu over MS milliseconds of frame callbacks", 2, 2, true, false, NULL, run_menu},
-    [MODE_SHORTCUTS] = {"shortcuts", "TITLE TITLE MS", "two toplevels that run a shortcut MS milliseconds after its key if still active", 3, 3, true, false, NULL, run_shortcuts},
-    [MODE_ACTIVATE]  = {"activate", "TITLE TITLE MS", "two toplevels that ask for activation MS milliseconds after B (its own) or O (the other)", 3, 3, true, false, NULL,
-                        run_activate},
-    [MODE_SHIFT]     = {"shift", "TITLE MS", "a toplevel whose button moves down MS milliseconds after SIGUSR1", 2, 2, true, false, shift_paint, run_shift},
-    [MODE_TILES]     = {"tiles", "TITLE", "a toplevel that redraws a tile with a spinner at every frame callback", 1, 1, true, false, tiles_paint, run_tiles},
-    [MODE_VIDEO]     = {"video", "TITLE", "a toplevel that redraws most of itself at every frame callback", 1, 1, true, false, video_paint, run_tiles},
+    [MODE_GUARD]       = {"guard", "", "two toplevels whose first press requests a move, a resize, a popup grab and a drag", 0, 0, false, true, NULL, run_guard},
+    [MODE_POPUP]       = {"popup", "TITLE [X Y WIDTH HEIGHT [GX GY]]", "a toplevel that opens and closes a popup on SIGUSR1", 1, 7, false, true, NULL, run_popup},
+    [MODE_REGIONS]     = {"regions", "SOCKET MS", "a libei sender that prints its pointer regions for MS milliseconds", 2, 2, false, false, NULL, run_regions},
+    [MODE_FOCUS]       = {"focus", "TITLE [TITLE]", "one or two toplevels that log their input and focus", 1, 2, true, false, NULL, run_focus},
+    [MODE_CLOSE]       = {"close", "TITLE", "a toplevel that closes on Escape or a left press", 1, 1, true, false, NULL, run_close},
+    [MODE_HOLD]        = {"hold", "SOCKET X Y stop|disconnect|signal", "a libei sender that presses Left Shift, A and the left button at X,Y", 4, 4, true, false, NULL, run_hold},
+    [MODE_RESIZE]      = {"resize", "TITLE hold|ack", "a toplevel that holds back configures of another size from one SIGUSR1 to the next", 2, 2, false, false, resize_paint,
+                          run_resize},
+    [MODE_FRAMES]      = {"frames", "TITLE N", "a toplevel that draws only at frame callbacks, its content at the Nth", 2, 2, false, false, NULL, run_frames},
+    [MODE_OPENER]      = {"opener", "TITLE [TITLE]", "one or two toplevels whose input opens toplevels and dialogs", 1, 2, true, false, NULL, run_opener},
+    [MODE_BROWSER]     = {"browser", "CREATE_MS MAP_MS TITLE [TITLE]", "the opener mode, where a left click opens a popup as a browser does", 3, 4, true, false, NULL, run_browser},
+    [MODE_IMPORTED]    = {"imported", "HANDLE TITLE", "the toplevel that F in the opener mode opens in another process", 2, 2, true, false, NULL, run_imported},
+    [MODE_STARTED]     = {"started", "TITLE", "a toplevel that presents $XDG_ACTIVATION_TOKEN before its first buffer, as a browser that a link starts", 1, 1, true, false, NULL,
+                          run_started},
+    [MODE_X11_STARTED] = {"x11-started", "TITLE", "an X11 window that names $DESKTOP_STARTUP_ID in _NET_STARTUP_ID before it maps", 1, 1, true, false, NULL, run_x11_started},
+    [MODE_ANSWER]      = {"answer", "TITLE MS", "a toplevel that draws its answer to a click at a frame callback MS milliseconds later", 2, 2, true, false, NULL, run_answer},
+    [MODE_MENU]        = {"menu", "TITLE MS", "a toplevel whose click opens a menu over MS milliseconds of frame callbacks", 2, 2, true, false, NULL, run_menu},
+    [MODE_SHORTCUTS]   = {"shortcuts", "TITLE TITLE MS", "two toplevels that run a shortcut MS milliseconds after its key if still active", 3, 3, true, false, NULL, run_shortcuts},
+    [MODE_ACTIVATE]    = {"activate", "TITLE TITLE MS", "two toplevels that ask for activation MS milliseconds after B (its own) or O (the other)", 3, 3, true, false, NULL,
+                          run_activate},
+    [MODE_SHIFT]       = {"shift", "TITLE MS", "a toplevel whose button moves down MS milliseconds after SIGUSR1", 2, 2, true, false, shift_paint, run_shift},
+    [MODE_TILES]       = {"tiles", "TITLE", "a toplevel that redraws a tile with a spinner at every frame callback", 1, 1, true, false, tiles_paint, run_tiles},
+    [MODE_VIDEO]       = {"video", "TITLE", "a toplevel that redraws most of itself at every frame callback", 1, 1, true, false, video_paint, run_tiles},
 };
 
 static void print_mode(const struct mode_info* m) {

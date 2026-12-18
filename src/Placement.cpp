@@ -1,4 +1,5 @@
 #include "Placement.hpp"
+#include "Activation.hpp"
 #include "Hooks.hpp"
 #include "Hyprland.hpp"
 #include "Launch.hpp"
@@ -25,6 +26,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -37,6 +39,12 @@ namespace hyprmasq::placement {
         // How soon after the user lets go of a key that typed text Enter to the same surface still types a line break: a
         // pause within typing, shorter than the 2 s from which writing research counts a pause.
         constexpr auto LINE = std::chrono::seconds(2);
+        // How long after the agent's input another app that an app started for it, with the activation token of that
+        // input, can open its window: as long as a browser can take to start cold.
+        constexpr auto STARTED = std::chrono::seconds(30);
+        // The most frames of emulated input whose serials the plugin keeps, and the most tokens.
+        constexpr size_t MAX_SENT   = 256;
+        constexpr size_t MAX_TOKENS = 64;
 
         // An app as input reaches it: its Wayland connection and process, and for a window of Hyprland's XWayland, which
         // serves every X11 app on one connection, the process of the X11 window. The process tells the connection from a
@@ -78,6 +86,45 @@ namespace hyprmasq::placement {
             SSource      source;
         };
 
+        // A frame of emulated input, for RECENT: the serials of the events that it sent the app on a client, after
+        // before up to last, and the window it reached, as SDriven keeps it.
+        struct SSent {
+            wl_client*      client = nullptr;
+            uint32_t        before = 0, last = 0;
+            Time::steady_tp at;
+            PHLWINDOWREF    window;
+            std::string     address;
+            PHLWORKSPACEREF workspace;
+            PHLWINDOWREF    parent;
+
+            bool sent(uint32_t serial) const {
+                return serial - before - 1 < last - before; // also when the serials wrap around
+            }
+        };
+
+        // An activation token that an app the agent works in asked for in answer to emulated input, for STARTED, and the
+        // window that it opened: the first window that presented it, see Activation.hpp. user is when the user's own
+        // input last reached the window that got the agent's, kept also once that window has closed, and counts only up
+        // to the moment whose input decides, as the rest of the input does.
+        struct SToken {
+            std::string                    token;
+            SSent                          input;
+            std::optional<Time::steady_tp> user   = {};
+            bool                           taken  = false;
+            PHLWINDOWREF                   opened = {};
+
+            bool opens(const PHLWINDOW& w, Time::steady_tp at) const {
+                return at >= input.at && at - input.at < STARTED && (!taken || opened.lock() == w);
+            }
+        };
+
+        // A token that a Wayland app presented for a surface with an activate, for STARTED.
+        struct SPresented {
+            WP<CWLSurfaceResource> surface;
+            std::string            token;
+            Time::steady_tp        at;
+        };
+
         // The windows the agent works in and the user's last input to each app that can open a window, at one moment.
         struct SInputs {
             Time::steady_tp                                   at;
@@ -103,6 +150,9 @@ namespace hyprmasq::placement {
         std::vector<std::pair<SApp, Time::steady_tp>> userInput;
         std::vector<SOpened>                          opened;
         std::vector<SCreated>                         created;
+        std::vector<SSent>                            sent;
+        std::vector<SToken>                           tokens;
+        std::vector<SPresented>                       presentations;
         // The hooked function, see SPinned at the end of this file.
         using ReadStaticRules                             = bool (Desktop::Rule::CWindowRuleApplicator::*)(bool);
         HookFn<ReadStaticRules>   originalReadStaticRules = nullptr;
@@ -115,6 +165,12 @@ namespace hyprmasq::placement {
             std::erase_if(driven, [&](const SDriven& d) { return d.window.expired() && (!d.input || now - *d.input >= RECENT); });
             std::erase_if(opened, [](const SOpened& o) { return o.window.expired(); });
             std::erase_if(created, [](const SCreated& c) { return c.window.expired(); });
+            std::erase_if(sent, [&](const SSent& s) { return now - s.at >= RECENT; });
+            // A window that presented its token in time may map later, and decides by its first commit then.
+            std::erase_if(presentations, [&](const SPresented& p) { return p.surface.expired() || now - p.at >= STARTED; });
+            std::erase_if(tokens, [&](const SToken& t) {
+                return now - t.input.at >= STARTED && std::ranges::none_of(presentations, [&](const SPresented& p) { return p.token == t.token; });
+            });
         }
 
         const SDriven* find(std::span<const SDriven> list, const PHLWINDOW& window) {
@@ -179,8 +235,13 @@ namespace hyprmasq::placement {
                     continue;
                 bool reaches = false;
                 forEachSurface(w, [&](SP<CWLSurfaceResource> s) { reaches |= s == surface; });
-                if (reaches)
-                    d.user = now;
+                if (!reaches)
+                    continue;
+                d.user = now;
+                // The first, so that later input does not move it past the moment whose input decides.
+                for (auto& t : tokens)
+                    if (t.input.window.lock() == w && !t.user)
+                        t.user = now;
             }
         }
 
@@ -290,7 +351,42 @@ namespace hyprmasq::placement {
             PHLWINDOWREF window;
             PHLWORKSPACE workspace;
             bool         yours = false; // the user's own input came later, so Hyprland places it
+            std::string  token = {};    // the activation token that names it
         };
+
+        // The token that a window presented: a Wayland window's, with an activate before it mapped, an X11 window's, in
+        // its _NET_STARTUP_ID.
+        std::optional<std::string> presentedToken(const PHLWINDOW& w) {
+            if (hl::isX11(w))
+                return x11::startupId(w);
+            const auto surface = w->resource();
+            const auto it      = std::ranges::find_if(presentations, [&](const SPresented& p) { return surface && p.surface.lock() == surface; });
+            return it == presentations.end() ? std::nullopt : std::optional{it->token};
+        }
+
+        // A window of another app that an app the agent works in started for the agent's input, as a mail client starts
+        // the browser for a link: the first window that presents a token that the app asked for in answer to that input,
+        // within STARTED. The window is the user's when their own input reached the window that got the agent's after it,
+        // as for a parent.
+        std::optional<SCandidate> started(const PHLWINDOW& w, const SInputs& inputs) {
+            if (std::ranges::none_of(tokens, [&](const SToken& t) { return t.opens(w, inputs.at); }))
+                return std::nullopt;
+            const auto token = presentedToken(w);
+            const auto match = token ? std::ranges::find_if(tokens, [&](const SToken& t) { return t.token == *token && t.opens(w, inputs.at); }) : tokens.end();
+            if (match == tokens.end())
+                return std::nullopt;
+            const auto&  input  = match->input;
+            const auto   source = input.window.lock();
+            PHLWORKSPACE workspace;
+            if (source && hl::mapped(source))
+                workspace = source->m_workspace;
+            else if (!(workspace = input.workspace.lock()))
+                if (const auto parent = input.parent.lock(); parent && hl::mapped(parent))
+                    workspace = parent->m_workspace;
+            const auto* d     = source ? find(inputs.driven, source) : nullptr;
+            const bool  yours = (match->user && *match->user <= inputs.at) || (d && d->user && *d->user >= input.at);
+            return SCandidate{.address = input.address, .window = input.window, .workspace = workspace, .yours = yours, .token = match->token};
+        }
 
         // The window a new window came from, if it is one the agent works in, by the input at one moment.
         std::optional<SCandidate> candidate(const PHLWINDOW& w, const SInputs& inputs) {
@@ -303,7 +399,10 @@ namespace hyprmasq::placement {
                     return std::nullopt;
                 return SCandidate{.address = windowAddress(parent), .window = parent, .workspace = parent->m_workspace, .yours = d->user && *d->user >= d->agent};
             }
-            // Without one, the window of its app that got emulated input last, within RECENT, also one that has closed
+            // Without one, the token that it presented, which tells the input that it answers better than the app does.
+            if (auto found = started(w, inputs))
+                return found;
+            // Else the window of its app that got emulated input last, within RECENT, also one that has closed
             // since: on its workspace, or if that is gone, on that of its parent. The windows of an xwayland-satellite
             // share its connection and its process, so its apps cannot be told apart.
             const auto app = appOf(w);
@@ -358,6 +457,9 @@ namespace hyprmasq::placement {
             // A window that a launch placed is one the agent works in, from then on.
             if (launch::placed(w) && !find(w))
                 driven.push_back(SDriven{.window = w, .agent = now});
+            // A Wayland window that another app started may present a token after its first commit, before it maps.
+            if (firstCommit && !hl::isX11(w) && w->resource() && std::ranges::any_of(tokens, [&](const SToken& t) { return t.opens(w, now); }))
+                activation::watchPresents(w->resource()->client());
             const SInputs             live{.at = now, .driven = driven, .userInput = userInput};
             const auto                first = std::ranges::find_if(created, [&](const SCreated& c) { return c.window.lock() == w; });
             std::optional<SCandidate> found;
@@ -373,6 +475,13 @@ namespace hyprmasq::placement {
                     found = candidate(w, live);
             } else
                 found = candidate(w, live);
+            // A token opens one window.
+            if (found && !found->token.empty())
+                for (auto& t : tokens)
+                    if (t.token == found->token) {
+                        t.taken  = true;
+                        t.opened = w;
+                    }
             const bool usable = found && found->workspace;
             const bool yours  = usable && found->yours;
             if (!usable || yours || !enabled->value()) {
@@ -401,6 +510,81 @@ namespace hyprmasq::placement {
             opened.push_back({.window = w, .source = source});
         }
 
+        // A token that an app the agent works in asked for, and whose it is. One whose serial names an event of emulated
+        // input that the app got answers that input. Not every app names the event that it answers: Firefox and
+        // Thunderbird name the last keyboard enter of a wl_seat of their own, which only real input reaches, however old.
+        // For another serial, or none, the app's input decides as for a window that it opens itself without a parent, see
+        // candidate(): the token answers the emulated input to the app within RECENT, unless its serial names real input,
+        // which is the user's: one that Hyprland counts as the app's input, as it does to grant the token activation, or
+        // an event that the app got after the agent's last. The apps behind one xwayland-satellite share its connection,
+        // so they cannot be told apart. Either way, it is the user's when their own input to the window that got the
+        // agent's, or a trigger of theirs to the app, came later. A trigger to the app counts up to the request, since the
+        // app asked for the token before any later one, and input to that window up to the decision, see realInput.
+        void tokenSent(wl_client* client, uint32_t serial, bool input, const std::string& token) {
+            prune();
+            const auto   now   = Time::steadyNow();
+            const SSent* last  = nullptr; // the agent's last frame to the app
+            const SSent* named = nullptr; // the frame whose event the serial names
+            for (const auto& s : sent | std::views::reverse) {
+                if (s.client != client)
+                    continue;
+                if (!last)
+                    last = &s;
+                if (serial && s.sent(serial)) {
+                    named = &s;
+                    break;
+                }
+            }
+            const SDriven*                 best = nullptr; // the window of the app that got emulated input last
+            std::optional<Time::steady_tp> trigger;        // the agent's last input to the app that can open a window
+            for (const auto& d : driven) {
+                if (!d.input || now - *d.input >= RECENT || !d.app || d.app->client != client)
+                    continue;
+                if (d.trigger && now - *d.trigger < RECENT && (!trigger || *d.trigger > *trigger))
+                    trigger = d.trigger;
+                if (!best || *d.input > *best->input)
+                    best = &d;
+            }
+            if (!named && (!best || x11::serves(client)))
+                return;
+            const SSent source = named ?
+                *named :
+                SSent{.client = client, .at = *best->input, .window = best->window, .address = best->address, .workspace = best->workspace, .parent = best->parent};
+            // Also of a window that has closed since, which driven keeps for RECENT after its last input.
+            const auto                     it  = std::ranges::find_if(driven, [&](const SDriven& e) { return e.window == source.window; });
+            const SDriven*                 d   = it == driven.end() ? nullptr : &*it;
+            const SApp*                    app = d && d->app ? &*d->app : best ? &*best->app : nullptr;
+            std::optional<Time::steady_tp> user;
+            for (const auto& [from, at] : userInput)
+                if (app && sameApp(from, *app) && (!user || at > *user))
+                    user = at;
+            const bool real  = !named && (input || (serial && last && sc<int32_t>(serial - last->last) > 0));
+            const bool yours = real || (d && d->user && *d->user >= source.at) || (user && *user >= trigger.value_or(source.at));
+            tokens.push_back({.token = token, .input = source, .user = yours ? std::optional{now} : std::nullopt});
+            if (tokens.size() > MAX_TOKENS)
+                tokens.erase(tokens.begin());
+        }
+
+        // A token that a Wayland app presented for a surface. Hyprland would mark the surface's window urgent for the
+        // agent's token, or activate it with the focus, which a window that the plugin places as it maps takes neither.
+        // A window that mapped already keeps its place, and Hyprland handles the activate, as it does for a surface of no
+        // window.
+        bool tokenPresented(const std::string& token, const SP<CWLSurfaceResource>& surface) {
+            prune();
+            const auto it = std::ranges::find_if(tokens, [&](const SToken& t) { return t.token == token; });
+            if (it == tokens.end())
+                return false;
+            std::erase_if(presentations, [&](const SPresented& p) { return p.surface.lock() == surface; });
+            presentations.push_back({.surface = surface, .token = token, .at = Time::steadyNow()});
+            // Whose it is as the placement decides it: by the input up to the window's first commit.
+            const auto window = std::ranges::find_if(Desktop::windowState()->windows(), [&](const PHLWINDOW& w) { return w && w->resource() == surface; });
+            if (window == Desktop::windowState()->windows().end() || hl::mapped(*window))
+                return false;
+            const auto first = std::ranges::find_if(created, [&](const SCreated& c) { return c.window.lock() == *window; });
+            const bool yours = it->user && (first == created.end() || *it->user <= first->at);
+            return enabled->value() && !yours;
+        }
+
         bool readStaticRules(Desktop::Rule::CWindowRuleApplicator* self, bool preRead) {
             if (const auto w = windowOf(*self).lock())
                 decide(w, preRead);
@@ -413,6 +597,8 @@ namespace hyprmasq::placement {
                                                          "open windows that emulated input opens on the workspace of the window that got it, without focus", true);
         if (!HyprlandAPI::addConfigValueV2(handle, enabled))
             throw std::runtime_error("hyprmasq: cannot register config values");
+        activation::onToken(tokenSent);
+        activation::onPresent(tokenPresented);
         auto& input = Event::bus()->m_events.input;
         key         = input.keyboard.key.listen(
             [](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) { realInput(g_pSeatManager->m_state.keyboardFocus.lock(), realKeyTriggers(event)); });
@@ -428,6 +614,7 @@ namespace hyprmasq::placement {
 
     void shutdown() {
         installed.reset();
+        activation::shutdown();
         key.reset();
         button.reset();
         touch.reset();
@@ -439,6 +626,9 @@ namespace hyprmasq::placement {
         userInput.clear();
         opened.clear();
         created.clear();
+        sent.clear();
+        tokens.clear();
+        presentations.clear();
         typedInto.reset();
         enabled.reset();
     }
@@ -447,7 +637,7 @@ namespace hyprmasq::placement {
         return !modifier(keycode) && (shortcut || !editing(keycode));
     }
 
-    void emulatedInput(const PHLWINDOW& window, bool trigger) {
+    void emulatedInput(const PHLWINDOW& window, wl_client* client, bool trigger, uint32_t sentBefore, uint32_t sentLast) {
         prune();
         const auto now = Time::steadyNow();
         auto*      d   = find(window);
@@ -461,6 +651,13 @@ namespace hyprmasq::placement {
         d->address   = windowAddress(window);
         d->workspace = window->m_workspace;
         d->parent    = hl::parent(window);
+        if (sentLast != sentBefore) {
+            sent.push_back(
+                {.client = client, .before = sentBefore, .last = sentLast, .at = now, .window = window, .address = d->address, .workspace = d->workspace, .parent = d->parent});
+            if (sent.size() > MAX_SENT)
+                sent.erase(sent.begin());
+        }
+        activation::watchTokens(client);
     }
 
     std::optional<SSource> source(const PHLWINDOW& window) {

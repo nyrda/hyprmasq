@@ -814,6 +814,21 @@ namespace hyprmasq::x11 {
         return SWindowKind{.overrideRedirect = surface->m_overrideRedirect, .deleteWindow = std::ranges::contains(surface->m_protocols, HYPRATOMS["WM_DELETE_WINDOW"])};
     }
 
+    std::optional<std::string> startupId(const PHLWINDOW& window) {
+        // The connection, the request and its reply share one budget. The request is a write, which x() refuses while
+        // XWayland does not read, as libxcb would wait for it to flush a full buffer.
+        CWaitBudget budget;
+        const auto  id = xWindow(window);
+        auto*       c  = id ? x() : nullptr;
+        if (!c)
+            return std::nullopt;
+        // Atoms are the X server's, so the window manager's are this connection's too.
+        auto value = reply<xcb_get_property_reply_t>(c, xcb_get_property(c, false, *id, HYPRATOMS["_NET_STARTUP_ID"], XCB_GET_PROPERTY_TYPE_ANY, 0, 64).sequence);
+        if (!value || value->format != 8 || value->bytes_after != 0 || xcb_get_property_value_length(value.get()) <= 0)
+            return std::nullopt;
+        return std::string(static_cast<const char*>(xcb_get_property_value(value.get())), xcb_get_property_value_length(value.get()));
+    }
+
     bool ownsWindow(const PHLWINDOW& window, xcb_window_t other) {
         const auto id = xWindow(window);
         auto*      wm = windowManager();
