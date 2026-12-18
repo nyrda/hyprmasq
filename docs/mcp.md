@@ -438,7 +438,8 @@ The result says what became of the pointer, in its summary and in
 Every result of a window whose app has the pointer locked has `pointer`
 `locked` and says `pointer locked` in its summary, also without a look, and
 `windows` lists the window as `pointer locked`. The first such result of a
-window explains in its hint what a look and a click do then. `pointer` is
+window explains in its hint what a look and a click do then, and names the
+[`macro`](#macro) tool, which holds a key while a look turns. `pointer` is
 `confined` while the app keeps the pointer within a region. The result reads
 the pointer with its capture. With `capture` `"none"` it reads it only after a
 look, or when the pointer was locked before the call, so a lock that a click
