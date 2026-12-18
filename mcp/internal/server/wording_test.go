@@ -56,6 +56,7 @@ func TestWording(t *testing.T) {
 				"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed. " +
 				"A 3D view, such as a game's or a model viewer's, turns by [\"look\",dx,dy], in mouse counts."},
 		// What a look did, and the pointer lock of a window's app, which its first result with one explains.
+		{"hintLockedMacro", hintLockedMacro, `The macro tool holds a key down while a look turns, as to walk and turn at once.`},
 		{"hintPointerLocked", hintPointerLocked,
 			`The app has locked the pointer, as a game does to turn its view by the mouse: ["look",dx,dy] turns it, by mouse counts whose effect depends on the app, so try a small turn first. A click presses where the pointer is locked, whatever its point. The app frees the pointer by itself, often on esc or when it opens a menu.`},
 		{"a look that was a drag", lookHint(&lookOut{Pointer: "free", Button: "right"}, false),

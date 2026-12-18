@@ -641,6 +641,11 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 				out.Actions.Look = looked(r.batch[:min(out.Actions.Done, len(r.batch))], r.lookButtons, before, after)
 			}
 			pointer = lookHint(out.Actions.Look, after.lock == "locked" && s.tellsLock(r.window, st.StableID))
+			// The lock's first result is where an agent in a 3D app learns of the macro tool, which the others never
+			// pay for.
+			if pointer == hintPointerLocked && s.cfg.Macro {
+				pointer = joinHints(pointer, hintLockedMacro)
+			}
 		}
 	}
 	if !closed {
