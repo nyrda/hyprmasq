@@ -319,6 +319,22 @@ func animatedShare(regions []hypr.IntRect, g detailGeometry, changing []hypr.Int
 	return float64(area) / (g.frame.Width * g.frame.Height)
 }
 
+// largeAnimations returns the animations that cover more than maxChangedArea of the frame.
+func largeAnimations(animated []hypr.IntRect, g detailGeometry) []hypr.IntRect {
+	var large []hypr.IntRect
+	for _, a := range animated {
+		if regionsArea([]hypr.IntRect{a}, g) > maxChangedArea {
+			large = append(large, a)
+		}
+	}
+	return large
+}
+
+// changedWithin tells whether one of the changes, in pixels of the detail image, overlaps one of the boxes.
+func changedWithin(changes []image.Rectangle, g detailGeometry, boxes []hypr.IntRect) bool {
+	return slices.ContainsFunc(changes, func(c image.Rectangle) bool { return touches(rectOf(g.logicalBox(c)), boxes) })
+}
+
 // regionsArea is the share of the frame that the regions cover.
 func regionsArea(regions []hypr.IntRect, g detailGeometry) float64 {
 	area := 0
@@ -486,14 +502,16 @@ func (s *Server) captureChanges(ctx context.Context, r *actRequest, out *actOut,
 	}
 	var animated int
 	res, animated = withoutAnimations(before, now, res, o, g, animatedBoxes, changing)
+	// An animation that covers more than maxChangedArea of the window, such as a video, a 3D view or a game, is as
+	// much as a change that comes as a full shot. A part of it that changed since the base and then held still may be
+	// the video's own frame as well as the answer to the input, which a zoom of it cannot tell, and when nothing else
+	// changed, the answer, if any, lies in there. Then the window comes whole, as it is right now.
+	if large := largeAnimations(animatedBoxes, g); len(large) > 0 && (len(res.Changes) == 0 || changedWithin(res.Changes, g, large)) {
+		return whole(fmt.Sprintf("%d%% of the window keeps changing", int(math.Round(100*min(regionsArea(large, g), 1)))))
+	}
 	regions, leftOut := planRegions(res, g)
 	if reason := s.fullReason(regions, g, changing, base, st.Scale); reason != "" {
 		return whole(reason)
-	}
-	// Nothing changed but what keeps changing, and that is much of the window, as a video or a 3D view, which the wait
-	// did not wait for: what the input did, if anything, lies in there, so the window comes whole, as it is right now.
-	if share := regionsArea(changing, g); len(regions) == 0 && share > maxChangedArea {
-		return whole(fmt.Sprintf("%d%% of the window keeps changing", int(math.Round(100*min(share, 1)))))
 	}
 	// Before paging, show the edits together when one crop fits within the
 	// image budget. It includes every changed region and retains their layout.
