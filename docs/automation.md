@@ -332,9 +332,11 @@ Options come before the first action.
 | `key CODE` | Press and release a Linux evdev key code, such as `28` for Enter. |
 | `keys CHORD [REPEAT]` | Press the keys of CHORD together, such as `ctrl+shift+t` or `enter`, 1 to 500 times. |
 | `hold CHORD MS` | Press the keys of CHORD, keep them pressed for 0 to 3600000 ms, counted from the press of the last key, and release them. An app repeats a held key by itself, at the rate of your keyboard settings. |
+| `keydown CHORD`, `keyup CHORD` | Press the keys of CHORD in order, or release them in reverse. They stay down across the actions between, as Space does around a drag that pans. |
 | `type TEXT` | Type text, with [key tags](#key-tags) for keys and waits. |
 | `text TEXT` | Type TEXT literally, without tags or escapes. |
 | `sleep MS` | Wait 0 to 3600000 ms. |
+| `at MS EVENT` | Schedule EVENT for MS ms after the start, 0 to 3600000, beside the actions that run in order. See [Scheduled events](#scheduled-events). |
 | `sync MIN MAX` | Once the plugin has processed the N actions before it, print `{"sync":N}` and wait for a line with N on stdin, at least MIN and at most MAX ms (0 ≤ MIN ≤ MAX ≤ 3600000). Lets the caller wait for the window between two actions without ending the run. The line can say `N locked`, which tells a `look` with the button `auto` that the window's app has the pointer locked. |
 
 Buttons are `left`, `right`, `middle` or an evdev code such as `0x113`. Key
@@ -352,6 +354,7 @@ hyprmasq-input --socket "$socket" path 2 50 50 300 50 wheel 0 3
 hyprmasq-input --socket "$socket" path 4 20 200 120 60 220 60 320 200 left
 hyprmasq-input --socket "$socket" hold shift+right 1500
 hyprmasq-input --socket "$socket" move 640 360 look 300 0 right
+hyprmasq-input --socket "$socket" keydown space path 2 100 100 300 200 keyup space
 ```
 
 **Checks.** Every action is checked before anything is sent: the syntax
@@ -385,10 +388,58 @@ send it, so `hyprmasq-input` paces its input unless `--no-pace` is given:
 | Paths | steps of at most 10 logical pixels, 10 ms apart. A path takes 21 to 2000 steps by its length, so they are shorter under 210 pixels and longer over 20000, and at least one per segment. |
 | Looks | the steps of a path as long as the look turns, 10 ms apart, the first at once. A button is held from 50 ms before the first step until 50 ms after the last. |
 
-**Releases.** `hyprmasq-input` leaves nothing pressed. After a failure, and on
-SIGINT or SIGTERM, it releases every button and key it holds and exits within
-about a second. If a sender exits without releasing, the plugin releases for
-it.
+**Releases.** `hyprmasq-input` leaves nothing pressed. What `down` or
+`keydown` pressed and no `up` or `keyup` released comes up after the last
+action. After a failure, and on SIGINT or SIGTERM, it releases every button
+and key it holds and exits within about a second. If a sender exits without
+releasing, the plugin releases for it.
+
+### Scheduled events
+
+The actions of a run go out one after the other, each when the one before it
+has ended. `at MS EVENT` puts an event on a clock instead: it goes out MS ms
+after the run started, whatever the actions do meanwhile. So a key can stay
+down while a view turns, a button can be held for a set time, and a drag can
+rest on its way:
+
+```sh
+# Walk forward for 3 s, and turn for 2 s of them.
+hyprmasq-input --socket "$socket" at 0 keydown w at 500 look 600 0 2000 at 3000 keyup w
+# Press the left button for a second.
+hyprmasq-input --socket "$socket" move 200 120 at 0 down left at 1000 up left
+# Drag to the edge of a list, rest there for 1.5 s while it scrolls, and drop.
+hyprmasq-input --socket "$socket" at 0 move 150 80 at 50 down left \
+    at 100 move 150 390 400 at 2000 move 150 300 300 at 2400 up left
+```
+
+| Event | Meaning |
+| --- | --- |
+| `keydown CHORD`, `keyup CHORD` | The keys of CHORD go down in order at that time, or come up in reverse. |
+| `down BUTTON`, `up BUTTON` | The button goes down or up where the pointer is. |
+| `move X Y [MS]` | Without MS, the pointer jumps to X,Y. With MS, it glides there in MS ms from where the scheduled move before it ended, in steps 10 ms apart. The first scheduled move takes no MS. |
+| `look DX DY [MS]` | Turn by DX,DY as [relative motion](#relative-motion), in steps 10 ms apart, for MS ms or else as long as the action `look` takes. It holds no button: schedule a `down` for one. |
+| `wheel DX DY` | Whole notches, 20 ms apart, the first at that time. |
+| `scroll DX DY` | A smooth scroll. |
+
+The scheduled events may come in any order and between the actions on the
+command line. Those of one time go out in the order they are written. The run
+ends when the actions have ended and the last scheduled event has gone out.
+Scheduled events get no pacing: they go out at their times, also with
+`--no-pace`, and a press is not held back for the motion before it. A move or
+a look that starts before the scheduled move or look before it has ended is
+refused, as the pointer is one. An event comes late when the plugin is busy,
+and by as long as a pointer that a resize replaced takes to come back.
+
+The scheduled events and the actions each release only what they pressed
+themselves. While one of them holds a key or a button, the other one's press
+of it is not sent, as the app has it down already, and neither is its release,
+which waits for the holder's. So a Shift that is scheduled from 0 to 600 ms
+stays down through a `keys shift+a` of the actions. A press that was not sent
+is counted in the outcome's `timeline.swallowed`: a `click` while a scheduled
+`down` holds its button is no click to the app. The pointer is one too, so a
+`move` of the actions during a scheduled drag moves the drag. What the
+scheduled events still hold after the last of them comes up at the end of the
+run.
 
 ### Key tags
 
@@ -430,11 +481,12 @@ line on stdout is one object:
 
 | Field | Meaning |
 | --- | --- |
-| `done`, `total` | Actions the plugin confirmed, and the number of actions. |
-| `failedIndex` | 0-based index of the failed action, or `null`. |
+| `done`, `total` | Actions the plugin confirmed, and the number of actions. Scheduled events do not count, see `timeline`. |
+| `failedIndex` | 0-based index of the failed action, or `null`, also when only a scheduled event failed. |
 | `delivery` | `none`: nothing arrived. `complete`: everything was processed. `partial`: actions before `failedIndex` were processed, the failed one maybe in part, later ones not sent. `uncertain`: the connection ended before the plugin took everything sent. |
 | `progress` | For a failed `keys`, `type` or `text`, `{"keys":N}`: the key presses the plugin processed, or with delivery `uncertain`, the key presses sent, some of which may not have arrived. |
-| `paceMs` | With `--budget`: how long the actions take at least at their pace. |
+| `paceMs` | With `--budget`: how long the actions take at least at their pace, or until the last scheduled event, whichever is longer. |
+| `timeline` | With scheduled events: `{"total","done","failedIndex","swallowed"}`. `total` is their number and `done` those that the plugin confirmed whole. `failedIndex` is the 0-based index, among the scheduled events in the order they are written, of the one that failed its check, or `null`. `swallowed` counts the presses that were not sent because the other of the actions and the scheduled events held the key or the button. |
 | `compose` | `{"locale":L,"requested":R}` when a character was typed through Compose, otherwise `null`. |
 | `error` | `{"code","message"}` or `null`. |
 
