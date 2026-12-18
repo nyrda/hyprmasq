@@ -846,6 +846,11 @@ namespace hyprmasq::input {
         const bool lent = !isKeyboard && lendModifiers(s);
         // Resource focus is client-local. Restore it before the event loop can dispatch real input.
         SFrame frame{.window = w, .seat = s, .time = Time::millis(Time::steadyNow()), .restore = restore};
+        // The serials of the events that the frame sends the window, which a request of the app can name, as for an
+        // activation token, see Placement.hpp: not those of the focus that another window of the connection gave back,
+        // nor of the modifiers lent to the user's window. Events go out only from the main thread, so no real input
+        // comes between.
+        const uint32_t sentBefore = wl_display_get_serial(g_pCompositor->m_wlDisplay);
         for (auto* e : pending) {
             if (eis_event_get_device(e) != device)
                 continue;
@@ -859,6 +864,7 @@ namespace hyprmasq::input {
             for (auto& p : s->m_pointers)
                 if (p)
                     p->sendFrame();
+        const uint32_t sentLast = wl_display_get_serial(g_pCompositor->m_wlDisplay);
         if (restore) {
             // Queued frames go to the target first, and the focus goes back once they run out.
             if (isKeyboard && satellite)
@@ -895,7 +901,7 @@ namespace hyprmasq::input {
         lastInput          = Time::steadyNow();
         commitsAtInput     = content->commits;
         content->lastInput = lastInput;
-        placement::emulatedInput(w, frame.trigger);
+        placement::emulatedInput(w, s->client(), frame.trigger, sentBefore, sentLast);
         // Input that comes more often than every TICK_MS, as a drag's motion does, keeps putting tick() off, so
         // the frame callbacks that a hidden window needs to go on, such as Firefox before it starts a drag, go out
         // here too, at most every 16 ms, see CContentWatch::sendFrames.

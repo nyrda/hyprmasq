@@ -51,6 +51,11 @@ namespace hyprmasq::x11 {
     // itself active.
     void refuseActivation(const PHLWINDOW& window);
 
+    // The _NET_STARTUP_ID of an X11 window: the startup notification's id, which an app started with one in
+    // DESKTOP_STARTUP_ID names on its windows before it maps them, as Chromium and GTK do. None when the window has none,
+    // or the X server does not answer within the wait budget.
+    std::optional<std::string> startupId(const PHLWINDOW& window);
+
     struct SStack {
         std::vector<uint32_t> before;  // root's children, bottom to top
         std::vector<uint32_t> lowered; // the windows that raise() put below the target, bottom to top

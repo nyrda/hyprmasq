@@ -9,6 +9,7 @@
 #include <hyprland/src/protocols/ExtDataDevice.hpp>
 #include <hyprland/src/protocols/IdleNotify.hpp>
 #include <hyprland/src/protocols/PrimarySelection.hpp>
+#include <hyprland/src/protocols/XDGActivation.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
@@ -146,6 +147,40 @@ namespace hyprmasq {
             friend constexpr type         exposed(SToplevelWire);
         };
         template struct SExpose<SToplevelWire, &CXDGToplevelResource::m_resource>;
+
+        struct SActivationManagers {
+            using type = std::vector<UP<CXdgActivationV1>> CXDGActivationProtocol::*;
+            friend constexpr type                          exposed(SActivationManagers);
+        };
+        template struct SExpose<SActivationManagers, &CXDGActivationProtocol::m_managers>;
+        struct SActivationTokens {
+            using type = std::vector<UP<CXDGActivationToken>> CXDGActivationProtocol::*;
+            friend constexpr type                             exposed(SActivationTokens);
+        };
+        template struct SExpose<SActivationTokens, &CXDGActivationProtocol::m_tokens>;
+        struct SActivationTokenWire {
+            using type = SP<CXdgActivationTokenV1> CXDGActivationToken::*;
+            friend constexpr type                  exposed(SActivationTokenWire);
+        };
+        template struct SExpose<SActivationTokenWire, &CXDGActivationToken::m_resource>;
+        struct SActivationTokenSerial {
+            using type = uint32_t CXDGActivationToken::*;
+            friend constexpr type exposed(SActivationTokenSerial);
+        };
+        template struct SExpose<SActivationTokenSerial, &CXDGActivationToken::m_serial>;
+        struct SActivationSent {
+            using type = std::vector<UP<CHyprlandActivationToken>> CXDGActivationProtocol::*;
+            friend constexpr type                                  exposed(SActivationSent);
+        };
+        template struct SExpose<SActivationSent, &CXDGActivationProtocol::m_sentTokens>;
+        struct SActivationManagerRequests {
+            friend constexpr auto exposed(SActivationManagerRequests);
+        };
+        template struct SExposeUnnamed<SActivationManagerRequests, &CXdgActivationV1::requests>;
+        struct SActivationTokenRequests {
+            friend constexpr auto exposed(SActivationTokenRequests);
+        };
+        template struct SExposeUnnamed<SActivationTokenRequests, &CXdgActivationTokenV1::requests>;
 
         struct SXwmClipboard {
             using type = SXSelection CXWM::*;
@@ -352,6 +387,45 @@ namespace hyprmasq {
 
     SP<CXdgToplevel>& wireOf(CXDGToplevelResource& toplevel) {
         return toplevel.*exposed(SToplevelWire{});
+    }
+
+    std::vector<UP<CXdgActivationV1>>& managersOf(CXDGActivationProtocol& protocol) {
+        return protocol.*exposed(SActivationManagers{});
+    }
+
+    std::vector<UP<CXDGActivationToken>>& tokensOf(CXDGActivationProtocol& protocol) {
+        return protocol.*exposed(SActivationTokens{});
+    }
+
+    SP<CXdgActivationTokenV1>& wireOf(CXDGActivationToken& token) {
+        return token.*exposed(SActivationTokenWire{});
+    }
+
+    uint32_t& serialOf(CXDGActivationToken& token) {
+        return token.*exposed(SActivationTokenSerial{});
+    }
+
+    std::optional<std::pair<std::string, wl_client*>> newestSentToken(CXDGActivationProtocol& protocol) {
+        const auto& sent = protocol.*exposed(SActivationSent{});
+        if (sent.empty() || !sent.back())
+            return std::nullopt;
+        return std::pair{sent.back()->token(), sent.back()->client()};
+    }
+
+    void spendSentToken(CXDGActivationProtocol& protocol, const std::string& token) {
+        std::erase_if(protocol.*exposed(SActivationSent{}), [&](const auto& sent) { return sent && sent->token() == token; });
+    }
+
+    GetActivationToken& getActivationTokenOf(CXdgActivationV1& manager) {
+        return (manager.*exposed(SActivationManagerRequests{})).getActivationToken;
+    }
+
+    ActivateToken& activateOf(CXdgActivationV1& manager) {
+        return (manager.*exposed(SActivationManagerRequests{})).activate;
+    }
+
+    CommitToken& commitOf(CXdgActivationTokenV1& wire) {
+        return (wire.*exposed(SActivationTokenRequests{})).commit;
     }
 
     SXSelection& clipboardOf(CXWM& wm) {
