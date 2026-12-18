@@ -305,6 +305,7 @@ processed them.
 
 ```text
 hyprmasq-input --socket PATH [OPTIONS] ACTION...
+hyprmasq-input --socket PATH --stream [OPTIONS]
 hyprmasq-input --help | --version
 ```
 
@@ -313,6 +314,7 @@ hyprmasq-input --help | --version
 | `--socket PATH` | The socket that `eis open` printed. Required. |
 | `--no-pace` | Leave out the delays that pace input like a person's. `sleep`, `<wait:MS>`, `<settle>` and `sync` still wait, and `hold` still holds. |
 | `--json` | Print the outcome as one JSON object on stdout. |
+| `--stream` | Take batches of actions as lines on stdin, and stay connected between them. See [Streams](#streams). |
 | `--budget MS` | Refuse the actions, before sending anything, if at their pace they cannot end within MS (0 to 3600000) of the start. |
 | `--locale NAME` | The target application's locale, such as `pt_BR.UTF-8`, whose Compose table types characters that have no key of their own. Default: the sender's own locale. |
 | `-h`, `--help` | Show help and exit. |
@@ -440,6 +442,65 @@ is counted in the outcome's `timeline.swallowed`: a `click` while a scheduled
 `move` of the actions during a scheduled drag moves the drag. What the
 scheduled events still hold after the last of them comes up at the end of the
 run.
+
+### Streams
+
+With `--stream`, `hyprmasq-input` takes no actions on its command line. It
+connects, prints `{"ready":true}`, and then runs batches that it reads from
+stdin, one line each, until stdin ends. It stays connected between them, so
+what the scheduled events hold stays down from one batch to the next. This is
+how `hyprmasq-mcp` runs a macro, and how a script holds a button while it
+looks at the window and decides where to go:
+
+```sh
+mkfifo in && exec 3<>in
+hyprmasq-input --socket "$socket" --stream <&3 &
+echo 'run 1 - at 0 move 150 80 at 50 down left at 100 move 150 390 400' >&3
+hyprctl hyprmasq screenshot "$addr" /tmp/mid-drag.png
+echo 'run 2 - at 0 move 420 300 300 at 400 up left' >&3
+exec 3>&-
+```
+
+| Line on stdin | Meaning |
+| --- | --- |
+| `run ID BUDGET ACTION...` | Run a batch. ID is a number that the batch's outcome repeats. BUDGET is its `--budget` in milliseconds, counted from when the line is taken, or `-` for none. |
+| `cancel` | End the batch that runs. Its actions release what they hold, and its outcome is `cancelled`. The scheduled events go on. |
+| `stop` | Drop the scheduled events that are left, and release what they hold. |
+| `N` or `N locked` | The answer to a `sync`, as without a stream. |
+
+The words of a `run` line are parted by single spaces. In a word, `\s` is a
+space, `\n`, `\t` and `\r` a line break, a tab and a carriage return, `\\` a
+backslash, and `\0` alone the empty word. One batch runs at a time: a `run`
+that comes while another runs is answered with `{"refused":LINE}`.
+
+The outcome of a batch is one line, the object that `--json` prints with its
+`id`. A batch ends when its actions have ended, and does not wait for its
+scheduled events: their times count from when the batch is taken, and they go
+out beside the batches after it. A batch that fails its checks sends nothing
+and leaves the stream as it was. The exit status is 0 when stdin ended or a
+signal came, 1 when the connection ended the stream, and 2 or 3 when it could
+not start, as without a stream.
+
+In a stream, `timeline` tells of the scheduled events of every batch so far:
+
+| Member | Meaning |
+| --- | --- |
+| `total`, `done` | The scheduled events, without those that a `stop` or a failure dropped, and those that the plugin confirmed whole. |
+| `pending` | The events, as they go out in frames, that are still to come. |
+| `heldKeys`, `heldButtons` | How many keys and buttons the scheduled events hold. |
+| `failedIndex` | In a batch's outcome, the index of its scheduled event that failed its check, or `null`. |
+| `swallowed` | As without a stream, counted from the stream's start. |
+| `error` | `{"code","message"}` when an event could not be sent, which drops the events that are left and releases what they hold. |
+
+Besides the outcomes, the stream prints a line `{"timeline":{…}}` whenever the
+last scheduled event has gone out and the plugin has confirmed it, with
+`"stopped":true` after a `stop`. A move that takes time starts where the
+scheduled move before it ended, also one of an earlier batch. When the
+connection ends the stream, as when the window closes, the plugin pauses
+input or a resize replaces the pointer while a button is held, its last line
+is `{"ended":CODE}`, with `disconnected`, `input_paused`, `device_replaced` or
+`stalled`. The end of stdin, a signal and the end of the connection each
+release everything.
 
 ### Key tags
 
