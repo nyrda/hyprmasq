@@ -73,6 +73,9 @@ type actRequest struct {
 	// The serial of the agent's last copy that the result does not report, and whether it is known. See copy.go.
 	copyBase  uint64
 	copyKnown bool
+	// The button that hyprmasq-input held for each look whose button it decided at the sync before it, by the look's
+	// index in the batch, see runBatch. The parts of a split batch share it.
+	lookButtons map[int]string
 }
 
 // regionShot is the shot of a capture region, or "".
@@ -303,6 +306,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		r.base, r.baseReason = s.changesBase(r.window, sh, st)
 	}
 	resolveLooks(r.batch, st)
+	r.lookButtons = map[int]string{}
 	if err := validateBatch(r.batch, sh, st.Capabilities, r.window); err != nil {
 		return failShot(err)
 	}
@@ -551,7 +555,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		if known {
 			out.Pointer = after.lock
 			if applied {
-				out.Actions.Look = looked(r.batch[:min(out.Actions.Done, len(r.batch))], before, after)
+				out.Actions.Look = looked(r.batch[:min(out.Actions.Done, len(r.batch))], r.lookButtons, before, after)
 			}
 			pointer = lookHint(out.Actions.Look, after.lock == "locked" && s.tellsLock(r.window, st.StableID))
 		}

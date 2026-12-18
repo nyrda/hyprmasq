@@ -80,30 +80,44 @@ func pointerOf(st hypr.State) pointerSeen {
 	return pointerSeen{st.PointerLock(), st.PointerLocks()}
 }
 
-// looked reports the looks of the actions that were delivered: before is the pointer right before the input and after
-// the one after the wait.
-func looked(batch []action, before, after pointerSeen) *lookOut {
-	button, found := "", false
-	for _, a := range batch {
+// lookButton is the button that the sender holds for a look whose button is auto: none while the pointer is locked.
+func lookButton(locked bool) string {
+	if locked {
+		return "none"
+	}
+	return "left"
+}
+
+// looked reports the looks of the actions that were delivered: buttons holds the button that the sender held for a look
+// whose button it decided, by the look's index, before is the pointer right before the input and after the one after
+// the wait.
+func looked(batch []action, buttons map[int]string, before, after pointerSeen) *lookOut {
+	button, last := "", -1
+	for i, a := range batch {
 		if a.Kind == "look" {
-			button, found = a.Button, true
+			button, last = a.Button, i
 		}
 	}
-	if !found {
+	if last < 0 {
 		return nil
 	}
+	// A lock that the window had before the batch held during the look, unless the sender found the pointer free by
+	// then, as after an esc before the look.
+	freed := false
 	if button == lookAuto {
-		// The sender held the left button unless the pointer was locked by then, which a lock that lasted tells.
-		button = "left"
-		if after.lock == "locked" {
-			button = "none"
+		var known bool
+		if button, known = buttons[last]; !known {
+			// Without the sender's answer: it held the left button unless the pointer was locked by then, which a lock
+			// that lasted tells.
+			button = lookButton(after.lock == "locked")
 		}
+		freed = known && button != "none"
 	}
 	out := &lookOut{Pointer: "free", Button: button}
 	switch {
 	case after.lock == "locked":
 		out.Pointer = "locked"
-	case after.locks > before.locks || before.lock == "locked":
+	case after.locks > before.locks || before.lock == "locked" && !freed:
 		out.Pointer = "held"
 	}
 	return out

@@ -172,12 +172,20 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		if !press {
 			return "", true
 		}
-		if cur, err := s.hypr.State(runCtx, r.window); err == nil && cur.StableID == st.StableID {
-			// A look whose button is auto holds none once the app has the pointer locked, as the input before it may
-			// have made it, and so presses nothing.
-			if _, auto := lookAfter(steps, step); auto && cur.PointerLocked() {
+		cur, err := s.hypr.State(runCtx, r.window)
+		read := err == nil && cur.StableID == st.StableID
+		// A look whose button is auto holds none once the app has the pointer locked, as the input before it may have
+		// made it, and so presses nothing. Otherwise it holds the left one, also when the window could not be read.
+		if _, auto := lookAfter(steps, step); auto {
+			locked := read && cur.PointerLocked()
+			if r.lookButtons != nil {
+				r.lookButtons[steps[step+2].Batch] = lookButton(locked)
+			}
+			if locked {
 				return "locked", true
 			}
+		}
+		if read {
 			if closingPopup(cur.Popups, x, y) {
 				held = step
 				return "", false

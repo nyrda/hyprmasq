@@ -255,6 +255,42 @@ func TestLookAfterAClickThatLocks(t *testing.T) {
 	}
 }
 
+// The result of a look whose button the sender decided names the button that it held: none where a click before it
+// locked the pointer, also when the app lets the pointer go after the look, and the left one where keys before it freed
+// the pointer, which the look then moved without a lock.
+func TestLookButtonTheSenderHeld(t *testing.T) {
+	e := newTestEnv(t)
+	w := e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Socket, w.Commits = true, 10 })
+	shot := shotID(t, e.screenshot(`{"window":"0xa1"}`))
+	e.fake.with(func() {
+		e.fake.onState = func(w *fakeWindow) {
+			switch {
+			case e.senderLogged("exit"):
+				w.PointerLock = ""
+			case e.senderLogged("sync 2"):
+				w.PointerLock, w.PointerLocks = "locked", 1
+			}
+		}
+	})
+	res := e.act(`{"shot":"` + shot + `","actions":[[20,30],["look",200,0]],"capture":"none"}`)
+	if res.IsError || !reflect.DeepEqual(get(t, res, "actions.look"), map[string]any{"pointer": "held", "button": "none"}) {
+		t.Errorf("%s", text(res))
+	}
+	e.fake.with(func() {
+		w.PointerLock = "locked"
+		e.fake.onState = func(w *fakeWindow) {
+			if e.senderLogged("sync 1") {
+				w.PointerLock = ""
+			}
+		}
+	})
+	res = e.act(`{"window":"0xa1","actions":[["key","esc"],["look",200,0]],"capture":"none"}`)
+	if res.IsError || !reflect.DeepEqual(get(t, res, "actions.look"), map[string]any{"pointer": "free", "button": "left"}) ||
+		!strings.HasSuffix(summaryOf(t, res), " · look without a pointer lock") {
+		t.Errorf("%s", text(res))
+	}
+}
+
 // A click presses where the pointer is locked, whatever the window shows at its point, so a window that has drawn there
 // since the shot does not refuse it.
 func TestClickWhileThePointerIsLocked(t *testing.T) {
