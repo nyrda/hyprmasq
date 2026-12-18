@@ -299,10 +299,10 @@ func TestProtocol(t *testing.T) {
 		}
 	}
 	// screenshot opens a socket that stays open, and so does windows when it takes a shot, so they are not read-only.
-	if !reflect.DeepEqual(readOnly, map[string]bool{"windows": false, "screenshot": false, "act": false, "launch": false, "release": false, "close": false}) {
+	if !reflect.DeepEqual(readOnly, map[string]bool{"windows": false, "screenshot": false, "act": false, "macro": false, "launch": false, "release": false, "close": false}) {
 		t.Errorf("read-only tools %v", readOnly)
 	}
-	if !reflect.DeepEqual(notDestructive, map[string]bool{"windows": true, "screenshot": true, "act": false, "launch": true, "release": true, "close": false}) {
+	if !reflect.DeepEqual(notDestructive, map[string]bool{"windows": true, "screenshot": true, "act": false, "macro": false, "launch": true, "release": true, "close": false}) {
 		t.Errorf("tools that are not destructive %v", notDestructive)
 	}
 	// pi shows only the tool descriptions, so they carry the rules for acting. Codex adds the instructions to every

@@ -14,6 +14,7 @@ func summaryLine(out *actOut, batch []action) string {
 		}
 	}
 	add(actionsText(out.Actions, batch))
+	add(out.Macro.text())
 	// A batch that act sent in two parts, before and after its scroll, has a line for each part's wait and shot.
 	split := out.BeforeScroll != nil
 	if !split {

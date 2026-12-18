@@ -29,6 +29,8 @@ func main() {
 	minZoom := flag.Int("min-zoom-size", defaults.MinZoomSize, "enlarge zooms smaller than `N` pixels on the long side by a whole factor, at most 4; 0 leaves them as captured")
 	leaseMs := flag.Int("lease-ms", defaults.LeaseMs, "length of the focus lease each act starts or renews, in milliseconds")
 	graceMs := flag.Int("new-window-grace-ms", defaults.NewWindowGraceMs, "how long act goes on watching for new windows after its wait, in milliseconds, when it delivered input")
+	macro := flag.Bool("macro", defaults.Macro, "offer the macro tool, which schedules input on a clock of its own and holds keys and buttons across calls")
+	macroMaxMs := flag.Int("macro-max-ms", defaults.MacroMaxMs, "how far ahead a macro's events may be scheduled, in milliseconds")
 	structured := flag.String("structured-content", defaults.StructuredContent,
 		"give results structured content: `auto` (not to clients that show it to the model in place of the text), always or never")
 	check := flag.Bool("check", false, "check the settings, Hyprland, the plugin and its hooks, hyprmasq-input and ffmpeg, print what it found and exit, with status 1 when the server could not work")
@@ -65,6 +67,8 @@ func main() {
 		"lease-ms":            func() { cfg.LeaseMs = *leaseMs },
 		"new-window-grace-ms": func() { cfg.NewWindowGraceMs = *graceMs },
 		"structured-content":  func() { cfg.StructuredContent = *structured },
+		"macro":               func() { cfg.Macro = *macro },
+		"macro-max-ms":        func() { cfg.MacroMaxMs = *macroMaxMs },
 	} {
 		if set[name] {
 			apply()
@@ -107,6 +111,8 @@ func main() {
 		LeaseMs:           cfg.LeaseMs,
 		NewWindowGrace:    time.Duration(cfg.NewWindowGraceMs) * time.Millisecond,
 		StructuredContent: cfg.StructuredContent,
+		Macro:             cfg.Macro,
+		MacroMaxMs:        cfg.MacroMaxMs,
 		Record: record.Options{
 			Dir:      cfg.Record.Dir,
 			GIF:      cfg.Record.GIF,
