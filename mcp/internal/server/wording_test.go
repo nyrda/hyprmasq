@@ -42,7 +42,7 @@ func TestWording(t *testing.T) {
 		{"hintUnreachable", hintUnreachable,
 			"Pointer input reaches the window and the area right of and below it. Click the part of the popup that lies over the window, or use the keyboard, for example the arrow keys and enter in a menu."},
 		{"hintOutsideRegions", hintOutsideRegions,
-			"Pointer input reaches the window and the area right of and below it up to the edges of its monitor; the window may have moved since the shot."},
+			"Pointer input reaches the window and the area right of and below it, as far as its monitor is wide and high; the window may have been resized since the shot."},
 		{"hintClosedBySent", hintClosedBySent,
 			"The window closed while the input was sent, maybe because of it, for example through a quit shortcut or a close button. Call windows to see what is open now."},
 		{"hintCaptureFailed", hintCaptureFailed,

@@ -309,8 +309,9 @@ static void onSignal(int signal) {
     cancelled = 1;
 }
 
-// The plugin replaces the pointer when the window is resized or moved. It drops the events that reach the old one and
-// releases what the old one held, so input is only lost if the old one had unconfirmed frames or held buttons.
+// The plugin replaces the pointer when the window is resized, or moves to a monitor of another size. It drops the
+// events that reach the old one and releases what the old one held, so input is only lost if the old one had
+// unconfirmed frames or held buttons. A window that moves on its monitor keeps its pointer.
 static void forgetDevice(struct state* s, struct ei_device* device) {
     const bool     pointer   = device == s->pointer;
     const uint64_t sent      = pointer ? s->sent.pointerFrames : s->sent.frames - s->sent.pointerFrames;
@@ -582,7 +583,7 @@ static bool inRegion(struct ei_device* device, double x, double y) {
 }
 
 // libei drops motion outside the pointer's regions without a word, so the points of the actions are checked first.
-// hyprmasq's regions are the window and the area right of and below it, up to its monitor's edges: libei region
+// hyprmasq's regions are the window and the area right of and below it, as wide and high as its monitor: libei region
 // offsets are unsigned, so nothing left of or above the window can be reached.
 static bool checkPoint(struct state* s, double x, double y) {
     if (inRegion(s->pointer, x, y))

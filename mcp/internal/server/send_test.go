@@ -429,8 +429,8 @@ func TestSenderFailures(t *testing.T) {
 			pausedError("fake input_paused", "", true).Hint},
 		{"unconfirmed", "fail:unconfirmed:0:uncertain:0", `[{"action":"key","keys":["a"]}]`, "unconfirmed", "uncertain", 0.0, nil, true, hintUncertain},
 		{"connect failed", "fail:connect_failed:0:none:0", `[{"action":"key","keys":["a"]}]`, "connect_failed", "none", 0.0, nil, true, "Retry once"},
-		// The sender refuses points outside the pointer's regions, which end at the monitor's edges: the click's motion,
-		// after the sync that the click after the key gets.
+		// The sender refuses points outside the pointer's regions, which end a monitor's width and height past the window:
+		// the click's motion, after the sync that the click after the key gets.
 		{"outside the regions", "fail:invalid_arguments:2:none:0", `[{"action":"key","keys":["a"]},{"action":"click","x":5,"y":5}]`, "out_of_bounds", "none", 1.0, nil, true,
 			hintOutsideRegions},
 		{"wheel", "fail:invalid_arguments:1:none:0", `[{"action":"scroll","x":5,"y":5,"dy":1}]`, "invalid_arguments", "none", 0.0, nil, true, "Fix the action"},
