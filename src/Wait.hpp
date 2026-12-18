@@ -28,9 +28,11 @@ namespace hyprmasq::wait {
     //
     // It also tells animation apart from other drawing by the boxes that each commit damages, in window-local logical
     // pixels, one around each part of its damage: a commit is part of an animation when each of them is a small box that
-    // commits have damaged again and again for a while, such as a progress bar, a video or a spinner, and it comes well
-    // after the last input, or a thin box that commits have damaged again and again since the last input, such as an
-    // overlay scrollbar that fades in or a caret that blinks. lastChange is the time of the last commit that is not.
+    // commits have damaged again and again for a while, such as a progress bar or a spinner, and it comes well
+    // after the last input, a thin box that commits have damaged again and again since the last input, such as an
+    // overlay scrollbar that fades in or a caret that blinks, or a larger box that commits have damaged without a pause
+    // for longer than an answer to input takes, such as a video, a 3D view or output that streams through a terminal.
+    // lastChange is the time of the last commit that is not.
     class CContentWatch {
       public:
         explicit CContentWatch(const PHLWINDOW& window);

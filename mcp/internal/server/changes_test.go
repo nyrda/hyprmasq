@@ -428,7 +428,8 @@ func TestChangesOfAnimationsOnly(t *testing.T) {
 	animated := []hypr.IntRect{{X: 0, Y: 0, Width: 300, Height: 200}, {X: 320, Y: 0, Width: 300, Height: 200}, {X: 0, Y: 220, Width: 300, Height: 150}}
 	e.window("0xa1", "1a", 640, 400, func(w *fakeWindow) { w.Animated = animated })
 	e.screenshot(`{"window":"0xa1"}`)
-	e.animate("0xa1", hypr.Rect{X: 10, Y: 10, Width: 280, Height: 180}, hypr.Rect{X: 330, Y: 10, Width: 280, Height: 180}, hypr.Rect{X: 10, Y: 230, Width: 280, Height: 130},
+	// What keeps changing is 31% of the window, and the regions around it would be 51%.
+	e.animate("0xa1", hypr.Rect{X: 10, Y: 10, Width: 220, Height: 130}, hypr.Rect{X: 330, Y: 10, Width: 220, Height: 130}, hypr.Rect{X: 10, Y: 230, Width: 220, Height: 100},
 		hypr.Rect{X: 400, Y: 300, Width: 2, Height: 30})
 	e.fake.with(func() {
 		e.fake.find("0xa1").Animated = append(animated, hypr.IntRect{X: 390, Y: 290, Width: 30, Height: 50})
@@ -445,6 +446,19 @@ func TestChangesOfAnimationsOnly(t *testing.T) {
 	}
 	if got := get(t, res, "shot.changes.left_out"); got != 1.0 {
 		t.Errorf("left_out %v", got)
+	}
+}
+
+// A window that mostly keeps changing, as one with a video or a 3D view that the wait did not wait for, comes whole when
+// nothing else changed: what the input did lies in there.
+func TestChangesOfAWindowThatMostlyKeepsChanging(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 640, 400, func(w *fakeWindow) { w.Animated = []hypr.IntRect{{X: 40, Y: 40, Width: 560, Height: 240}} })
+	e.screenshot(`{"window":"0xa1"}`)
+	e.animate("0xa1", hypr.Rect{X: 40, Y: 40, Width: 560, Height: 240})
+	res := e.act(`{"window":"0xa1","actions":` + pressA + `}`)
+	if res.IsError || images(res) != 1 || get(t, res, "shot.full_shot") != "53% of the window keeps changing" {
+		t.Fatalf("%d images, full shot %v: %s", images(res), get(t, res, "shot.full_shot"), text(res))
 	}
 }
 

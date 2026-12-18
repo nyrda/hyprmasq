@@ -490,6 +490,11 @@ func (s *Server) captureChanges(ctx context.Context, r *actRequest, out *actOut,
 	if reason := s.fullReason(regions, g, changing, base, st.Scale); reason != "" {
 		return whole(reason)
 	}
+	// Nothing changed but what keeps changing, and that is much of the window, as a video or a 3D view, which the wait
+	// did not wait for: what the input did, if anything, lies in there, so the window comes whole, as it is right now.
+	if share := regionsArea(changing, g); len(regions) == 0 && share > maxChangedArea {
+		return whole(fmt.Sprintf("%d%% of the window keeps changing", int(math.Round(100*min(share, 1)))))
+	}
 	// Before paging, show the edits together when one crop fits within the
 	// image budget. It includes every changed region and retains their layout.
 	// The new view then follows as the only full-window image to act on.

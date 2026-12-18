@@ -38,6 +38,7 @@ enum mode {
     MODE_ACTIVATE,
     MODE_SHIFT,
     MODE_TILES,
+    MODE_VIDEO,
     MODE_COUNT,
 };
 static enum mode mode;
@@ -1152,6 +1153,33 @@ static int run_tiles(char** arguments, int count) {
     return run_loop();
 }
 
+// Video mode: one toplevel that redraws at every frame callback as the tiles mode does, but most of itself, as a video
+// or a 3D view: it damages the box that begins at 40,40 and ends 40 pixels before the right edge and 120 before the
+// bottom one, all of it cells of 16×16 whose gray changes by 53 of 256 levels at every frame. A left click draws a
+// light block under the box, at 40 from the left and 80 from the bottom, of 96×32, which stays, damages the whole
+// toplevel once, and logs "content".
+static bool video_whole; // the next frame damages the whole toplevel
+
+static void video_paint(uint32_t* pixels, int width, int height) {
+    for (int y = 40; y < height - 120; y += 16) {
+        for (int x = 40; x < width - 40; x += 16) {
+            uint32_t n = (uint32_t)(y * 4096 + x + 1) * 0x85ebca77u;
+            n ^= n >> 15;
+            n *= 0x2c1b3c6du;
+            const uint32_t gray = ((n >> 12) + tiles_frame * 53) & 0xff;
+            const int      w = width - 40 - x < 16 ? width - 40 - x : 16, h = height - 120 - y < 16 ? height - 120 - y : 16;
+            fill_rect(pixels, width, height, x, y, w, h, 0xff000000 | gray << 16 | gray << 8 | gray);
+        }
+    }
+    if (tiles_content)
+        fill_rect(pixels, width, height, 40, height - 80, 96, 32, 0xffeeeeee);
+}
+static void video_click(void) {
+    tiles_content = video_whole = true;
+    draw(&windows[0]);
+    say("content");
+}
+
 // The toplevels: drawing, configures, and the input of the seat, which every mode logs and hands on.
 static const char* surface_name(struct wl_surface* s) {
     for (size_t i = 0; i < 3; ++i)
@@ -1173,9 +1201,12 @@ static void draw(struct window* w) {
     wl_surface_attach(w->surface, buffer, 0, 0);
     if (mode == MODE_TILES && width == tiles_width && height == tiles_height)
         wl_surface_damage(w->surface, 40, 40, 256, 128);
+    else if (mode == MODE_VIDEO && width == tiles_width && height == tiles_height && !video_whole)
+        wl_surface_damage(w->surface, 40, 40, width - 80, height - 160);
     else
         wl_surface_damage(w->surface, 0, 0, width, height);
-    if (mode == MODE_TILES) {
+    video_whole = false;
+    if (mode == MODE_TILES || mode == MODE_VIDEO) {
         tiles_width  = width;
         tiles_height = height;
         if (!tiles_pending) {
@@ -1273,6 +1304,7 @@ static void pointer_button(void* data, struct wl_pointer* p, uint32_t serial, ui
             case MODE_ANSWER: answer_click(); break;
             case MODE_MENU: menu_click(); break;
             case MODE_TILES: tiles_click(); break;
+            case MODE_VIDEO: video_click(); break;
             default: break;
         }
     }
@@ -1417,6 +1449,7 @@ static const struct mode_info modes[MODE_COUNT] = {
                         run_activate},
     [MODE_SHIFT]     = {"shift", "TITLE MS", "a toplevel whose button moves down MS milliseconds after SIGUSR1", 2, 2, true, false, shift_paint, run_shift},
     [MODE_TILES]     = {"tiles", "TITLE", "a toplevel that redraws a tile with a spinner at every frame callback", 1, 1, true, false, tiles_paint, run_tiles},
+    [MODE_VIDEO]     = {"video", "TITLE", "a toplevel that redraws most of itself at every frame callback", 1, 1, true, false, video_paint, run_tiles},
 };
 
 static void print_mode(const struct mode_info* m) {

@@ -281,6 +281,48 @@ with subtest("a wait keeps a window drawing that is hidden while it runs"):
     assert reply["ended"] == "timeout" and reply["quietMs"] < 3000, reply
     dispatch(f'hl.dsp.window.close({{ window = "address:{painter}" }})')
 
+with subtest("a wait does not wait for most of a window that draws without a pause, as a video does"):
+    # focus-probe's video mode redraws most of its window at every frame callback, as a video or a 3D view. A box of
+    # that size can be the window's answer to input, so it is an animation only once it has been drawn without a pause
+    # for 2 seconds. Visible, the window draws on its own.
+    focus_workspace(22)
+    spawn("hyprmasq-focus-probe video hm-p-video", "p-video")
+    wait_for("the video probe", lambda: client("hm-p-video") is not None)
+    video = client("hm-p-video")["address"]
+    video_path = open_socket(video)
+    time.sleep(2.5)
+
+    def video_wait():
+        reply = wait_since(video, f"since {window_state(video)['commits']} quiet 200 deadline 6000")
+        machine.log(f"a wait for a window with a video: {reply}")
+        assert reply["ok"] and reply["ended"] == "quiet" and len(reply["animated"]) == 1, reply
+        assert reply["animated"][0]["width"] >= 500 and reply["animated"][0]["height"] >= 250, reply
+        return reply["elapsedMs"]
+
+    # It has drawn for longer than that by now, so the wait ends as soon as nothing but the video has drawn.
+    base = window_state(video)["commits"]
+    assert video_wait() < 1000
+    assert hypr(f"hyprmasq drawn {video} since {base}") == "animation"
+    # After input the window gets a second to answer, in which what it draws there is no animation.
+    send(video_path, "move", 10, 10)
+    assert 500 <= video_wait() < 2000
+    # A click draws a block under the video, which is a change, and the wait ends as after other input.
+    base = window_state(video)["commits"]
+    send(video_path, "move", 300, 200, "click")
+    assert video_wait() < 2000 and "content" in [event for _, event in probe_events("p-video")]
+    assert hypr(f"hyprmasq drawn {video} since {base}") == "changes"
+    # Hidden, the window draws only while a wait sends it frame callbacks, so its drawing starts over with each wait.
+    focus_workspace(4)
+    time.sleep(0.5)
+    assert 1800 <= video_wait() < 4000
+    dispatch(f'hl.dsp.window.close({{ window = "address:{video}" }})')
+    # A shell that prints without a pause scrolls its whole window, which is such a box too.
+    stream = foot("hm-p-stream", "sh -c 'while :; do date +%N; sleep 0.02; done'")
+    open_socket(stream)
+    reply = wait_since(stream, f"since {window_state(stream)['commits']} quiet 200 deadline 6000")
+    assert reply["ended"] == "quiet" and reply["elapsedMs"] < 4000 and any(box["height"] >= 300 for box in reply["animated"]), reply
+    dispatch(f'hl.dsp.window.close({{ window = "address:{stream}" }})')
+
 with subtest("drawn tells the frames of an animation since a counter value from other drawing"):
     # A digit at the top left of a hidden foot window counts ten times a second, a small box that keeps redrawing: the
     # plugin takes it for an animation once it has redrawn for a second. A line that the script prints further down

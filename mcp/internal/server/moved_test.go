@@ -241,6 +241,15 @@ func TestTargetsThatMovedSinceTheShot(t *testing.T) {
 				return shotID(t, e.act(`{"window":"0xa1","capture":"window"}`))
 			},
 			actions: `[{"action":"click","x":240,"y":190}]`, refused: "actions[0] (click) at 240,190", captures: 2},
+		// Most of what is around the point keeps changing, as in a video, so a bar that is new beside it and holds
+		// still may be the video's own.
+		{name: "a point in a video", before: []hypr.Rect{button}, after: []hypr.Rect{button, {X: 100, Y: 112, Width: 40, Height: 6}},
+			shot: func(t *testing.T, e *testEnv, w *fakeWindow, f *form) string {
+				e.fake.with(func() { w.Animated = []hypr.IntRect{{X: 0, Y: 0, Width: 320, Height: 200}} })
+				f.animate(hypr.Rect{X: 90, Y: 60, Width: 70, Height: 45})
+				return shotID(t, e.act(`{"window":"0xa1","capture":"window"}`))
+			},
+			actions: `[{"action":"click","x":240,"y":190}]`, captures: 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newTestEnv(t)
