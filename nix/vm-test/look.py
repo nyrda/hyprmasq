@@ -92,6 +92,21 @@ with subtest("relative motion moves a pointer that is not locked and turns by it
         assert status == 2 and result["error"]["code"] == "invalid_arguments" and result["delivery"] == "none", result
     assert snapshot() == expected and cursor() == pointer_before
 
+with subtest("a scheduled look turns while a scheduled key is held"):
+    # As to walk and turn at once: W is down from 0 to 600 ms, and the look turns for 300 ms from 100 ms on.
+    start = len(look_events("hm-look-free"))
+    status, result = input_json(free_path, "move", 100, 100, "at", 0, "keydown", "w", "at", 100, "look", 120, 0, 300, "at", 600, "keyup", "w")
+    assert status == 0 and result["done"] == 1 and result["timeline"] == {"total": 3, "done": 3, "failedIndex": None, "swallowed": 0}, result
+    events = look_events("hm-look-free", start)
+    keys = [i for i, e in enumerate(events) if e.startswith("key ")]
+    turns = [i for i, e in enumerate(events) if e.startswith("relative ")]
+    assert [events[i] for i in keys] == ["key 17 1", "key 17 0"], events
+    # 300 ms in steps 10 ms apart are 31 steps, each of whole units.
+    total, steps = turned(events)
+    assert total == (120, 0) and len(steps) == 31 and all(dx == int(dx) for dx, _ in steps), steps
+    assert keys[0] < turns[0] and turns[-1] < keys[1], events
+    assert snapshot() == expected and cursor() == pointer_before
+
 with subtest("a lock that an app holds while a button is down gets relative motion alone"):
     held, held_path, held_centre = look_probe("hm-look-hold", "hold", 114, 273)
     expected = snapshot()

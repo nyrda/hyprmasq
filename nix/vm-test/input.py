@@ -446,6 +446,103 @@ with subtest("hyprmasq-input follows a pointer replaced in the middle of a batch
     assert all(point in it for point in sent), (sent, received)
     assert snapshot() == before_focus
 
+with subtest("hyprmasq-input presses and releases the keys of a chord with keydown and keyup"):
+    # Space stays down around a click. The chord that is still down at the end comes up in reverse, as the sender
+    # leaves nothing held.
+    offset = log_size("hm-i-wev")
+    assert input_json(input_path, "keydown", "space", "move", 50, 50, "click", "keyup", "space", "keydown", "ctrl+a") == (0, complete(5))
+    events = wait_wev(offset, {"key", "button"}, lambda e: len(e) >= 8)
+    assert [(e[0], *e[2:]) for e in events] == [
+        ("key", 57, 1), ("button", 272, 1), ("button", 272, 0), ("key", 57, 0), ("key", 29, 1), ("key", 30, 1), ("key", 30, 0), ("key", 29, 0)], events
+    assert snapshot() == before_focus
+
+
+def timeline(total, done=None, swallowed=0, failed=None):
+    return {"timeline": {"total": total, "done": total if done is None else done, "failedIndex": failed, "swallowed": swallowed}}
+
+
+with subtest("hyprmasq-input sends scheduled events at their times beside its actions"):
+    # The events of `at` go out by the clock, in any order on the command line, while the actions run in order: a key
+    # is down from 0 to 600 ms and a button from 100 to 200 ms, and the text of the actions is typed from about 350 ms.
+    offset = log_size("hm-i-wev")
+    status, result = input_json(input_path, "at", 600, "keyup", "a", "at", 0, "keydown", "a", "at", 100, "down", "left", "at", 200, "up", "left",
+                                "move", 30, 30, "sleep", 250, "text", "hi")
+    assert (status, result) == (0, complete(3) | timeline(4)), (status, result)
+    events = wev_events(offset, {"key", "button"})
+    assert [(e[0], *e[2:]) for e in events] == [("key", 30, 1), ("button", 272, 1), ("button", 272, 0), ("key", us_codes["h"], 1), ("key", us_codes["h"], 0),
+                                                 ("key", us_codes["i"], 1), ("key", us_codes["i"], 0), ("key", 30, 0)], events
+    start = events[0][1]
+    for event, nominal in [(events[1], 100), (events[2], 200), (events[7], 600)]:
+        assert nominal - 10 <= event[1] - start <= nominal + 200, (nominal, events)
+    assert wev_events(offset, {"motion"})[0][2:] == (30, 30)
+    # Scheduled events alone run to the last of them, and a key that none of them lets go comes up at the end.
+    offset = log_size("hm-i-wev")
+    assert input_json(input_path, "at", 150, "keydown", "b", "at", 0, "keydown", "shift", options="--budget 10000") == (0, dict(paceMs=150) | complete(0) | timeline(2))
+    events = wait_wev(offset, {"key"}, lambda e: len(e) >= 4)
+    assert [e[2:] for e in events] == [(42, 1), (48, 1), (48, 0), (42, 0)] and 140 <= events[1][1] - events[0][1] <= 350, events
+    # A budget that the last scheduled event does not fit refuses the run whole.
+    offset = log_size("hm-i-wev")
+    status, result = input_json(input_path, "at", 800, "keydown", "a", "keys", "b", options="--budget 500")
+    assert status == 2 and result["error"]["code"] == "too_long" and result["paceMs"] == 800 and result["delivery"] == "none", result
+    assert result["timeline"] == timeline(1, done=0)["timeline"], result
+    time.sleep(0.5)
+    assert wev_events(offset, {"key"}) == []
+    assert snapshot() == before_focus
+
+with subtest("a key or button that the timeline and an action both hold stays down until both let go"):
+    # Shift is the timeline's from 0 to 600 ms. The chord of the actions presses it too, which sends no press, and its
+    # release of Shift waits for the timeline's.
+    offset = log_size("hm-i-wev")
+    status, result = input_json(input_path, "at", 0, "keydown", "shift", "at", 600, "keyup", "shift", "sleep", 150, "keys", "shift+a")
+    assert (status, result) == (0, complete(2) | timeline(2, swallowed=1)), (status, result)
+    events = wev_events(offset, {"key"})
+    assert [e[2:] for e in events] == [(42, 1), (30, 1), (30, 0), (42, 0)], events
+    assert events[2][1] - events[0][1] < 550 and 590 <= events[3][1] - events[0][1] <= 800, events
+    # A click of the actions while the timeline holds the button sends no press and no release of its own.
+    offset = log_size("hm-i-wev")
+    status, result = input_json(input_path, "at", 0, "down", "left", "at", 500, "up", "left", "move", 40, 40, "sleep", 100, "click")
+    assert (status, result) == (0, complete(3) | timeline(2, swallowed=1)), (status, result)
+    events = wev_events(offset, {"button"})
+    assert [e[2:] for e in events] == [(272, 1), (272, 0)] and 490 <= events[1][1] - events[0][1] <= 700, events
+    # SIGTERM lets go of what the scheduled events hold, the button before the key, and reports those that were sent.
+    offset = log_size("hm-i-wev")
+    run_input_background("hm-i-at-term", input_path, "at", 0, "keydown", "a", "at", 0, "down", "left", "at", 5000, "keyup", "a", "at", 5000, "up", "left")
+    wait_wev(offset, {"key", "button"}, lambda e: len(e) >= 2)
+    machine.succeed("pkill -TERM -x hyprmasq-input")
+    status, result = input_result("hm-i-at-term")
+    assert status == 1 and result["error"]["code"] == "cancelled" and result["delivery"] == "partial", (status, result)
+    assert result["failedIndex"] is None and result["timeline"] == timeline(4, done=2)["timeline"], result
+    events = wev_events(offset, {"key", "button"})
+    assert [(e[0], *e[2:]) for e in events] == [("key", 30, 1), ("button", 272, 1), ("button", 272, 0), ("key", 30, 0)], events
+    assert events[3][1] - events[0][1] < 4000, events
+    assert snapshot() == before_focus
+
+with subtest("a scheduled move with a time glides from the scheduled move before it"):
+    # 500 ms in steps 10 ms apart are 50 steps after the jump to the first point, the last on the point itself.
+    offset = log_size("hm-i-wev")
+    status, result = input_json(input_path, "at", 0, "move", 20, 20, "at", 100, "move", 220, 120, 500)
+    assert (status, result) == (0, complete(0) | timeline(2)), (status, result)
+    motions = wev_events(offset, {"motion"})
+    assert len(motions) == 51 and motions[0][2:] == (20, 20) and motions[-1][2:] == (220, 120), motions
+    assert all(a[2] < b[2] and a[3] < b[3] for a, b in zip(motions, motions[1:])), motions
+    assert 480 <= motions[-1][1] - motions[1][1] <= 700 and 90 <= motions[1][1] - motions[0][1] <= 300, motions
+    # Scheduled events are checked before anything is sent: a move that takes time without one before it, a move that
+    # starts before the one before it has ended, a wheel of no notches, and an action that is not one event.
+    offset = log_size("hm-i-wev")
+    for args, index in [
+        (["at", 0, "move", 10, 10, 200], 0),
+        (["at", 0, "move", 10, 10, "at", 50, "move", 20, 20, 200, "at", 100, "move", 30, 30], 2),
+        (["at", 0, "keydown", "a", "at", 0, "wheel", 0, 0], 1),
+        (["keys", "a", "at", 5, "click"], 0),
+        (["at", 0, "keydown", "nosuchkey"], 0),
+    ]:
+        status, result = input_json(input_path, *args)
+        assert status == 2 and result["delivery"] == "none" and result["error"]["code"] == "invalid_arguments", (args, status, result)
+        assert result["failedIndex"] is None and result["timeline"]["failedIndex"] == index and result["timeline"]["done"] == 0, (args, result)
+    time.sleep(0.5)
+    assert wev_events(offset, ["key", "button", "motion", "axis"]) == []
+    assert snapshot() == before_focus
+
 with subtest("a window that moves keeps its pointer and the button that its sender holds"):
     # The pointer's regions follow the window's size and its monitor's, not its position, so a move replaces nothing:
     # the plugin would release the buttons of a replaced pointer, and the sender would stop as unconfirmed.

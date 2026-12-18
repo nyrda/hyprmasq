@@ -45,6 +45,8 @@
 // hyprmasq-mcp stops a sender this long and a margin before its wait and capture start, and kills it 2 s after SIGTERM:
 // senderCancel and the constants after it in mcp/internal/server/input.go. Change them together.
 #define CANCEL_MS 1000
+// The events that the scheduled events of a run become: an hour of motion in steps of DRAG_STEP_MS has 360000.
+#define MAX_EVENTS 1000000
 // Pings in flight; a round trip every ROUND_TRIP_FRAMES frames keeps them fewer.
 #define MAX_PINGS         64
 #define ROUND_TRIP_FRAMES 16
@@ -78,11 +80,60 @@ struct chord {
 };
 
 // What was sent: frames, the frames of the pointer, completed actions, and the keys of chords and text without their
-// modifiers.
+// modifiers. Of the frames, those of the timeline, and the scheduled events that it has sent whole.
 struct counts {
-    uint64_t frames, pointerFrames;
-    int      actions;
+    uint64_t frames, pointerFrames, timelineFrames;
+    int      actions, scheduled;
     long     keys;
+};
+
+// Who presses a key or a button: the actions, which run in order, or the timeline, whose scheduled events go out at
+// their times beside them. Each lets go only of what it pressed itself.
+enum owner {
+    OWNER_ACTIONS,
+    OWNER_TIMELINE,
+    OWNERS
+};
+
+// Keys and buttons pressed and not released yet, in the order they were pressed.
+struct held {
+    uint32_t keys[MAX_HELD], buttons[MAX_HELD];
+    int      keyCount, buttonCount;
+};
+
+enum eventType {
+    EVENT_KEY,
+    EVENT_BUTTON,
+    EVENT_MOTION,
+    EVENT_RELATIVE,
+    EVENT_NOTCH,
+    EVENT_SCROLL,
+    EVENT_SCROLL_STOP
+};
+
+// What the timeline sends in one frame: a key or a button going down or up, the pointer at a point, a relative motion,
+// a wheel notch, or a smooth scroll or its end.
+struct event {
+    uint64_t at;       // nanoseconds after the timeline's start
+    uint32_t sequence; // its place among the events of one time
+    uint32_t code;     // the key or the button
+    double   x, y;
+    uint8_t  type;
+    bool     press;
+    bool     last; // of the events of its `at`
+};
+
+// The scheduled events of the run, as the events they send, in the order of their times.
+struct timeline {
+    struct event* items;
+    size_t        count, capacity, next;
+    uint64_t      start;
+    int           total; // the scheduled events
+    bool          started;
+    // Its events are being sent, so the waits inside the sending do not send more of them.
+    bool busy;
+    // The run has to stop, or an event failed: nothing more goes out.
+    bool stopped;
 };
 
 struct state {
@@ -111,9 +162,12 @@ struct state {
     uint64_t      pings, answered, awaited;
     int           sinceRoundTrip;
     uint64_t      lastMotion;
-    // Keys and buttons pressed and not released yet, in the order they were pressed.
-    uint32_t heldKeys[MAX_HELD], heldButtons[MAX_HELD];
-    int      heldKeyCount, heldButtonCount;
+    struct held   held[OWNERS];
+    // Who sends now: the timeline while its events go out, otherwise the actions.
+    enum owner owner;
+    // Presses that were not sent because the other owner held the key or the button already.
+    long            swallowed;
+    struct timeline timeline;
     // Loaded from the keyboard device for the actions that need it.
     struct xkb_context*       xkb;
     struct xkb_keymap*        keymap;
@@ -148,27 +202,33 @@ enum actionType {
     ACTION_TEXT,
     ACTION_SLEEP,
     ACTION_SYNC,
+    ACTION_KEYDOWN,
+    ACTION_KEYUP,
+    ACTION_AT,
 };
 
 static const struct {
     const char* name;
     const char* syntax;
 } actionSyntax[] = {
-    [ACTION_MOVE]   = {"move", "move X Y"},
-    [ACTION_CLICK]  = {"click", "click [BUTTON [COUNT [MODS]]], COUNT 1 to 3"},
-    [ACTION_DOWN]   = {"down", "down BUTTON"},
-    [ACTION_UP]     = {"up", "up BUTTON"},
-    [ACTION_PATH]   = {"path", "path N X1 Y1 ... XN YN [BUTTON [MODS]], N 2 to 4000, BUTTON also none"},
-    [ACTION_LOOK]   = {"look", "look DX DY [BUTTON], DX and DY up to 100000 and not both 0, BUTTON also none or auto"},
-    [ACTION_SCROLL] = {"scroll", "scroll DX DY"},
-    [ACTION_WHEEL]  = {"wheel", "wheel DX DY, whole notches up to 100"},
-    [ACTION_KEY]    = {"key", "key CODE"},
-    [ACTION_KEYS]   = {"keys", "keys CHORD [REPEAT], REPEAT 1 to 500"},
-    [ACTION_HOLD]   = {"hold", "hold CHORD MS, up to 3600000"},
-    [ACTION_TYPE]   = {"type", "type TEXT"},
-    [ACTION_TEXT]   = {"text", "text TEXT"},
-    [ACTION_SLEEP]  = {"sleep", "sleep MS, up to 3600000"},
-    [ACTION_SYNC]   = {"sync", "sync MIN MAX, MIN up to MAX up to 3600000"},
+    [ACTION_MOVE]    = {"move", "move X Y"},
+    [ACTION_CLICK]   = {"click", "click [BUTTON [COUNT [MODS]]], COUNT 1 to 3"},
+    [ACTION_DOWN]    = {"down", "down BUTTON"},
+    [ACTION_UP]      = {"up", "up BUTTON"},
+    [ACTION_PATH]    = {"path", "path N X1 Y1 ... XN YN [BUTTON [MODS]], N 2 to 4000, BUTTON also none"},
+    [ACTION_LOOK]    = {"look", "look DX DY [BUTTON], DX and DY up to 100000 and not both 0, BUTTON also none or auto"},
+    [ACTION_SCROLL]  = {"scroll", "scroll DX DY"},
+    [ACTION_WHEEL]   = {"wheel", "wheel DX DY, whole notches up to 100"},
+    [ACTION_KEY]     = {"key", "key CODE"},
+    [ACTION_KEYS]    = {"keys", "keys CHORD [REPEAT], REPEAT 1 to 500"},
+    [ACTION_HOLD]    = {"hold", "hold CHORD MS, up to 3600000"},
+    [ACTION_TYPE]    = {"type", "type TEXT"},
+    [ACTION_TEXT]    = {"text", "text TEXT"},
+    [ACTION_SLEEP]   = {"sleep", "sleep MS, up to 3600000"},
+    [ACTION_SYNC]    = {"sync", "sync MIN MAX, MIN up to MAX up to 3600000"},
+    [ACTION_KEYDOWN] = {"keydown", "keydown CHORD"},
+    [ACTION_KEYUP]   = {"keyup", "keyup CHORD"},
+    [ACTION_AT]      = {"at", "at MS EVENT, MS up to 3600000, EVENT one of keydown, keyup, down, up, move X Y [MS], look DX DY [MS], wheel and scroll"},
 };
 
 #define ACTION_TYPES (sizeof(actionSyntax) / sizeof(actionSyntax[0]))
@@ -188,12 +248,14 @@ struct action {
     long            count;     // clicks, repeats, points of path or milliseconds, the least of sync
     long            limit;     // the most milliseconds of sync
     long            dx, dy;    // wheel notches
-    const char*     text;      // the text of type and text, the chord of keys and hold
+    const char*     text;      // the text of type and text, the chord of keys, hold, keydown and keyup
     char**          points;    // the coordinates of path, X1 Y1 X2 Y2 and so on, checked by parseAction
     const char*     mods;      // the modifiers of click and path
-    struct chord    chord;     // the chord of keys and hold, the modifiers of click and path
+    struct chord    chord;     // the chord of keys, hold, keydown and keyup, the modifiers of click and path
     struct steps    steps;     // the keys of type and text
     long            keysAt;    // the keys sent before the action started, or -1
+    long            at;        // the milliseconds of the `at` that schedules it, or -1 for an action that runs in order
+    long            duration;  // the milliseconds that a scheduled move or look takes, or -1
 };
 
 // The first failure, which decides the exit status and the JSON error.
@@ -251,6 +313,14 @@ static void help(void) {
           "  type TEXT                         Type text with key tags and escapes.\n"
           "  text TEXT                         Type literal text without tags or escapes.\n"
           "  sleep MS                          Wait 0 to 3600000 milliseconds.\n"
+          "  keydown CHORD / keyup CHORD       Press / release the keys of a chord.\n"
+          "  at MS EVENT                       Schedule an event MS milliseconds after the\n"
+          "                                    start, 0 to 3600000, beside the actions,\n"
+          "                                    which run in order. EVENT is keydown,\n"
+          "                                    keyup, down, up, wheel, scroll,\n"
+          "                                    move X Y [MS], which glides for MS from the\n"
+          "                                    scheduled move before it, or\n"
+          "                                    look DX DY [MS], which turns for MS.\n"
           "  sync MIN MAX                      Print {\"sync\":N} after the server processes\n"
           "                                    the N preceding actions, then wait for a\n"
           "                                    line with N on stdin, at least MIN and at\n"
@@ -271,7 +341,8 @@ static void help(void) {
           "  <wait:MS>           Wait 0 to 3600000 milliseconds.\n"
           "  <settle>            Wait 300 milliseconds.\n"
           "  \\<                  Type a literal <. Unknown tags remain literal text.\n\n"
-          "Every action is checked before any input is sent. Held input is released\n"
+          "Every action is checked before any input is sent. Scheduled events and\n"
+          "actions each release only what they pressed. Held input is released\n"
           "when the batch ends or fails. A closed window's remaining releases count\n"
           "as done if the server confirmed all events sent before it closed.\n\n"
           "Exit codes:\n"
@@ -316,14 +387,16 @@ static void forgetDevice(struct state* s, struct ei_device* device) {
     const bool     pointer   = device == s->pointer;
     const uint64_t sent      = pointer ? s->sent.pointerFrames : s->sent.frames - s->sent.pointerFrames;
     const uint64_t confirmed = pointer ? s->confirmed.pointerFrames : s->confirmed.frames - s->confirmed.pointerFrames;
-    if (sent != confirmed || (pointer ? s->heldButtonCount : s->heldKeyCount))
-        s->lost = true;
+    for (int owner = 0; owner < OWNERS; ++owner) {
+        int* held = pointer ? &s->held[owner].buttonCount : &s->held[owner].keyCount;
+        if (sent != confirmed || *held)
+            s->lost = true;
+        *held = 0;
+    }
     if (pointer) {
-        s->heldButtonCount = 0;
-        s->pointer         = NULL;
-        s->pointerReady    = false;
+        s->pointer      = NULL;
+        s->pointerReady = false;
     } else {
-        s->heldKeyCount  = 0;
         s->keyboard      = NULL;
         s->keyboardReady = false;
     }
@@ -418,8 +491,11 @@ static bool connected(struct state* s) {
     return !s->disconnected;
 }
 
+static void serviceTimeline(struct state* s);
+static uint64_t timelineDue(const struct state* s);
+
 // Handles server events until done() is true, the server disconnects, or the deadline passes, which a signal brings
-// forward to CANCEL_MS after it.
+// forward to CANCEL_MS after it. The scheduled events that come due meanwhile go out, see serviceTimeline.
 static bool pump(struct state* s, uint64_t deadline, bool (*done)(const struct state*)) {
     struct pollfd pfd = {.fd = ei_get_fd(s->ei), .events = POLLIN};
 
@@ -429,6 +505,7 @@ static bool pump(struct state* s, uint64_t deadline, bool (*done)(const struct s
             handleEvent(s, event);
             ei_event_unref(event);
         }
+        serviceTimeline(s);
         if (done(s))
             return true;
         const uint64_t now = nowNs();
@@ -436,7 +513,8 @@ static bool pump(struct state* s, uint64_t deadline, bool (*done)(const struct s
             deadline = cancelledAt + MS(CANCEL_MS);
         if (s->disconnected || now >= deadline)
             return false;
-        const uint64_t  left    = deadline - now;
+        const uint64_t  due = timelineDue(s), wake = due < deadline ? due : deadline;
+        const uint64_t  left    = wake > now ? wake - now : 0;
         struct timespec timeout = {.tv_sec = left / 1000000000u, .tv_nsec = left % 1000000000u};
         if (ppoll(&pfd, 1, &timeout, &waitMask) < 0 && errno != EINTR)
             return false;
@@ -459,9 +537,9 @@ static bool signalled(void) {
     return cancelled;
 }
 
-// Whether the actions have to stop.
+// Whether the run has to stop: also when an event of the timeline failed.
 static bool interrupted(const struct state* s) {
-    return signalled() || s->disconnected || s->stalled || s->paused || s->lost;
+    return signalled() || s->disconnected || s->stalled || s->paused || s->lost || s->timeline.stopped;
 }
 
 static bool pointerBack(const struct state* s) {
@@ -499,6 +577,8 @@ static void frame(struct state* s, struct ei_device* device) {
     ++s->sent.frames;
     if (device == s->pointer)
         ++s->sent.pointerFrames;
+    if (s->owner == OWNER_TIMELINE)
+        ++s->sent.timelineFrames;
     // libei 1.6 crashes on a ping after a failed send has closed its socket.
     if (!connected(s))
         return;
@@ -540,6 +620,26 @@ static bool track(uint32_t* held, int* count, uint32_t code, bool press) {
     return true;
 }
 
+static bool holds(const uint32_t* held, int count, uint32_t code) {
+    for (int i = 0; i < count; ++i)
+        if (held[i] == code)
+            return true;
+    return false;
+}
+
+// Notes a press or a release of the owner that sends now. *send is false while the other owner holds the key or the
+// button: its press went out already, and its release waits for that owner's. A press that is not sent is counted,
+// since the app sees none for it, as for the click of a button that the timeline holds.
+static bool claim(struct state* s, bool button, uint32_t code, bool press, bool* send) {
+    struct held*       mine  = &s->held[s->owner];
+    const struct held* other = &s->held[s->owner == OWNER_ACTIONS ? OWNER_TIMELINE : OWNER_ACTIONS];
+    if (!track(button ? mine->buttons : mine->keys, button ? &mine->buttonCount : &mine->keyCount, code, press))
+        return false;
+    *send = !(button ? holds(other->buttons, other->buttonCount, code) : holds(other->keys, other->keyCount, code));
+    s->swallowed += press && !*send;
+    return true;
+}
+
 static bool useKeyboard(struct state* s) {
     if (interrupted(s))
         return false;
@@ -568,13 +668,14 @@ static bool usePointer(struct state* s) {
 
 // Presses of keys that count are the progress of keys, type and text; modifiers do not count.
 static bool sendKey(struct state* s, uint32_t code, bool press, bool counts) {
-    if (!useKeyboard(s))
+    bool send;
+    if (!useKeyboard(s) || !claim(s, false, code, press, &send))
         return false;
-    if (!track(s->heldKeys, &s->heldKeyCount, code, press))
-        return false;
-    ei_device_keyboard_key(s->keyboard, code, press);
     s->sent.keys += press && counts;
-    frame(s, s->keyboard);
+    if (send) {
+        ei_device_keyboard_key(s->keyboard, code, press);
+        frame(s, s->keyboard);
+    }
     return !interrupted(s);
 }
 
@@ -627,35 +728,106 @@ static bool sendRelative(struct state* s, double dx, double dy) {
 }
 
 static bool sendButton(struct state* s, uint32_t button, bool press) {
-    // A press right after motion can reach the application before it has handled the motion.
-    if (press && s->pace && s->lastMotion && !waitUntil(s, s->lastMotion + MS(MOTION_PRESS_MS)))
+    // A press right after motion can reach the application before it has handled the motion. A scheduled press comes
+    // at its time.
+    if (press && s->pace && s->owner == OWNER_ACTIONS && s->lastMotion && !waitUntil(s, s->lastMotion + MS(MOTION_PRESS_MS)))
         return false;
-    if (!usePointer(s))
+    bool send;
+    if (!usePointer(s) || !claim(s, true, button, press, &send))
         return false;
-    if (!track(s->heldButtons, &s->heldButtonCount, button, press))
-        return false;
-    ei_device_button_button(s->pointer, button, press);
-    frame(s, s->pointer);
+    if (send) {
+        ei_device_button_button(s->pointer, button, press);
+        frame(s, s->pointer);
+    }
     return !interrupted(s);
 }
 
-// Releases every key and button still pressed, also after a failure or a signal. Buttons go first, as at the end of a
-// click or path, so that the modifiers held around them still apply to the release.
-static void releaseAll(struct state* s) {
-    while (s->heldButtonCount) {
-        const uint32_t button = s->heldButtons[--s->heldButtonCount];
-        if (s->pointerReady && !s->disconnected) {
-            ei_device_button_button(s->pointer, button, false);
+// Lets go of the buttons or the keys that an owner still holds, unless the other owner holds them too.
+static void releaseHeld(struct state* s, enum owner owner, bool buttons) {
+    const enum owner sending = s->owner;
+    struct held*     mine    = &s->held[owner];
+    int*             count   = buttons ? &mine->buttonCount : &mine->keyCount;
+    s->owner                 = owner;
+    while (*count) {
+        const uint32_t code = (buttons ? mine->buttons : mine->keys)[*count - 1];
+        bool           send = false;
+        claim(s, buttons, code, false, &send);
+        if (!send || s->disconnected)
+            continue;
+        if (buttons && s->pointerReady) {
+            ei_device_button_button(s->pointer, code, false);
             frame(s, s->pointer);
-        }
-    }
-    while (s->heldKeyCount) {
-        const uint32_t code = s->heldKeys[--s->heldKeyCount];
-        if (s->keyboardReady && !s->disconnected) {
+        } else if (!buttons && s->keyboardReady) {
             ei_device_keyboard_key(s->keyboard, code, false);
             frame(s, s->keyboard);
         }
     }
+    s->owner = sending;
+}
+
+// Releases every key and button that an owner still holds. Buttons go first, as at the end of a click or path, so
+// that the modifiers held around them still apply to the release.
+static void releaseOwner(struct state* s, enum owner owner) {
+    releaseHeld(s, owner, true);
+    releaseHeld(s, owner, false);
+}
+
+// Releases every key and button still pressed, also after a failure or a signal.
+static void releaseAll(struct state* s) {
+    for (int buttons = 1; buttons >= 0; --buttons)
+        for (int owner = 0; owner < OWNERS; ++owner)
+            releaseHeld(s, owner, buttons);
+}
+
+// Sends an event of the timeline in a frame of its own.
+static bool sendEvent(struct state* s, const struct event* e) {
+    switch (e->type) {
+        case EVENT_KEY: return sendKey(s, e->code, e->press, false);
+        case EVENT_BUTTON: return sendButton(s, e->code, e->press);
+        // A point that has left the regions since it was checked, as after a resize, is skipped, as libei would.
+        case EVENT_MOTION: return sendMotion(s, e->x, e->y, false);
+        case EVENT_RELATIVE: return sendRelative(s, e->x, e->y);
+        default: break;
+    }
+    if (!usePointer(s))
+        return false;
+    if (e->type == EVENT_NOTCH)
+        ei_device_scroll_discrete(s->pointer, (int32_t)e->x, (int32_t)e->y);
+    else if (e->type == EVENT_SCROLL)
+        ei_device_scroll_delta(s->pointer, e->x, e->y);
+    else
+        ei_device_scroll_stop(s->pointer, e->x != 0, e->y != 0);
+    frame(s, s->pointer);
+    return !interrupted(s);
+}
+
+// When the next event of the timeline is due, or never.
+static uint64_t timelineDue(const struct state* s) {
+    const struct timeline* t = &s->timeline;
+    return t->started && !t->busy && !t->stopped && t->next < t->count ? t->start + t->items[t->next].at : UINT64_MAX;
+}
+
+// Sends the events of the timeline that are due. Every wait calls it, so they go out at their times while an action
+// waits, as it does between its own events, and between two actions. Not from a wait inside the sending itself.
+static void serviceTimeline(struct state* s) {
+    struct timeline* t = &s->timeline;
+    if (!t->started || t->busy || t->stopped)
+        return;
+    // Also from a wait inside a release of what an owner holds, which sends as that owner.
+    const enum owner sending = s->owner;
+    t->busy                  = true;
+    s->owner                 = OWNER_TIMELINE;
+    while (t->next < t->count && nowNs() >= t->start + t->items[t->next].at) {
+        const struct event* e = &t->items[t->next];
+        if (interrupted(s) || !sendEvent(s, e)) {
+            t->stopped = true;
+            break;
+        }
+        ++t->next;
+        s->sent.scheduled += e->last;
+    }
+    s->owner = sending;
+    t->busy  = false;
 }
 
 // Modifiers go down one per frame, before the key or button they modify.
@@ -1373,25 +1545,50 @@ static bool parseMods(struct action* a, const char* mods) {
     return !a->mods || checkChord(a->mods, true);
 }
 
+// Whether `at` can schedule an action: those that send one event, and a move or a look, which then take a time.
+static bool schedulable(int type) {
+    return type == ACTION_KEYDOWN || type == ACTION_KEYUP || type == ACTION_DOWN || type == ACTION_UP || type == ACTION_MOVE || type == ACTION_LOOK || type == ACTION_WHEEL ||
+        type == ACTION_SCROLL;
+}
+
 // Parses the action at argv[0]; returns the number of arguments it takes, or 0 for an invalid action, which it reports.
-static int parseAction(int argc, char** argv, struct action* a) {
+// scheduled: it follows an `at`, so a move and a look take the milliseconds they last where a look takes its button.
+static int parseActionAs(int argc, char** argv, struct action* a, bool scheduled) {
     const int type = findActionType(argv[0]);
     if (type < 0) {
         fail("invalid_arguments", "invalid action at '%s'", argv[0]);
         return 0;
     }
-    *a = (struct action){.type = type, .code = BTN_LEFT, .count = 1, .keysAt = -1};
+    if (scheduled && !schedulable(type)) {
+        fail("invalid_arguments", "at schedules keydown, keyup, down, up, move, look, wheel or scroll, not %s", argv[0]);
+        return 0;
+    }
+    *a = (struct action){.type = type, .code = BTN_LEFT, .count = 1, .keysAt = -1, .at = -1, .duration = -1};
     // The arguments each action requires, which are all checked below; optional ones are checked as they come.
     // path requires N here, and its points below.
-    static const int required[ACTION_TYPES] = {
-        [ACTION_MOVE] = 2, [ACTION_DOWN] = 1, [ACTION_UP] = 1,   [ACTION_PATH] = 1, [ACTION_LOOK] = 2, [ACTION_SCROLL] = 2, [ACTION_WHEEL] = 2,
-        [ACTION_KEY] = 1,  [ACTION_KEYS] = 1, [ACTION_HOLD] = 2, [ACTION_TYPE] = 1, [ACTION_TEXT] = 1, [ACTION_SLEEP] = 1,  [ACTION_SYNC] = 2};
-    unsigned long code;
-    char*         end = NULL;
-    int           i   = 1 + required[type];
-    bool          ok  = argc >= i;
+    static const int required[ACTION_TYPES] = {[ACTION_MOVE] = 2,  [ACTION_DOWN] = 1, [ACTION_UP] = 1,      [ACTION_PATH] = 1,  [ACTION_LOOK] = 2, [ACTION_SCROLL] = 2,
+                                               [ACTION_WHEEL] = 2, [ACTION_KEY] = 1,  [ACTION_KEYS] = 1,    [ACTION_HOLD] = 2,  [ACTION_TYPE] = 1, [ACTION_TEXT] = 1,
+                                               [ACTION_SLEEP] = 1, [ACTION_SYNC] = 2, [ACTION_KEYDOWN] = 1, [ACTION_KEYUP] = 1, [ACTION_AT] = 2};
+    unsigned long    code;
+    char*            end = NULL;
+    int              i   = 1 + required[type];
+    bool             ok  = argc >= i;
     switch (ok ? (int)a->type : -1) {
+        case ACTION_AT: {
+            long at;
+            if (!parseCount(argv[1], 0, MAX_SLEEP_MS, &at)) {
+                ok = false;
+                break;
+            }
+            const int used = parseActionAs(argc - 2, argv + 2, a, true);
+            a->at          = at;
+            return used ? used + 2 : 0;
+        }
         case ACTION_MOVE:
+            ok = parseDouble(argv[1], &a->x) && parseDouble(argv[2], &a->y);
+            if (ok && scheduled && hasOptional(argc, argv, i))
+                ok = parseCount(argv[i++], 0, MAX_SLEEP_MS, &a->duration);
+            break;
         case ACTION_SCROLL: ok = parseDouble(argv[1], &a->x) && parseDouble(argv[2], &a->y); break;
         case ACTION_PATH:
             ok        = parseCount(argv[1], 2, MAX_PATH_POINTS, &a->count) && argc >= (i = 2 + 2 * a->count);
@@ -1408,7 +1605,9 @@ static int parseAction(int argc, char** argv, struct action* a) {
         case ACTION_LOOK:
             ok      = parseDouble(argv[1], &a->x) && parseDouble(argv[2], &a->y) && fabs(a->x) <= MAX_LOOK && fabs(a->y) <= MAX_LOOK && (a->x != 0 || a->y != 0);
             a->code = 0;
-            if (ok && hasOptional(argc, argv, i)) {
+            if (ok && scheduled && hasOptional(argc, argv, i))
+                ok = parseCount(argv[i++], 0, MAX_SLEEP_MS, &a->duration);
+            else if (ok && hasOptional(argc, argv, i)) {
                 const char* button = argv[i++];
                 a->automatic       = !strcmp(button, "auto");
                 ok                 = a->automatic || !strcmp(button, "none") || parseButton(button, &a->code);
@@ -1434,6 +1633,8 @@ static int parseAction(int argc, char** argv, struct action* a) {
                 ok = parseCount(argv[i++], 1, MAX_REPEAT, &a->count);
             break;
         case ACTION_HOLD: ok = checkChord(a->text = argv[1], false) && parseCount(argv[2], 0, MAX_SLEEP_MS, &a->count); break;
+        case ACTION_KEYDOWN:
+        case ACTION_KEYUP: ok = checkChord(a->text = argv[1], false); break;
         case ACTION_TYPE: a->text = argv[1]; break;
         case ACTION_TEXT:
             if (!(ok = validUtf8(a->text = argv[1])))
@@ -1446,8 +1647,12 @@ static int parseAction(int argc, char** argv, struct action* a) {
     if (ok)
         return i;
     if (!failure.code)
-        fail("invalid_arguments", "invalid arguments for %s, expected %s", argv[0], actionSyntax[type].syntax);
+        fail("invalid_arguments", "invalid arguments for %s, expected %s", argv[0], actionSyntax[scheduled ? ACTION_AT : type].syntax);
     return 0;
+}
+
+static int parseAction(int argc, char** argv, struct action* a) {
+    return parseActionAs(argc, argv, a, false);
 }
 
 static double pathX(const struct action* a, long i) {
@@ -1505,8 +1710,148 @@ static double lookAt(double distance, long step, long steps) {
     return step == steps ? round(distance * grid) / grid : round(distance * step / steps * grid) / grid;
 }
 
+static bool addEvent(struct timeline* t, uint64_t at, struct event e) {
+    if (t->count == MAX_EVENTS) {
+        fail("invalid_arguments", "the scheduled events send more than %d events", MAX_EVENTS);
+        return false;
+    }
+    if (t->count == t->capacity) {
+        const size_t  capacity = t->capacity ? 2 * t->capacity : 64;
+        struct event* items    = realloc(t->items, capacity * sizeof(*items));
+        if (!items) {
+            fail("out_of_memory", "out of memory");
+            return false;
+        }
+        t->items    = items;
+        t->capacity = capacity;
+    }
+    e.at                 = at;
+    e.sequence           = t->count;
+    t->items[t->count++] = e;
+    return true;
+}
+
+static int compareEvents(const void* a, const void* b) {
+    const struct event *x = a, *y = b;
+    if (x->at != y->at)
+        return x->at < y->at ? -1 : 1;
+    return x->sequence < y->sequence ? -1 : x->sequence > y->sequence;
+}
+
+// Turns the resolved scheduled actions into the events of the timeline, in the order of their times, and of the command
+// line for those of one time. The keys of a keydown go down in one go at its time, its modifiers first, and those of a
+// keyup come up in reverse. A move with a time glides from where the scheduled move before it ended, in steps
+// DRAG_STEP_MS apart, and without one it jumps. A look turns in steps of that pace, by default as an action's does, the
+// first at once. Moves and looks take turns, as the pointer is one. On a failure, *bad is the index of the action.
+static bool compileTimeline(struct state* s, const struct action* scheduled, int count, int* bad) {
+    struct timeline* t = &s->timeline;
+    t->total           = count;
+    int* order         = count ? malloc(count * sizeof(*order)) : NULL;
+    if (count && !order) {
+        fail("out_of_memory", "out of memory");
+        *bad = 0;
+        return false;
+    }
+    // By time, and by their place on the command line among those of one time.
+    for (int i = 0; i < count; ++i) {
+        int j = i;
+        for (; j > 0 && scheduled[order[j - 1]].at > scheduled[i].at; --j)
+            order[j] = order[j - 1];
+        order[j] = i;
+    }
+    uint64_t busyUntil = 0;
+    bool     placed = false, ok = true;
+    double   fromX = 0, fromY = 0;
+    for (int n = 0; ok && n < count; ++n) {
+        const struct action* a     = &scheduled[order[n]];
+        const uint64_t       at    = MS(a->at);
+        const size_t         first = t->count;
+        *bad                       = order[n];
+        if ((a->type == ACTION_MOVE || a->type == ACTION_LOOK) && at < busyUntil) {
+            fail("invalid_arguments", "the %s at %ld ms starts before the move or look before it has ended, at %llu ms", actionSyntax[a->type].name, a->at,
+                 (unsigned long long)(busyUntil / MS(1)));
+            ok = false;
+            break;
+        }
+        switch (a->type) {
+            case ACTION_KEYDOWN:
+                for (int i = 0; ok && i < a->chord.modCount; ++i)
+                    ok = addEvent(t, at, (struct event){.type = EVENT_KEY, .code = a->chord.mods[i], .press = true});
+                ok = ok && addEvent(t, at, (struct event){.type = EVENT_KEY, .code = a->chord.code, .press = true});
+                break;
+            case ACTION_KEYUP:
+                ok = addEvent(t, at, (struct event){.type = EVENT_KEY, .code = a->chord.code});
+                for (int i = a->chord.modCount - 1; ok && i >= 0; --i)
+                    ok = addEvent(t, at, (struct event){.type = EVENT_KEY, .code = a->chord.mods[i]});
+                break;
+            case ACTION_DOWN:
+            case ACTION_UP: ok = addEvent(t, at, (struct event){.type = EVENT_BUTTON, .code = a->code, .press = a->type == ACTION_DOWN}); break;
+            case ACTION_MOVE: {
+                const long steps = a->duration > 0 ? (a->duration + DRAG_STEP_MS - 1) / DRAG_STEP_MS : 1;
+                if (a->duration > 0 && !placed) {
+                    fail("invalid_arguments", "the move at %ld ms takes time, so it starts where the scheduled move before it ended, and there is none", a->at);
+                    ok = false;
+                    break;
+                }
+                for (long j = 1; ok && j <= steps; ++j) {
+                    const bool end = j == steps;
+                    ok             = addEvent(t, at + (a->duration > 0 ? MS(a->duration) * j / steps : 0),
+                                              (struct event){.type = EVENT_MOTION, .x = end ? a->x : fromX + (a->x - fromX) * j / steps, .y = end ? a->y : fromY + (a->y - fromY) * j / steps});
+                }
+                busyUntil = at + MS(a->duration > 0 ? a->duration : 0);
+                fromX     = a->x;
+                fromY     = a->y;
+                placed    = true;
+                break;
+            }
+            case ACTION_LOOK: {
+                const long steps    = a->duration < 0 ? lookSteps(a) : a->duration / DRAG_STEP_MS + 1;
+                const long duration = a->duration < 0 ? (steps - 1) * DRAG_STEP_MS : a->duration;
+                double     x = 0, y = 0;
+                for (long j = 1; ok && j <= steps; ++j) {
+                    const double toX = lookAt(a->x, j, steps), toY = lookAt(a->y, j, steps);
+                    if (toX != x || toY != y)
+                        ok = addEvent(t, at + (steps > 1 ? MS(duration) * (j - 1) / (steps - 1) : 0), (struct event){.type = EVENT_RELATIVE, .x = toX - x, .y = toY - y});
+                    x = toX;
+                    y = toY;
+                }
+                busyUntil = at + MS(duration);
+                // An unlocked pointer moves with the look, by as much as its window lets it.
+                placed = false;
+                break;
+            }
+            case ACTION_WHEEL: {
+                const long notches[2] = {labs(a->dx), labs(a->dy)};
+                long       sent       = 0;
+                for (long i = 0; ok && (i < notches[0] || i < notches[1]); ++i)
+                    for (int axis = 0; ok && axis < 2; ++axis) {
+                        if (i >= notches[axis])
+                            continue;
+                        const double value = (axis ? a->dy : a->dx) < 0 ? -120 : 120;
+                        ok                 = addEvent(t, at + MS(WHEEL_GAP_MS) * sent++, (struct event){.type = EVENT_NOTCH, .x = axis ? 0 : value, .y = axis ? value : 0});
+                    }
+                break;
+            }
+            case ACTION_SCROLL:
+                ok =
+                    addEvent(t, at, (struct event){.type = EVENT_SCROLL, .x = a->x, .y = a->y}) && addEvent(t, at, (struct event){.type = EVENT_SCROLL_STOP, .x = a->x, .y = a->y});
+                break;
+            default: break;
+        }
+        if (ok && t->count == first) {
+            fail("invalid_arguments", "the %s at %ld ms sends nothing", actionSyntax[a->type].name, a->at);
+            ok = false;
+        } else if (ok)
+            t->items[t->count - 1].last = true;
+    }
+    free(order);
+    if (ok)
+        qsort(t->items, t->count, sizeof(*t->items), compareEvents);
+    return ok;
+}
+
 static bool needsKeymap(const struct action* a) {
-    return a->type == ACTION_KEYS || a->type == ACTION_HOLD || a->type == ACTION_TYPE || a->type == ACTION_TEXT || a->mods;
+    return a->type == ACTION_KEYS || a->type == ACTION_HOLD || a->type == ACTION_KEYDOWN || a->type == ACTION_KEYUP || a->type == ACTION_TYPE || a->type == ACTION_TEXT || a->mods;
 }
 
 // Checks an action against the keymap and the pointer region, which the server sends after connecting.
@@ -1527,7 +1872,9 @@ static bool resolveAction(struct state* s, struct action* a) {
             }
             break;
         case ACTION_KEYS:
-        case ACTION_HOLD: return resolveChord(s, a->text, false, &a->chord);
+        case ACTION_HOLD:
+        case ACTION_KEYDOWN:
+        case ACTION_KEYUP: return resolveChord(s, a->text, false, &a->chord);
         case ACTION_TYPE: return parseText(s, a->text, &a->steps);
         case ACTION_TEXT: return parseLiteral(s, a->text, &a->steps);
         default: break;
@@ -1687,6 +2034,7 @@ static bool awaitAnswer(struct state* s, const struct action* a) {
             handleEvent(s, event);
             ei_event_unref(event);
         }
+        serviceTimeline(s);
         if (interrupted(s))
             return false;
         const bool     answered = answers.closed || answers.last >= number;
@@ -1695,8 +2043,9 @@ static bool awaitAnswer(struct state* s, const struct action* a) {
             answeredLocked = answers.locked == number;
             return true;
         }
-        fds[1].fd               = answered ? -1 : STDIN_FILENO;
-        const uint64_t  left    = until - now;
+        fds[1].fd           = answered ? -1 : STDIN_FILENO;
+        const uint64_t  due = timelineDue(s), wake = due < until ? due : until;
+        const uint64_t  left    = wake > now ? wake - now : 0;
         struct timespec timeout = {.tv_sec = left / 1000000000u, .tv_nsec = left % 1000000000u};
         if (ppoll(fds, 2, &timeout, &waitMask) < 0 && errno != EINTR)
             return false;
@@ -1778,6 +2127,7 @@ static long pacedTime(const struct state* s, const struct action* actions, int t
                     ms += pace * (a->count * (mods + CHORD_HOLD_MS) + (a->count - 1) * CHORD_GAP_MS);
                 break;
             case ACTION_HOLD: ms += pace * mods + a->count; break;
+            case ACTION_KEYDOWN: ms += pace * mods; break;
             case ACTION_TYPE:
             case ACTION_TEXT:
                 for (size_t j = 0; j < a->steps.count; ++j) {
@@ -1819,6 +2169,10 @@ static bool runAction(struct state* s, const struct action* a) {
         case ACTION_TEXT: return typeSteps(s, &a->steps);
         case ACTION_SLEEP: return waitUntil(s, nowNs() + MS(a->count));
         case ACTION_SYNC: return awaitAnswer(s, a);
+        // The keys of the chord go down in order and stay down, and come up in reverse.
+        case ACTION_KEYDOWN: return pressMods(s, &a->chord, CHORD_MOD_MS) && sendKey(s, a->chord.code, true, false);
+        case ACTION_KEYUP: return sendKey(s, a->chord.code, false, false) && releaseMods(s, &a->chord);
+        case ACTION_AT: break;
     }
     return false;
 }
@@ -1845,6 +2199,14 @@ static void printJsonString(const char* text) {
     putchar('"');
 }
 
+// What became of the scheduled events, for the outcome of a run that has some: how many there are, how many the plugin
+// confirmed whole, the index among them of the one that failed its check, or -1, and the presses that were not sent
+// because the other of the actions and the timeline held the key or the button already.
+static struct {
+    int  total, done, failedIndex;
+    long swallowed;
+} scheduledOutcome = {.failedIndex = -1};
+
 static void printOutcome(int done, int total, int failedIndex, const char* delivery, long keys) {
     printf("{\"ok\":%s,\"done\":%d,\"total\":%d,\"failedIndex\":", failure.code ? "false" : "true", done, total);
     failedIndex < 0 ? printf("null") : printf("%d", failedIndex);
@@ -1853,6 +2215,11 @@ static void printOutcome(int done, int total, int failedIndex, const char* deliv
     if (budgetMs >= 0) {
         printf(",\"paceMs\":");
         pacedMs < 0 ? printf("null") : printf("%ld", pacedMs);
+    }
+    if (scheduledOutcome.total) {
+        printf(",\"timeline\":{\"total\":%d,\"done\":%d,\"failedIndex\":", scheduledOutcome.total, scheduledOutcome.done);
+        scheduledOutcome.failedIndex < 0 ? printf("null") : printf("%d", scheduledOutcome.failedIndex);
+        printf(",\"swallowed\":%ld}", scheduledOutcome.swallowed);
     }
     printf(",\"compose\":");
     if (composed) {
@@ -1930,24 +2297,38 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    // Every action is parsed before connecting, so invalid ones fail without a server.
-    struct action* actions = calloc(argc - first + 1, sizeof(*actions));
-    int            total   = 0;
-    for (int i = first; actions && i < argc; ++total) {
-        const int used = parseAction(argc - i, argv + i, &actions[total]);
+    // Every action is parsed before connecting, so invalid ones fail without a server. Those that an `at` schedules go
+    // to the timeline, and the others run in order.
+    struct action* actions   = calloc(argc - first + 1, sizeof(*actions));
+    struct action* scheduled = calloc(argc - first + 1, sizeof(*scheduled));
+    int            total = 0, timed = 0;
+    for (int i = first; actions && scheduled && i < argc;) {
+        struct action a;
+        const int     used = parseAction(argc - i, argv + i, &a);
         if (!used) {
+            const bool at = !strcmp(argv[i], "at");
             usage(stderr);
+            scheduledOutcome.total       = timed + at;
+            scheduledOutcome.failedIndex = at ? timed : -1;
             if (json)
-                printOutcome(0, total + 1, total, "none", -1);
+                printOutcome(0, total + !at, at ? -1 : total, "none", -1);
             free(actions);
+            free(scheduled);
             return 2;
         }
+        if (a.at >= 0)
+            scheduled[timed++] = a;
+        else
+            actions[total++] = a;
         i += used;
     }
-    if (!actions) {
+    scheduledOutcome.total = timed;
+    if (!actions || !scheduled) {
         fail("out_of_memory", "out of memory");
         if (json)
             printOutcome(0, 0, -1, "none", -1);
+        free(actions);
+        free(scheduled);
         return 1;
     }
 
@@ -1973,6 +2354,7 @@ int main(int argc, char** argv) {
         if (json)
             printOutcome(0, total, -1, "none", -1);
         free(actions);
+        free(scheduled);
         return 1;
     }
     ei_configure_name(s.ei, "hyprmasq-input");
@@ -1990,14 +2372,27 @@ int main(int argc, char** argv) {
     } else if (cancelled)
         fail("cancelled", "stopped by a signal");
     else {
-        // Nothing is sent before every action has been checked.
+        // Nothing is sent before every action has been checked, and every scheduled one.
+        int invalidScheduled = -1;
         for (int i = 0; i < total && invalidIndex < 0; ++i)
             if (!resolveAction(&s, &actions[i]))
                 invalidIndex = i;
-        running = invalidIndex < 0;
-        // Actions that the budget cannot fit would be stopped part-way, so none of them is sent.
+        for (int i = 0; i < timed && invalidIndex < 0 && invalidScheduled < 0; ++i)
+            if (!resolveAction(&s, &scheduled[i]))
+                invalidScheduled = i;
+        if (invalidIndex < 0 && invalidScheduled < 0) {
+            int bad = -1;
+            if (!compileTimeline(&s, scheduled, timed, &bad))
+                invalidScheduled = bad;
+        }
+        scheduledOutcome.failedIndex = invalidScheduled;
+        running                      = invalidIndex < 0 && invalidScheduled < 0;
+        // Actions that the budget cannot fit would be stopped part-way, so none of them is sent. The scheduled events
+        // take until the last of them.
         if (running && budgetMs >= 0) {
-            pacedMs         = pacedTime(&s, actions, total);
+            pacedMs = pacedTime(&s, actions, total);
+            if (s.timeline.count && (long)(s.timeline.items[s.timeline.count - 1].at / MS(1)) > pacedMs)
+                pacedMs = s.timeline.items[s.timeline.count - 1].at / MS(1);
             const long left = budgetMs - (long)((nowNs() - started) / 1000000u);
             if (pacedMs > left) {
                 fail("too_long", "the actions take at least %ld ms at their pace, more than the %ld ms left of the budget", pacedMs, left > 0 ? left : 0);
@@ -2006,7 +2401,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    uint64_t lastEnd = 0;
+    // The timeline's clock starts with the first action.
+    s.timeline.start   = nowNs();
+    s.timeline.started = running;
+    uint64_t lastEnd   = 0;
     for (int i = 0; running && i < total; ++i) {
         // The gap counts from the end of the action before, also across a sync, which takes its place.
         if (i && s.pace && actions[i].type != ACTION_SYNC && !waitUntil(&s, lastEnd + MS(ACTION_GAP_MS)))
@@ -2014,9 +2412,10 @@ int main(int argc, char** argv) {
         actions[i].keysAt = s.sent.keys;
         if (!runAction(&s, &actions[i]))
             break;
-        // The last action takes along whatever is still pressed, so the sender leaves nothing held.
+        // The last action takes along whatever the actions still hold, so the sender leaves nothing held. What the
+        // timeline holds stays for its own releases.
         if (i == total - 1)
-            releaseAll(&s);
+            releaseOwner(&s, OWNER_ACTIONS);
         s.sent.actions = i + 1;
         s.releasing    = false;
         if (actions[i].type != ACTION_SYNC)
@@ -2024,15 +2423,28 @@ int main(int argc, char** argv) {
         if (!roundTrip(&s) || interrupted(&s))
             break;
     }
-    // Once every frame sent is confirmed, so are the actions that ran to their end, also when the connection ended
-    // before the round trip after the last of them.
-    if (s.confirmed.frames == s.sent.frames)
+    // The scheduled events that are left go out at their times once the actions have ended. Then the timeline lets go
+    // of what it still holds, as the last action does.
+    if (running && s.sent.actions == total && !interrupted(&s)) {
+        while (s.timeline.next < s.timeline.count && waitUntil(&s, s.timeline.start + s.timeline.items[s.timeline.next].at))
+            ;
+        if (timed && !interrupted(&s)) {
+            releaseOwner(&s, OWNER_TIMELINE);
+            roundTrip(&s);
+        }
+    }
+    // Once every frame that the actions sent is confirmed, so are the actions that ran to their end, also when the
+    // connection ended before the round trip after the last of them.
+    if (s.confirmed.frames - s.confirmed.timelineFrames == s.sent.frames - s.sent.timelineFrames)
         s.confirmed.actions = s.sent.actions;
+    // A scheduled event is done once the plugin has confirmed its last frame, and all of them once it has confirmed
+    // the releases that followed them.
+    const bool  timelineDone = s.confirmed.scheduled == timed && s.confirmed.timelineFrames == s.sent.timelineFrames;
 
     int         done = 0, failedIndex = invalidIndex;
     const char* delivery = "none";
     long        keys     = -1;
-    if (running && s.confirmed.actions < total) {
+    if (running && (s.confirmed.actions < total || !timelineDone)) {
         releaseAll(&s);
         // Devices removed with input in flight may also mean that the connection is ending, which a round trip shows.
         if (s.sent.frames != s.confirmed.frames || (s.lost && !s.disconnected))
@@ -2040,10 +2452,10 @@ int main(int argc, char** argv) {
         // When the server closes the connection after confirming every frame sent, as hyprmasq does when the input closed
         // the window, an action with only the releases of what it holds left to send counts as done: hyprmasq releases
         // what a sender holds when its connection ends.
-        if (!failure.code && !cancelled && !s.paused && s.disconnected && s.releasing && s.confirmed.frames == s.sent.frames)
+        if (!failure.code && !cancelled && !s.paused && s.disconnected && s.releasing && s.confirmed.frames == s.sent.frames && s.confirmed.actions < total)
             s.confirmed.actions = s.sent.actions + 1;
     }
-    if (running && s.confirmed.actions < total) {
+    if (running && (s.confirmed.actions < total || !timelineDone)) {
         if (failure.code)
             ; // reported where it happened
         else if (cancelled)
@@ -2061,8 +2473,11 @@ int main(int argc, char** argv) {
             fail("unconfirmed", "the server did not confirm the events");
     }
     if (running) {
-        done        = s.confirmed.actions;
-        failedIndex = failure.code ? done : -1;
+        done                       = s.confirmed.actions;
+        scheduledOutcome.done      = s.confirmed.scheduled;
+        scheduledOutcome.swallowed = s.swallowed;
+        // After all actions, only the timeline can have failed.
+        failedIndex = failure.code && done < total ? done : -1;
         if (!failure.code)
             delivery = "complete";
         // After a pause, the plugin dropped every frame it had not confirmed, so with none confirmed nothing arrived.
@@ -2109,6 +2524,8 @@ int main(int argc, char** argv) {
     for (int i = 0; i < total; ++i)
         free(actions[i].steps.items);
     free(actions);
+    free(scheduled);
+    free(s.timeline.items);
     if (s.compose)
         xkb_compose_table_unref(s.compose);
     if (s.keymap)
