@@ -81,6 +81,9 @@ namespace hyprmasq {
         // before a shortcut or function key had settled, which may have kept it from taking effect.
         uint64_t                     interrupted = 0;
         std::shared_ptr<SDragRecord> drags; // kept while the socket is open
+        // The pointer locks that the window's app has asked for since the socket opened, as the socket saw them: with
+        // every frame of pointer input, and every 16 ms while a sender is connected or input came in the last second.
+        uint64_t locks = 0;
         // Why the plugin last paused the socket's devices, which stops the sender with input_paused, or empty if it never
         // did: x11_focus, x11_unresponsive, user_button or user_key, see "Window state" in docs/automation.md.
         std::string lastPause;
@@ -96,6 +99,18 @@ namespace hyprmasq {
     // last, such as output that a terminal printed on its own, and has asked for a frame callback that it has not got.
     // It may have more to draw. Animation does not count. Main thread only.
     bool outdated(const PHLWINDOW& window);
+
+    // The pointer constraint that the window's app has asked for and that has not ended, whether or not it is active:
+    // a lock, which hides the pointer and keeps it in place while the app reads relative motion, as a game does to turn
+    // its camera, or a confinement to a region of the window. Hyprland activates one only for the window with the
+    // user's focus. A window's socket grants a lock while its emulated pointer is on the window, see "Relative motion"
+    // in docs/automation.md. Main thread only.
+    enum class ePointerLock : uint8_t {
+        NONE,
+        LOCKED,
+        CONFINED,
+    };
+    ePointerLock pointerLock(const PHLWINDOW& window);
 
     // Starts or renews the focus lease of a window with a socket for ms milliseconds, see "Focus lease" in docs/automation.md.
     std::expected<SLeaseState, SError> holdLease(const PHLWINDOW& window, int ms, const std::string& owner);

@@ -88,6 +88,8 @@ type Server struct {
 	mu sync.Mutex
 	// Windows whose lease this server started or renewed.
 	leased map[string]bool
+	// The windows, by address and stable_id, whose pointer lock a result of this session has explained, see tellsLock.
+	lockTold map[string]bool
 	// The tokens of this server's launches, by which the plugin names their windows, with the pid of the launched
 	// process, or 0 while the plugin has not named it. See launchedWindows.
 	tokens map[string]int
@@ -146,6 +148,7 @@ func New(cfg Config) *Server {
 		shotsPath: shots,
 		owner:     fmt.Sprintf("mcp-%d-%s", os.Getpid(), randomHex(4)),
 		leased:    map[string]bool{},
+		lockTold:  map[string]bool{},
 		tokens:    map[string]int{},
 		settled:   map[string]time.Time{},
 		pageRates: map[string]pageRate{},
@@ -337,12 +340,17 @@ var actionSchema = json.RawMessage(`{"type":"array","minItems":1,"maxItems":6,"i
 var actionsDescription = "Run in order. An empty list waits for a change since the shot, then captures.\n" +
 	"An array that starts with a number is a click, [x,y,button?,count?,modifiers?]: [x,y] is one left click, [x,y,\"left\",2] a double click. " +
 	"Other arrays start with an action name: [click,x,y,button?,count?,modifiers?], [move,x,y], " +
-	"[path,points,curve?,button?,modifiers?], [scroll,x,y,dy,unit?,dx?], [type,text], [paste,text], [key,keys,repeat?], [hold,keys,ms], [pause,ms]. " +
+	"[path,points,curve?,button?,modifiers?], [look,dx,dy,button?], [scroll,x,y,dy,unit?,dx?], [type,text], [paste,text], [key,keys,repeat?], [hold,keys,ms], [pause,ms]. " +
 	"Omit trailing defaults; do not use null placeholders. x and y are shot pixels.\n" +
 	"button: left, the default, right or middle; for path also none, which moves without pressing, as for a menu that needs a diagonal move, and needs no hold capability. " +
 	"count: 1 to 3, 2 for a double click. modifiers: an array of ctrl, alt, shift and super, held around the click or path.\n" +
 	fmt.Sprintf("points: 2 to %d points [[x,y],...], pressed once and released as one stroke. ", maxPathPoints) +
 	"curve: line, the default, goes straight from point to point; spline passes through every point and curves between them, which suits points close together.\n" +
+	"look: turns a 3D view, as of a game or a model viewer, by moving the mouse by dx,dy without a point to move to: positive dx turns right, positive dy down. " +
+	"The units are mouse counts, whose effect depends on the app, so try a small turn such as 200 first. " +
+	"An app that has the pointer locked, which a result's summary says, turns by the look alone, and a click then presses in place, whatever its point. " +
+	"For any other app, the look holds the left button from the window's centre while it turns, as a drag does. " +
+	"button: right or middle holds that one instead, also while the pointer is locked, where the app turns on it, and none holds nothing.\n" +
 	fmt.Sprintf("scroll: positive dy scrolls down, positive dx right. unit: notch, the default, counts whole wheel clicks, up to %d; px is app-scaled smooth scrolling; ", maxNotches) +
 	"page moves toward the next view with overlap, with dy 1 or -1, last in the batch.\n" +
 	"type: the text as given, with no tags or escapes; a line break presses Enter and a tab presses Tab. " +

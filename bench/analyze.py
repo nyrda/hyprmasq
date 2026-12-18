@@ -97,6 +97,11 @@ def sender_steps(actions):
             # and a little longer, which the sender's steps along it hardly change.
             points = a.get("points") or []
             seq = [["path", [math.dist(p, q) for p, q in zip(points, points[1:])], a.get("button") != "none"]]
+        elif kind == "look":
+            # How far it turns, and whether it holds a button from the window's centre: one that names none holds the
+            # left one, unless the app has the pointer locked, which the actions do not tell.
+            held = a.get("button") != "none"
+            seq = ([["move"]] if held else []) + [["look", math.hypot(a.get("dx", 0), a.get("dy", 0)), held]]
         elif kind == "scroll":
             if a.get("unit", "notch") in ("notch", "notches"):
                 seq = [["move"], ["wheel", int(abs(a.get("dx", 0)) + abs(a.get("dy", 0)))]]
@@ -124,7 +129,7 @@ def sender_steps(actions):
                 elif step[0] == "sleep":
                     since += step[1]
             steps.append(step)
-        if (kind in ("click", "drag") or kind == "path" and a.get("button") != "none") and i < len(actions) - 1:
+        if (kind in ("click", "drag") or kind in ("path", "look") and a.get("button") != "none") and i < len(actions) - 1:
             steps.append(["sync", 0])
             sync, since = len(steps) - 1, 0
     return steps
@@ -159,6 +164,11 @@ def pacing(actions):
                 paced += MOTION_PRESS_MS + 2 * DRAG_HOLD_MS + (moves - 1) * DRAG_STEP_MS
             else:
                 paced += moves * DRAG_STEP_MS
+        elif verb == "look":
+            # The steps of a path of two points as far apart, the first one at once, with a button held around them.
+            size = max(min(step[1] / DRAG_MIN_STEPS, DRAG_STEP_PX), step[1] / DRAG_MAX_STEPS) if step[1] else DRAG_STEP_PX
+            moves = max(1, math.ceil(step[1] / size - 1e-9)) if step[1] else 1
+            paced += (2 * DRAG_HOLD_MS if step[2] else 0) + (moves - 1) * DRAG_STEP_MS
         elif verb == "wheel":
             # The last notch gets its gap too, before the sender can end.
             paced += step[1] * WHEEL_GAP_MS
@@ -186,7 +196,8 @@ def opens_windows(actions):
     """Whether act watches for a redraw and new windows after the batch: a click, drag, path, key or hold, or text
     with a line break."""
     for a in actions:
-        if a.get("action") in ("click", "drag", "path", "key", "hold") or a.get("action") == "type" and re.search("[\r\n]", a.get("text", "")):
+        if (a.get("action") in ("click", "drag", "path", "key", "hold") or a.get("action") == "look" and a.get("button") != "none"
+                or a.get("action") == "type" and re.search("[\r\n]", a.get("text", ""))):
             return True
     return False
 

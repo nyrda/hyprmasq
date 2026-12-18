@@ -10,6 +10,7 @@
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/protocols/PointerConstraints.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <libeis.h>
@@ -193,8 +194,11 @@ namespace hyprmasq {
             s->maybeResume();
         });
         s->pointerFocus  = g_pSeatManager->m_events.pointerFocusChange.listen([s] {
-            if (!s->keepingPointer)
+            // Hyprland sent the connection's pointers a leave, which ends a lock on them.
+            if (!s->keepingPointer) {
                 s->enteredPointer.reset();
+                s->releaseLock();
+            }
         });
         SEisInfo info{.address = address, .path = s->path, .id = s->id, .force = force};
         sessions.emplace(address, std::move(session));
@@ -216,6 +220,7 @@ namespace hyprmasq {
                             .lease            = session->leaseState(),
                             .interrupted      = session->interrupted,
                             .drags            = session->drags,
+                            .locks            = session->locks,
                             .lastPause        = std::string{session->lastPause}};
     }
     bool starved(const PHLWINDOW& window) {
@@ -253,6 +258,10 @@ namespace hyprmasq {
                     drag::hasDevice(window->resource()->client()),
                 .paste    = selection::pastesInto(window),
                 .x11Focus = isX11 && !(session && session->force)};
+    }
+    ePointerLock pointerLock(const PHLWINDOW& window) {
+        const auto constraint = constraintOf(window);
+        return !constraint ? ePointerLock::NONE : constraint->isLocked() ? ePointerLock::LOCKED : ePointerLock::CONFINED;
     }
     std::expected<SLeaseState, SError> holdLease(const PHLWINDOW& window, int ms, const std::string& owner) {
         auto* session = sessionOf(window);

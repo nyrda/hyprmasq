@@ -31,6 +31,12 @@ func summaryLine(out *actOut, batch []action) string {
 	if out.Lease != nil && out.Lease.Held {
 		add(fmt.Sprintf("lease %d s", out.Lease.RemainingS))
 	}
+	// A locked pointer changes what a click and a look do, so every result of the window names it.
+	if out.Pointer == "locked" {
+		add("pointer locked")
+	} else if out.Actions != nil {
+		add(lookText(out.Actions.Look))
+	}
 	add(newWindowsText(out.NewWindows))
 	add(lateWindowsText(out.LateWindows))
 	lines := []string{strings.Join(parts, " · ")}

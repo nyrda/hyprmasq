@@ -53,7 +53,19 @@ func TestWording(t *testing.T) {
 				"The x and y of next_page are pixels of that act's shot, as the actions' are, or of the shot that next_page.shot names: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out. " +
 				"A menu that is still open shows in the shot: clicking its entry picks it, clicking its opener closes it, and a closed menu can be opened and picked by keyboard in one batch. " +
 				"Typing takes 15 ms a key, more through Compose: one act types about 600 characters, or 1400 with deadline_ms 30000. " +
-				"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed."},
+				"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed. " +
+				"A 3D view, such as a game's or a model viewer's, turns by [\"look\",dx,dy], in mouse counts."},
+		// What a look did, and the pointer lock of a window's app, which its first result with one explains.
+		{"hintPointerLocked", hintPointerLocked,
+			`The app has locked the pointer, as a game does to turn its view by the mouse: ["look",dx,dy] turns it, by mouse counts whose effect depends on the app, so try a small turn first. A click presses where the pointer is locked, whatever its point. The app frees the pointer by itself, often on esc or when it opens a menu.`},
+		{"a look that was a drag", lookHint(&lookOut{Pointer: "free", Button: "right"}, false),
+			`The app did not lock the pointer, so the look was a drag from the window's centre with the right button held, which turns a view that turns by dragging. If nothing turned, the app may turn on another button, "right" or "middle", or lock the pointer only after a click into its view.`},
+		{"hintLookFree", hintLookFree,
+			`The app has not locked the pointer, so the look only moved the pointer. Leave out the button to hold the left one from the window's centre, or click into the view first if the app locks the pointer on a click.`},
+		{"hintLookHold", hintLookHold,
+			`This window has the user's keyboard or pointer focus, or shares its Wayland connection with the window that has it, so a button cannot stay pressed between input frames. Give the look the button "none", which turns the view once its app has the pointer locked.`},
+		{"hintLookPlugin", hintLookPlugin,
+			"The loaded hyprmasq plugin is older than this server and delivers no relative motion. Tell the user to update the plugin."},
 		{"next_page outside the act's zoom", pageBoundsHint(action{NextPage: true}, &shot{ID: "s25", Width: 446, Height: 353, Parent: "s21"}),
 			"next_page.x and y are pixels of the act's shot s25, as the actions' are, from 0,0 to 445,352. For a point read from another shot of the window, such as s21, which s25 zooms into, give that shot's id as next_page.shot."},
 		{"next_page outside the act's full shot", pageBoundsHint(action{NextPage: true}, &shot{ID: "s4", Width: 1280, Height: 720}),

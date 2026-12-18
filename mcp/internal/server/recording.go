@@ -539,6 +539,9 @@ func recordMarks(batch []action, sh *shot) []record.Mark {
 			}
 		case "hold":
 			m.Kind, m.Label = "keys", fmt.Sprintf("%s held %s s", strings.Join(a.Keys, "+"), formatNumber(float64(a.Ms)/1000))
+		case "look":
+			// A look has no point to draw at, so it shows as a chip, as keys do.
+			m.Kind, m.Label = "keys", fmt.Sprintf("look %s, %s", formatNumber(a.DX), formatNumber(a.DY))
 		default:
 			m.Kind = ""
 		}

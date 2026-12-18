@@ -121,6 +121,12 @@ func minSendTime(steps []inputStep) time.Duration {
 			if argv[3+2*n] != "-" {
 				ms += chordModMs
 			}
+		case "look":
+			// look DX DY BUTTON. A button, also one that is auto, is held around the steps: see look in hyprmasq-input.c.
+			ms += (lookMoves(value(argv[1]), value(argv[2])) - 1) * dragStepMs
+			if argv[3] != "none" {
+				ms += 2 * dragHoldMs
+			}
 		case "wheel":
 			if notches := int(math.Abs(value(argv[1])) + math.Abs(value(argv[2]))); notches > 0 {
 				// The last notch gets its gap too, before the sender can end: see wheel in hyprmasq-input.c.
@@ -249,10 +255,11 @@ func composeNote(reply senderReply, locale targetLocale) string {
 // runSender runs hyprmasq-input with the steps and returns its JSON reply. The sender types characters without a key of
 // their own through the Compose table of locale, or of its own locale when that is "". It sends nothing when the steps
 // take longer than budget at their pace. At a sync step, once the plugin has processed the steps before it, answer gets
-// the step's index, and the sender goes on when answer returns true. When it returns false, or when ctx ends, the
+// the step's index, and the sender goes on when answer returns true, with the word that answer returns after the sync's
+// number, such as locked, see lookAuto. When it returns false, or when ctx ends, the
 // sender gets SIGTERM, releases everything it pressed and reports how far it got: at that sync, it sends nothing more.
 // An error means that there is no reply to read.
-func (s *Server) runSender(ctx context.Context, socket string, steps []inputStep, budget time.Duration, locale string, answer func(step int) bool) (senderReply, error) {
+func (s *Server) runSender(ctx context.Context, socket string, steps []inputStep, budget time.Duration, locale string, answer func(step int) (string, bool)) (senderReply, error) {
 	args := []string{"--socket", socket, "--json", "--budget", strconv.FormatInt(max(0, budget.Milliseconds()), 10)}
 	if locale != "" {
 		args = append(args, "--locale", locale)
@@ -295,12 +302,19 @@ func (s *Server) runSender(ctx context.Context, socket string, steps []inputStep
 				continue
 			}
 			// Unanswered, the sender waits at the sync until SIGTERM ends it.
-			if answer != nil && !answer(*sync.Sync) {
-				stopped = true
-				cmd.Process.Signal(syscall.SIGTERM)
-				continue
+			word := ""
+			if answer != nil {
+				var goOn bool
+				if word, goOn = answer(*sync.Sync); !goOn {
+					stopped = true
+					cmd.Process.Signal(syscall.SIGTERM)
+					continue
+				}
 			}
-			fmt.Fprintf(stdin, "%d\n", *sync.Sync)
+			if word != "" {
+				word = " " + word
+			}
+			fmt.Fprintf(stdin, "%d%s\n", *sync.Sync, word)
 			continue
 		}
 		last = append(last[:0], lines.Bytes()...)

@@ -18,6 +18,7 @@ that it puts together from `nix/vm-test/`:
 The test's own Wayland clients are in `nix/` and share `nix/probe-common.h`:
 `focus-probe.c`, whose modes it lists when run without arguments,
 `dnd-probe.c`, `clip-probe.c`, `swapchain-probe.c`, `suspend-probe.c`,
+`look-probe.c`, which asks for a pointer lock as a game or a browser does,
 `user-input.c` and, for the [containers](#containers), `parent-seat.c`. They log what they get to stdout, most of it stamped with
 `CLOCK_MONOTONIC` in milliseconds, and exit with status 2 on arguments they do
 not take.
@@ -164,6 +165,7 @@ the VM, such as a window or a log, is declared by hand.
 | `xwayland` | `core` | XWayland and xwayland-satellite windows: shots, input, the X11 focus rule and activation. |
 | `x11-menus` | `core` | The menus of X11 apps on a hidden workspace, which open in windows of their own: GTK 3's and the popup of Chromium's `<select>`, and `hyprmasq-mcp`'s `close`, which refuses X11 menus and X11 windows that take no close request. |
 | `cursor` | `core` | The virtual cursor and the click ripple. |
+| `look` | `core` | Relative motion and pointer locks: `hyprmasq-input`'s `look`, the lock that the plugin grants a hidden app, `state`'s `pointer`, and `act`'s `look` with its button and its result. |
 | `mcp` | `core` | `hyprmasq-mcp`'s tools, launch, act, coordinates, refusals, waits and leases. Its server, shell and probe serve `mcp-shots`. |
 | `new-windows` | `core` | Where windows that input opens go, and how `hyprmasq-mcp` reports them, also late ones and those of the user's input. |
 | `mcp-shots` | `core`, `mcp` | `hyprmasq-mcp`'s concurrency and cancellation, captures, changes and full shots, image sizes, resizes, starved and animated windows, input that closes its window, and the server's exit. |
@@ -236,7 +238,7 @@ and the code drift apart.
 | --- | --- |
 | waiting until a window has settled | `wait` answers after typing into a hidden shell with the frames it drew, settles an idle window after the quiet time without frames, and times out on a visible window that keeps drawing. Invalid arguments fail. |
 | input tool version | `hyprmasq-input --version` reports the package version from `VERSION` and exits successfully without a socket. |
-| plugin version and window state | `version` reports the package version from `VERSION` and interface 6, and the module installs `hyprmasq-mcp` of that version, with the package's own `hyprmasq-input` on its `PATH`. `state` reports the address, `stableId`, size, that it is not resizing, scale, socket, commit counter, an empty drag record and capabilities of a hidden window and of the focused one, and no `x11`, as for every Wayland window. |
+| plugin version and window state | `version` reports the package version from `VERSION` and interface 6, and the module installs `hyprmasq-mcp` of that version, with the package's own `hyprmasq-input` on its `PATH`. `state` reports the address, `stableId`, size, that it is not resizing, scale, socket, commit counter, an empty drag record and capabilities of a hidden window and of the focused one, no pointer lock, and no `x11`, as for every Wayland window. |
 | errors carry stable codes | Malformed commands, unknown windows, missing sockets and invalid `wait`, `screenshot`, `state` and `cancel` arguments give the documented codes, and plain-text errors start with `error:`. |
 | the commit counter rises on redraw, never falls, and sees popups open | It rises after typing, never falls, and the screenshot's value lies between readings before and after. It counts a popup that opens and closes without input, including the popup's first buffer. |
 | every socket has its own id, which the replies with its counter carry | `state`, `eis list`, `eis open`, screenshots and `wait … since` name the window's socket by its id, and a socket opened again gets another id and a counter that starts again. |
@@ -375,6 +377,31 @@ and the code drift apart.
 | Subtest | Checks |
 | --- | --- |
 | virtual cursor and click ripple on the active workspace | A moved pointer shows a light blue cursor on the monitor, a click a ripple beside it. Both fade out, and input during the fade restores the cursor. A shorter `virtual_cursor_timeout` makes it fade sooner. Nothing is drawn for a window on a hidden workspace. Changing `virtual_cursor_color` recolors it, `virtual_cursor = false` hides it. |
+
+### `look`
+
+`nix/look-probe.c` logs its pointer's motion, its relative motion and its
+lock, and asks for a lock never, while a button is held, after a click, in
+which case it listens for relative motion only once the lock is granted, as
+Chromium does, or as it starts, as a game does, also with a second toplevel
+of the same connection. The user's pointer motion comes from
+`hyprmasq-user-input motion`, whose virtual pointer stays while the test reads
+the cursor, since Hyprland ends the lock of your pointer when a pointer device
+goes away.
+
+| Subtest | Checks |
+| --- | --- |
+| relative motion moves a pointer that is not locked and turns by its exact distance | `state` of a hidden probe reports the `relative` capability and no lock. A `look` of 60,-20 after a `move` arrives as whole steps of relative motion that add up to it, and the pointer ends 60,-20 from where it was. A look with a fraction adds up in 256ths. At the window's edge, and at the edge of a surface that is smaller than its window, the pointer stops and the relative motion goes on. A look of 0,0, one past 100000 and one with an unknown button are refused with nothing sent. Your focus and cursor stay as they were. |
+| a lock that an app holds while a button is down gets relative motion alone | The probe locks the pointer while the right button is down. `look 300 -40 right` presses, the probe asks for its lock and gets `locked` before the first step, every step arrives as relative motion without pointer motion, and the release ends the lock. `state` counts one lock. With `auto`, which is the left button, the probe locks nothing and the look is a drag. |
+| a one-shot lock that a click asks for lasts as long as the lease, and the user's pointer stays free | The probe asks for a one-shot lock after a click and listens for relative motion once it is granted. With a lease, the lock is granted, `state` says `locked`, and it holds after the sender has gone. Motion to a point is dropped, a click presses in place, and looks turn by their distance. A move of `wlrctl`'s virtual pointer moves your cursor. Releasing the lease sends `unlocked` before the pointer leaves. Escape ends a second lock from the app's side, after which a look moves the pointer again. |
+| a lock that an app asks for as it starts takes hold where the first click points | The probe asks for a lock as it starts and ends it with its first click, as a game does in its menu. `state` says `locked` before any input. A `move 100 80` and a click enter the pointer at 100,80, where the lock is granted, so no pointer motion goes out and the press lands there. The probe's release ends the lock, and `state` counts one. Your focus and cursor stay as they were. |
+| the user's switch to a window whose lock hyprmasq granted gives them the lock at their cursor | With a lease, `move` and `look` to a probe that asked for a lock as it started grant it. Your cursor then moves to another point and you switch to the probe's workspace: the probe's lock ends as its pointer leaves and is granted again for yours, which holds still at that point while you move the mouse, not where your cursor was at hyprmasq's grant. Switching back ends it, and your pointer moves. A new lease grants it to hyprmasq again, and your pointer stays free. |
+| the user's focus onto a window beside theirs whose lock hyprmasq granted gives them the lock where their cursor goes | The same with the probe beside your window on your workspace and a focus dispatch, as a keybind sends, which gives it the keyboard and warps your cursor onto it. Your pointer holds still where the cursor went, not on your window where it was at hyprmasq's grant, and focusing your window again ends the lock. |
+| the user's focus on another window of the connection ends a lock that hyprmasq granted | With the lock that hyprmasq granted under a lease, you switch to the probe's second toplevel. The lock ends, your pointer moves, the lease ends, and hyprmasq grants the lock no more while you are on that connection. |
+| a window whose connection has the user's pointer gets no lock, and its pointer holds still for a look | Your pointer is on the probe's second toplevel beside your window, with `follow_mouse = 2`, and your keyboard on your window. The probe, which asked for a lock as it started, lacks the `hold` capability. A `move 50 60` and a `look 30 0 none` grant no lock: the move goes nowhere, the look arrives as relative motion alone, and the pointer goes back to the second toplevel. Your cursor and focus stay. |
+| act's look holds the left button from the window's centre, or the button it names | Through `hyprmasq-mcp`, `["look", 200, -40]` to a probe that locks while the left button is down moves to the window's centre, presses, turns by 200,-40 and releases, and the result has `actions.look` with `held` and `pointer locked during the look`. With `right`, which locks nothing, the result says `free` and `look without a pointer lock`, and its hint names the drag and what to try. With `none` only the pointer moves. |
+| act's look turns without a button once a click of the same batch has locked the pointer | `[[x, y], ["look", 250, 100]]` to the probe that locks after a click: the click's release asks for the lock, and the look turns by 250,100 without a button. The result has `pointer` `locked`, says `pointer locked` and explains it, and `windows` lists the window as `pointer locked`. The next call clicks at a point and looks: the click presses in place, without pointer motion, and the hint does not explain the lock again. Escape frees the pointer, and the result no longer names a lock. |
+| relative motion reaches an X11 app as raw motion | With `xinput test-xi2 --root` listening on Hyprland's XWayland, a `look` of 60,-20 to a hidden xterm arrives as raw motion of XWayland's relative pointer that adds up to 60,-20. |
 
 ### `mcp`
 

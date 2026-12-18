@@ -68,7 +68,7 @@ def named_actions(arguments):
     fields = {
         "click": ("x", "y", "button", "count", "modifiers"), "move": ("x", "y"),
         "drag": ("from", "to", "button", "modifiers"), "path": ("points", "curve", "button", "modifiers"),
-        "scroll": ("x", "y", "dy", "unit", "dx"), "type": ("text",),
+        "look": ("dx", "dy", "button"), "scroll": ("x", "y", "dy", "unit", "dx"), "type": ("text",),
         "key": ("keys", "repeat"), "hold": ("keys", "ms"), "pause": ("ms",),
     }
     out = []

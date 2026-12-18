@@ -219,6 +219,19 @@ type Capabilities struct {
 	// window.
 	Paste    *bool  `json:"paste,omitempty"`
 	Keyboard string `json:"keyboard"`
+	// The plugin delivers relative motion to the window, which a look sends. Nil from a plugin that has none.
+	Relative *bool `json:"relative,omitempty"`
+}
+
+// Pointer tells what the window's app has asked of the pointer.
+type Pointer struct {
+	// locked: the app holds a pointer lock, as a game does to turn its camera by the mouse, so the pointer has no
+	// position and only relative motion reaches the app. confined: the app keeps the pointer within a region. Nil
+	// without either.
+	Lock *string `json:"lock"`
+	// The pointer locks that the app has asked for since the socket opened, as the socket saw them, or nil without a
+	// socket: one that came and went between two reads shows here.
+	Locks *int64 `json:"locks"`
 }
 
 // X11Kind tells what Hyprland's close dispatcher does with a window of its XWayland: it asks one that takes
@@ -269,6 +282,34 @@ type State struct {
 	// The window's mapped popups, parents before their children, or nil from a plugin that does not tell. Always empty
 	// for X11 windows, whose menus are windows of their own.
 	Popups []Popup `json:"popups"`
+	// What the window's app has asked of the pointer, or nil from a plugin that does not tell.
+	Pointer *Pointer `json:"pointer"`
+}
+
+// Looks tells whether the plugin delivers relative motion to the window.
+func (s State) Looks() bool {
+	return s.Capabilities.Relative != nil && *s.Capabilities.Relative
+}
+
+// PointerLock is locked, confined or "", see Pointer.
+func (s State) PointerLock() string {
+	if s.Pointer == nil || s.Pointer.Lock == nil {
+		return ""
+	}
+	return *s.Pointer.Lock
+}
+
+// PointerLocked tells whether the window's app holds a pointer lock.
+func (s State) PointerLocked() bool {
+	return s.PointerLock() == "locked"
+}
+
+// PointerLocks is the number of pointer locks that the window's socket has seen its app ask for, or 0.
+func (s State) PointerLocks() int64 {
+	if s.Pointer == nil || s.Pointer.Locks == nil {
+		return 0
+	}
+	return *s.Pointer.Locks
 }
 
 // Pastes tells whether a text of SetClipboard can be pasted into the window now. A plugin that does not report the

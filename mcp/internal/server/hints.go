@@ -10,14 +10,15 @@ import (
 )
 
 // firstViewHint tells what an agent needs once, before it acts on a window: how to scroll, menus, how much one act
-// types, and how to see whether input landed. It comes with the first usable full view of each window, whichever tool
-// gives it, so that act's description keeps to what applies to every call. It states facts, since models take orders
-// in a tool's result for less than facts about the tools.
+// types, how to see whether input landed, and what turns a 3D view. It comes with the first usable full view of each
+// window, whichever tool gives it, so that act's description keeps to what applies to every call. It states facts,
+// since models take orders in a tool's result for less than facts about the tools.
 var firstViewHint = fmt.Sprintf("For a short scroll, notch scrolling is enough; for a long page, next_page can follow your visible edits in the same act and keeps an overlap, and its changes show the edits before the next view. "+
 	"The x and y of next_page are pixels of that act's shot, as the actions' are, or of the shot that next_page.shot names: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out. "+
 	"A menu that is still open shows in the shot: clicking its entry picks it, clicking its opener closes it, and a closed menu can be opened and picked by keyboard in one batch. "+
 	"Typing takes 15 ms a key, more through Compose: one act types about %d characters, or %d with deadline_ms 30000. "+
-	"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed.",
+	"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed. "+
+	"A 3D view, such as a game's or a model viewer's, turns by [\"look\",dx,dy], in mouse counts.",
 	typedWithin(defaultDeadline), typedWithin(maxDeadline))
 
 // firstViewHintFor gives firstViewHint with the first usable full view of a window, whichever tool supplied it. Older

@@ -13,6 +13,7 @@
   { "name": "xwayland", "requires": ["core"] },
   { "name": "x11-menus", "requires": ["core"] },
   { "name": "cursor", "requires": ["core"] },
+  { "name": "look", "requires": ["core"] },
   { "name": "mcp", "requires": ["core"] },
   { "name": "new-windows", "requires": ["core"] },
   { "name": "mcp-shots", "requires": ["core", "mcp"] },

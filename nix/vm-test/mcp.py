@@ -17,7 +17,8 @@ with subtest("hyprmasq-mcp introduces itself and its tools"):
         "The x and y of next_page are pixels of that act's shot, as the actions' are, or of the shot that next_page.shot names: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out. "
         "A menu that is still open shows in the shot: clicking its entry picks it, clicking its opener closes it, and a closed menu can be opened and picked by keyboard in one batch. "
         "Typing takes 15 ms a key, more through Compose: one act types about 600 characters, or 1400 with deadline_ms 30000. "
-        "A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed."
+        "A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed. "
+        "A 3D view, such as a game's or a model viewer's, turns by [\"look\",dx,dy], in mouse counts."
     )
     focus_workspace(4)
     wait_for("focus back", lambda: snapshot() == (4, visible))

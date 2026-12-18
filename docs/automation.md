@@ -278,6 +278,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `capabilities` | What input can do in the window right now, see below. |
 | `source` | The window this one was opened from, see [New windows](#new-windows), or `null`. |
 | `popups` | The window's mapped popups, parents before their children: `x`, `y`, `width` and `height` in window-local logical pixels, where pointer input reaches them, and `grab`, true for a popup that asked to take the pointer and keys while it is open, as menus and dropdown lists do and tooltips do not. Empty for X11 windows, whose menus are windows of their own. |
+| `pointer` | What the window's app has asked of the pointer. `lock` is `locked` while it holds a pointer lock, as a game does to turn its camera by the mouse, `confined` while it keeps the pointer within a region, and otherwise `null`, whether or not the lock is active. `locks` counts the pointer locks that the app has asked for since the socket opened, as the socket saw them, or is `null` without a socket. See [Relative motion](#relative-motion). |
 
 | Capability | True when |
 | --- | --- |
@@ -287,6 +288,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `privateDnd` | A drag-and-drop that emulated input starts runs privately inside the window. See [Drag-and-drop](#drag-and-drop). |
 | `paste` | A text of `clipboard set` can be pasted into the window. False for a window of Hyprland's XWayland while the X clipboard is a copy that you made in an X11 app, and for a window of Wine while your clipboard is a copy that you made in its prefix. See [Clipboard and selections](#clipboard-and-selections). |
 | `keyboard` | `x11-focus` for X11 windows not opened with `force`, whose keys depend on the X focus. Otherwise `yes`. |
+| `relative` | The plugin delivers relative motion to the window, which `look` sends. Always true. A plugin before relative motion does not report it. |
 
 `x11` tells what Hyprland's close dispatcher does with the window.
 `overrideRedirect` is true for a window that the window manager does not
@@ -324,6 +326,7 @@ Options come before the first action.
 | `click [BUTTON [COUNT [MODS]]]` | Click BUTTON (default `left`) COUNT times (1 to 3, default 1), holding MODS such as `ctrl+shift`, or `-` for none. |
 | `down BUTTON`, `up BUTTON` | Press or release a button. |
 | `path N X1 Y1 … XN YN [BUTTON [MODS]]` | Press at the first of N points (2 to 4000), move through the others in steps, release at the last. A drag is `path 2 X1 Y1 X2 Y2`. BUTTON `none` moves without pressing. |
+| `look DX DY [BUTTON]` | Move the mouse by DX,DY as relative motion, in steps, as to turn a 3D view. Positive DX turns right and positive DY down, each up to 100000 and not both 0. With BUTTON, hold it where the pointer is meanwhile. BUTTON `none`, the default, holds none, and `auto` the left one, or none after a `sync` whose answer was `N locked`. See [Relative motion](#relative-motion). |
 | `scroll DX DY` | Smooth scroll by DX and DY, as a touchpad does. Apps scale it as they like, and some X11 apps ignore it, so prefer `wheel`. Positive DY scrolls down. |
 | `wheel DX DY` | Scroll whole wheel notches, -100 to 100 per axis. |
 | `key CODE` | Press and release a Linux evdev key code, such as `28` for Enter. |
@@ -332,7 +335,7 @@ Options come before the first action.
 | `type TEXT` | Type text, with [key tags](#key-tags) for keys and waits. |
 | `text TEXT` | Type TEXT literally, without tags or escapes. |
 | `sleep MS` | Wait 0 to 3600000 ms. |
-| `sync MIN MAX` | Once the plugin has processed the N actions before it, print `{"sync":N}` and wait for a line with N on stdin, at least MIN and at most MAX ms (0 ≤ MIN ≤ MAX ≤ 3600000). Lets the caller wait for the window between two actions without ending the run. |
+| `sync MIN MAX` | Once the plugin has processed the N actions before it, print `{"sync":N}` and wait for a line with N on stdin, at least MIN and at most MAX ms (0 ≤ MIN ≤ MAX ≤ 3600000). Lets the caller wait for the window between two actions without ending the run. The line can say `N locked`, which tells a `look` with the button `auto` that the window's app has the pointer locked. |
 
 Buttons are `left`, `right`, `middle` or an evdev code such as `0x113`. Key
 names in CHORD and MODS are joined by `+` and ignore case: the modifiers
@@ -348,11 +351,13 @@ hyprmasq-input --socket "$socket" move 200 80 click left 2 keys ctrl+c
 hyprmasq-input --socket "$socket" path 2 50 50 300 50 wheel 0 3
 hyprmasq-input --socket "$socket" path 4 20 200 120 60 220 60 320 200 left
 hyprmasq-input --socket "$socket" hold shift+right 1500
+hyprmasq-input --socket "$socket" move 640 360 look 300 0 right
 ```
 
 **Checks.** Every action is checked before anything is sent: the syntax
 before connecting, then every point against the window's pointer regions and
-every key and character against the keymap. Any problem fails the whole run
+every key and character against the keymap. A `look` has no point to check,
+and is refused with `unsupported` when the plugin offers no relative motion. Any problem fails the whole run
 with exit status 2 and nothing sent. Of a path, only the first and last
 points are checked. Its steps and points between them that leave the regions
 are skipped, as libei would drop them.
@@ -378,6 +383,7 @@ send it, so `hyprmasq-input` paces its input unless `--no-pace` is given:
 | Wheel notches | 20 ms apart, then 20 ms after the last notch |
 | Smooth scrolls | 20 ms after each |
 | Paths | steps of at most 10 logical pixels, 10 ms apart. A path takes 21 to 2000 steps by its length, so they are shorter under 210 pixels and longer over 20000, and at least one per segment. |
+| Looks | the steps of a path as long as the look turns, 10 ms apart, the first at once. A button is held from 50 ms before the first step until 50 ms after the last. |
 
 **Releases.** `hyprmasq-input` leaves nothing pressed. After a failure, and on
 SIGINT or SIGTERM, it releases every button and key it holds and exits within
@@ -412,7 +418,7 @@ hyprmasq-input --socket "$socket" type '<shortcut:ctrl+l>https://example.org<ent
 | --- | --- |
 | 0 | The plugin confirmed all input, or help or version was printed. |
 | 1 | Runtime failure after the start, such as no connection, no devices, paused input, a closed connection, memory exhaustion or a signal. Some input may have been sent. |
-| 2 | Invalid arguments, untypable input or an exceeded `--budget`. Nothing was sent. |
+| 2 | Invalid arguments, untypable input, an exceeded `--budget` or a `look` to a plugin without relative motion. Nothing was sent. |
 | 3 | The plugin refused input to the window, as while another plugin hooks a function that the input needs. Nothing was sent. |
 
 Messages go to stderr as `hyprmasq-input: <message>`. With `--json`, the last
@@ -437,6 +443,7 @@ line on stdout is one object:
 | `invalid_arguments` | An option, action, point or key name is invalid. |
 | `cannot_type` | The keymap cannot produce a character, key or modifier. |
 | `too_long` | The actions take longer than `--budget`. |
+| `unsupported` | The actions have a `look`, and the plugin offers no relative motion: it is older than `hyprmasq-input`. Nothing was sent. |
 | `connect_failed` | The socket cannot be reached. |
 | `no_devices` | The plugin offered no pointer and keyboard, removed one, or sent no usable keymap. |
 | `input_paused` | The plugin paused input: you held a button or key in a window of the same Wayland connection for over a second, or for an X11 window another window of its X server has the focus. `state`'s `lastPause` says which. |
@@ -455,7 +462,9 @@ confirmed it, the run still succeeds.
 The socket is a standard EIS endpoint: any libei sender can connect with
 `ei_setup_backend_socket()`. The plugin offers one seat with an absolute
 pointer, whose first region is the window at its logical size from 0,0, and a
-keyboard with the keymap of Hyprland's active keyboard. One sender is
+keyboard with the keymap of Hyprland's active keyboard. The pointer device
+also sends relative motion for a sender that binds the seat's relative pointer
+capability, see [Relative motion](#relative-motion). One sender is
 connected at a time, and a new one replaces the previous one. The pointer device
 is replaced when the window moves or resizes. Reconnect after a keymap
 change. When the plugin refuses input to the window, it offers a seat without
@@ -718,6 +727,46 @@ drag's `phase` (`active`, `dropped`, `finished`, `cancelled` or
 `unconfirmed`), whether it ran `private`, the `reason` of a cancel, and
 counters. Screenshots do not show the drag icon.
 
+### Relative motion
+
+Apps turn a 3D view, such as a game's camera, by the mouse's relative motion,
+which they read while they hold a pointer lock: the pointer is hidden and
+stays where it is. Hyprland
+sends relative motion only to the app with your pointer focus, and grants a
+lock only to the window with your focus. So the plugin sends a `look`'s
+relative motion to the target's relative pointers itself. While the emulated
+pointer is on the target, it also grants the lock that the target's app asks
+for, and ends it when that pointer leaves: with a [focus lease](#focus-lease),
+the lock lasts as long as the lease. Hyprland keeps track of the lock of your
+focus by itself and does not take this one for it, so your pointer stays free.
+Apps such as Chromium listen for relative motion only once their lock is
+granted. One that asks for its lock later than a second after the input gets
+it within 100 ms while a lease keeps the pointer on the window, and otherwise
+with the next pointer input.
+
+While the lock holds, a `look` arrives as relative motion alone, motion to a
+point is dropped, since a locked pointer does not move, and a click presses
+where the pointer is locked. A lock that the app asked for before the emulated
+pointer was on its window, as a game asks for one as it starts, holds from
+where the pointer enters, as a mouse's does: the first move or click goes to
+its point, and the lock holds the pointer there. While the app has asked for
+no lock, the pointer moves by as much as the look turns, as a mouse moves it,
+and stops at the edge of the window while the relative motion goes on. So a
+look with a button is a drag to an app that turns its view by dragging, and
+turns the view of one that locks the pointer while the button is down, from
+the moment it asks for the lock. The deltas are not accelerated, and reach the
+app as they were sent: a look of a whole distance comes in whole steps, as a
+mouse counts, and one with a fraction in the 256ths that Wayland sends.
+
+On the Wayland connection of the window with your pointer focus, the emulated
+pointer leaves the target after every frame, so the plugin grants no lock
+there, and a button cannot stay held, see `hold` in
+[Window state](#window-state). The app still gets relative motion alone once it
+has asked for a lock, which is all that XWayland needs: it asks for a lock
+when an X11 app hides and confines the pointer, and forwards the relative
+motion as raw motion. Relative motion to an X11 window takes the X focus, as a
+click does. `state`'s `pointer` tells what the app has asked for.
+
 ### X11 windows
 
 Screenshots and input work for windows of Hyprland's XWayland and of
@@ -949,6 +998,10 @@ between you and the agent or script that drives your windows.
   focus, unless the socket was opened with `force`. Some X11 apps that only
   accept focus through `WM_TAKE_FOCUS`, such as some Java applications, may
   ignore emulated keys.
+- The plugin sees the pointer lock that an app asks for with a frame of
+  pointer input, and every 16 ms while a sender is connected or input came in
+  the last second. `state`'s `locks` misses one that came and went between
+  two of those.
 - `type` and `text` use the first layout of a keymap with several layouts.
   Characters typed through Compose depend on the application's own Compose
   table. Reconnect senders after a keymap change.

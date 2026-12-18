@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+class CPointerConstraint;
 class CWLDataSourceResource;
 class CWLPointerResource;
 class CWLSeatResource;
@@ -38,6 +39,12 @@ namespace hyprmasq::input {
         uint32_t x = 0, y = 0, width = 0, height = 0;
         bool operator==(const SPointerRegion&) const = default;
     };
+
+    // The pointer constraint that the window's app asked for on one of the window's surfaces and that has not ended, a
+    // lock before a confinement, or none. Hyprland activates one only for the window with the user's focus, so a hidden
+    // window's stays inactive. One of the one-shot lifetime that has ended stays with its surface until its app destroys
+    // it, and does not count.
+    SP<CPointerConstraint> constraintOf(const PHLWINDOW& window);
 
     // One window's input socket: its libeis context and sender, the emulated pointer and keyboard and the input they
     // deliver to the window's Wayland connection, the focus lease, and the private drags that its input starts.
@@ -97,6 +104,12 @@ namespace hyprmasq::input {
         uint32_t                          dragButton = 0;               // the held button that started the drag, its drop
         Vector2D                          pointerAt  = position;        // the last motion, also outside the window
         const char*                       closing    = "socket_closed"; // why the session ends, for its drag; a literal
+        // The sender bound the relative pointer capability, which the pointer device then has too.
+        bool relative = false;
+        // The pointer lock of the window's app that the session granted, see syncLock, the lock that it last saw the app
+        // ask for, and how many it has seen since the socket opened.
+        WP<CPointerConstraint> lock, seenLock;
+        uint64_t               locks = 0;
         // hooks::input, and for a window of an X server hooks::x11Input, while the socket is in use. Released after the
         // destructor has given back what the socket held.
         std::optional<CHookClaim> inputHooks, x11Hooks;
@@ -140,6 +153,25 @@ namespace hyprmasq::input {
         // The emulated focus then ends as without a lease, once input has paused for a second.
         void endLease();
         bool sharesKeyboardFocus();
+        // True while the real pointer focus is on the window's connection, whose pointer input hands that focus back
+        // after every frame.
+        bool sharesPointerFocus();
+        // Apps turn a 3D view by relative motion while they hold a pointer lock, which Hyprland grants only to the
+        // window with the user's focus, and some, such as Chromium, listen for relative motion only once the lock is
+        // granted. So while the emulated pointer is on the window, the session grants the lock that the window's app
+        // asked for, and ends it when that pointer leaves: with a lease, the lock lasts as long as the lease. Hyprland
+        // tracks the lock of the user's focus by itself and does not take this one for it, so the user's pointer stays
+        // free. Not on the connection of the real pointer focus, where the emulated pointer leaves after every frame
+        // and the lock would end with each. Also counts the locks that the app asks for.
+        void syncLock();
+        // Ends the lock that the session granted, unless the user's own focus is on its surface by now, which makes it
+        // Hyprland's to end.
+        void releaseLock();
+        // The pointer holds still for the window's app: its lock is active, or it asked for one on the connection of
+        // the real pointer focus, where the session grants none. A lock that the session can grant holds once the
+        // emulated pointer has entered, at the point where it entered, as a mouse's lock does: an app such as a game
+        // asks for one as it starts, and the first input after it still goes to its point.
+        bool pointerLocked();
         void makePointer();
         // Replaces the pointer device once its regions no longer match the window and its monitor, after a resize or
         // a move. Checked once the current batch of events is handled, since moves are seen inside Hyprland's own
@@ -205,6 +237,9 @@ namespace hyprmasq::input {
             bool                restore         = false; // the real focus is on the window's connection, and goes back after the frame
             bool                trigger         = false; // the frame has input that can open a window, see placement::triggers
             bool                focusedKeyboard = false; // a press gave the window the keyboard focus
+            // The pointer is locked, see pointerLocked: relative motion goes out alone, as a locked pointer sends it,
+            // and absolute motion is dropped, since a locked pointer does not move.
+            bool locked = false;
         };
         // The frame waits while the user holds what it would release, and is dropped with a pause if they hold
         // it longer, so that the sender learns that its input did not arrive. True if it waits or was dropped.

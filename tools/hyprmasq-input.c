@@ -31,6 +31,9 @@
 #define MAX_CHORD_MODS 8
 #define MAX_HELD       64
 #define MAX_DRAG_STEPS 2000
+// The most that a look turns on an axis, in the units of relative motion. hyprmasq-mcp's maxLook repeats it. Change them
+// together.
+#define MAX_LOOK 100000
 // The points of a path. hyprmasq-mcp sends at most this many in a batch: maxPathMotion in mcp/internal/server/path.go.
 #define MAX_PATH_POINTS 4000
 #define EVDEV_OFFSET    8
@@ -135,6 +138,7 @@ enum actionType {
     ACTION_DOWN,
     ACTION_UP,
     ACTION_PATH,
+    ACTION_LOOK,
     ACTION_SCROLL,
     ACTION_WHEEL,
     ACTION_KEY,
@@ -155,6 +159,7 @@ static const struct {
     [ACTION_DOWN]   = {"down", "down BUTTON"},
     [ACTION_UP]     = {"up", "up BUTTON"},
     [ACTION_PATH]   = {"path", "path N X1 Y1 ... XN YN [BUTTON [MODS]], N 2 to 4000, BUTTON also none"},
+    [ACTION_LOOK]   = {"look", "look DX DY [BUTTON], DX and DY up to 100000 and not both 0, BUTTON also none or auto"},
     [ACTION_SCROLL] = {"scroll", "scroll DX DY"},
     [ACTION_WHEEL]  = {"wheel", "wheel DX DY, whole notches up to 100"},
     [ACTION_KEY]    = {"key", "key CODE"},
@@ -177,17 +182,18 @@ struct steps {
 
 struct action {
     enum actionType type;
-    double          x, y;
-    uint32_t        code;   // the button or the key code, 0 for a path without a button
-    long            count;  // clicks, repeats, points of path or milliseconds, the least of sync
-    long            limit;  // the most milliseconds of sync
-    long            dx, dy; // wheel notches
-    const char*     text;   // the text of type and text, the chord of keys and hold
-    char**          points; // the coordinates of path, X1 Y1 X2 Y2 and so on, checked by parseAction
-    const char*     mods;   // the modifiers of click and path
-    struct chord    chord;  // the chord of keys and hold, the modifiers of click and path
-    struct steps    steps;  // the keys of type and text
-    long            keysAt; // the keys sent before the action started, or -1
+    double          x, y;      // a point, or the relative motion of look
+    uint32_t        code;      // the button or the key code, 0 for a path or a look without a button
+    bool            automatic; // look's button is auto: the left one unless the answer to the sync before it says locked
+    long            count;     // clicks, repeats, points of path or milliseconds, the least of sync
+    long            limit;     // the most milliseconds of sync
+    long            dx, dy;    // wheel notches
+    const char*     text;      // the text of type and text, the chord of keys and hold
+    char**          points;    // the coordinates of path, X1 Y1 X2 Y2 and so on, checked by parseAction
+    const char*     mods;      // the modifiers of click and path
+    struct chord    chord;     // the chord of keys and hold, the modifiers of click and path
+    struct steps    steps;     // the keys of type and text
+    long            keysAt;    // the keys sent before the action started, or -1
 };
 
 // The first failure, which decides the exit status and the JSON error.
@@ -232,6 +238,10 @@ static void help(void) {
           "  down BUTTON / up BUTTON           Press / release a button.\n"
           "  path N X1 Y1 ... [BUTTON [MODS]]  Press once, move through N points, 2 to\n"
           "                                    4000, in steps, release once.\n"
+          "  look DX DY [BUTTON]               Move the mouse by DX,DY as relative motion,\n"
+          "                                    in steps, as to turn a 3D view. With a\n"
+          "                                    BUTTON, hold it where the pointer is\n"
+          "                                    meanwhile.\n"
           "  scroll DX DY                      Smooth scroll in logical pixels.\n"
           "  wheel DX DY                       Scroll whole notches, -100 to 100.\n"
           "  key CODE                          Press and release an evdev key code.\n"
@@ -248,7 +258,8 @@ static void help(void) {
           "                                    3600000.\n\n"
           "Coordinates are window-local logical pixels within the pointer regions.\n"
           "BUTTON is left, right, middle or an evdev code, e.g. 0x113. path also takes\n"
-          "none, which moves without pressing.\n"
+          "none, which moves without pressing. look takes none too, its default, and\n"
+          "auto: left, or none once the answer to the sync before it is N locked.\n"
           "MODS joins modifiers with +, e.g. ctrl+shift; - means none.\n"
           "CHORD joins key names with +, e.g. ctrl+shift+t or enter; use plus for +.\n"
           "Text uses the server's keymap and the target locale's Compose table.\n\n"
@@ -335,7 +346,9 @@ static void handleEvent(struct state* s, struct ei_event* event) {
                 }
                 break;
             }
-            ei_seat_bind_capabilities(ei_event_get_seat(event), EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON, EI_DEVICE_CAP_SCROLL, EI_DEVICE_CAP_KEYBOARD, NULL);
+            // A plugin without relative motion has no such capability on its seat, and binding it does nothing.
+            ei_seat_bind_capabilities(ei_event_get_seat(event), EI_DEVICE_CAP_POINTER, EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON, EI_DEVICE_CAP_SCROLL,
+                                      EI_DEVICE_CAP_KEYBOARD, NULL);
             break;
         }
         case EI_EVENT_DEVICE_ADDED:
@@ -593,6 +606,20 @@ static bool sendMotion(struct state* s, double x, double y, bool exact) {
     if (!inRegion(s->pointer, x, y))
         return !exact || checkPoint(s, x, y);
     ei_device_pointer_motion_absolute(s->pointer, x, y);
+    frame(s, s->pointer);
+    s->lastMotion = nowNs();
+    return !interrupted(s);
+}
+
+// Relative motion, which has no point for libei to check against the regions.
+static bool sendRelative(struct state* s, double dx, double dy) {
+    if (!usePointer(s))
+        return false;
+    if (!ei_device_has_capability(s->pointer, EI_DEVICE_CAP_POINTER)) {
+        fail("no_devices", "the server offered a new pointer without relative motion");
+        return false;
+    }
+    ei_device_pointer_motion(s->pointer, dx, dy);
     frame(s, s->pointer);
     s->lastMotion = nowNs();
     return !interrupted(s);
@@ -1356,8 +1383,8 @@ static int parseAction(int argc, char** argv, struct action* a) {
     // The arguments each action requires, which are all checked below; optional ones are checked as they come.
     // path requires N here, and its points below.
     static const int required[ACTION_TYPES] = {
-        [ACTION_MOVE] = 2, [ACTION_DOWN] = 1, [ACTION_UP] = 1,   [ACTION_PATH] = 1, [ACTION_SCROLL] = 2, [ACTION_WHEEL] = 2, [ACTION_KEY] = 1,
-        [ACTION_KEYS] = 1, [ACTION_HOLD] = 2, [ACTION_TYPE] = 1, [ACTION_TEXT] = 1, [ACTION_SLEEP] = 1,  [ACTION_SYNC] = 2};
+        [ACTION_MOVE] = 2, [ACTION_DOWN] = 1, [ACTION_UP] = 1,   [ACTION_PATH] = 1, [ACTION_LOOK] = 2, [ACTION_SCROLL] = 2, [ACTION_WHEEL] = 2,
+        [ACTION_KEY] = 1,  [ACTION_KEYS] = 1, [ACTION_HOLD] = 2, [ACTION_TYPE] = 1, [ACTION_TEXT] = 1, [ACTION_SLEEP] = 1,  [ACTION_SYNC] = 2};
     unsigned long code;
     char*         end = NULL;
     int           i   = 1 + required[type];
@@ -1375,6 +1402,15 @@ static int parseAction(int argc, char** argv, struct action* a) {
             if (ok && hasOptional(argc, argv, i)) {
                 const char* button = argv[i++];
                 ok                 = (!strcmp(button, "none") ? (a->code = 0, true) : parseButton(button, &a->code)) && (!hasOptional(argc, argv, i) || parseMods(a, argv[i++]));
+            }
+            break;
+        case ACTION_LOOK:
+            ok      = parseDouble(argv[1], &a->x) && parseDouble(argv[2], &a->y) && fabs(a->x) <= MAX_LOOK && fabs(a->y) <= MAX_LOOK && (a->x != 0 || a->y != 0);
+            a->code = 0;
+            if (ok && hasOptional(argc, argv, i)) {
+                const char* button = argv[i++];
+                a->automatic       = !strcmp(button, "auto");
+                ok                 = a->automatic || !strcmp(button, "none") || parseButton(button, &a->code);
             }
             break;
         case ACTION_CLICK:
@@ -1428,12 +1464,16 @@ static double segmentLength(const struct action* a, long i) {
 // The length of a path's steps: DRAG_STEP_PX, shorter for a path that DRAG_MIN_STEPS of them would not cover, and longer
 // for one that would take more than MAX_DRAG_STEPS. hyprmasq-mcp counts them as pathStep and
 // segmentMoves in mcp/internal/server/path.go do.
+static double stepLength(double length) {
+    const double step = length / DRAG_MIN_STEPS < DRAG_STEP_PX ? length / DRAG_MIN_STEPS : DRAG_STEP_PX;
+    return length / MAX_DRAG_STEPS > step ? length / MAX_DRAG_STEPS : step;
+}
+
 static double pathStep(const struct action* a) {
     double length = 0;
     for (long i = 1; i < a->count; ++i)
         length += segmentLength(a, i);
-    const double step = length / DRAG_MIN_STEPS < DRAG_STEP_PX ? length / DRAG_MIN_STEPS : DRAG_STEP_PX;
-    return length / MAX_DRAG_STEPS > step ? length / MAX_DRAG_STEPS : step;
+    return stepLength(length);
 }
 
 // The steps of a segment of a path: at least one, so that every point is reached.
@@ -1447,6 +1487,21 @@ static long pathSteps(const struct action* a) {
     for (long i = 1; i < a->count; ++i)
         steps += segmentSteps(segmentLength(a, i), step);
     return steps;
+}
+
+// The steps of a look: those of a path of two points as far apart as it turns. hyprmasq-mcp counts them as lookMoves in
+// mcp/internal/server/input.go does.
+static long lookSteps(const struct action* a) {
+    const double length = hypot(a->x, a->y);
+    return segmentSteps(length, stepLength(length));
+}
+
+// How far a look has turned on an axis after `step` of its steps: whole units for a whole distance, as a mouse counts
+// them, since an app can drop the fraction of every event, and otherwise in the 256ths that Wayland sends. The steps
+// then add up to the distance.
+static double lookAt(double distance, long step, long steps) {
+    const double grid = distance == trunc(distance) ? 1 : 256;
+    return step == steps ? round(distance * grid) / grid : round(distance * step / steps * grid) / grid;
 }
 
 static bool needsKeymap(const struct action* a) {
@@ -1463,6 +1518,12 @@ static bool resolveAction(struct state* s, struct action* a) {
             // Its ends must lie in the regions, and points and steps between them that leave the regions are skipped.
             if (!checkPoint(s, pathX(a, 0), pathY(a, 0)) || !checkPoint(s, pathX(a, a->count - 1), pathY(a, a->count - 1)))
                 return false;
+            break;
+        case ACTION_LOOK:
+            if (!ei_device_has_capability(s->pointer, EI_DEVICE_CAP_POINTER)) {
+                fail("unsupported", "the plugin offers no relative motion, which look sends; it is older than hyprmasq-input");
+                return false;
+            }
             break;
         case ACTION_KEYS:
         case ACTION_HOLD: return resolveChord(s, a->text, false, &a->chord);
@@ -1510,6 +1571,31 @@ static bool path(struct state* s, const struct action* a) {
     return (!press || (paceWait(s, DRAG_HOLD_MS) && sendButton(s, a->code, false))) && releaseMods(s, &a->chord);
 }
 
+// Whether the answer to the last sync said that the pointer is locked, see awaitAnswer.
+static bool answeredLocked;
+
+// A look presses its button where the pointer is, sends its relative motion in steps and releases the button. The plugin
+// moves the pointer by as much until the window's app locks the pointer, and sends the relative motion alone from then
+// on. A step that turns by nothing, as most do when the look turns by fewer units than it has steps, sends nothing.
+static bool look(struct state* s, const struct action* a) {
+    const uint32_t button = a->automatic ? (answeredLocked ? 0 : BTN_LEFT) : a->code;
+    if (button && (!sendButton(s, button, true) || !paceWait(s, DRAG_HOLD_MS)))
+        return false;
+    const long steps = lookSteps(a);
+    double     x = 0, y = 0;
+    for (long j = 1; j <= steps; ++j) {
+        if (j > 1 && !paceWait(s, DRAG_STEP_MS))
+            return false;
+        const double toX = lookAt(a->x, j, steps), toY = lookAt(a->y, j, steps);
+        if ((toX != x || toY != y) && !sendRelative(s, toX - x, toY - y))
+            return false;
+        x = toX;
+        y = toY;
+    }
+    s->releasing = true;
+    return !button || (paceWait(s, DRAG_HOLD_MS) && sendButton(s, button, false));
+}
+
 static bool scroll(struct state* s, const struct action* a) {
     if (!usePointer(s))
         return false;
@@ -1546,13 +1632,15 @@ static bool wheel(struct state* s, const struct action* a) {
     return !sent || paceWait(s, WHEEL_GAP_MS);
 }
 
-// The answers to syncs on standard input: lines with the number that a sync printed.
+// The answers to syncs on standard input: lines with the number that a sync printed, and after it the word locked when
+// the window's app has the pointer locked, which a look with the button auto asks for.
 static struct {
     long   last;   // the highest number answered, or -1
+    long   locked; // the highest number answered with locked, or -1
     bool   closed; // standard input ended, so a sync waits for nothing but its MIN
     char   line[32];
     size_t length;
-} answers = {.last = -1};
+} answers = {.last = -1, .locked = -1};
 
 // Reads what standard input has, which poll found ready.
 static void readAnswers(void) {
@@ -1573,8 +1661,11 @@ static void readAnswers(void) {
         answers.line[answers.length] = '\0';
         char*      end;
         const long number = strtol(answers.line, &end, 10);
-        if (end != answers.line && number > answers.last)
+        if (end != answers.line && number > answers.last) {
             answers.last = number;
+            if (strstr(end, "locked"))
+                answers.locked = number;
+        }
         answers.length = 0;
     }
 }
@@ -1599,8 +1690,10 @@ static bool awaitAnswer(struct state* s, const struct action* a) {
             return false;
         const bool     answered = answers.closed || answers.last >= number;
         const uint64_t now = nowNs(), until = answered ? earliest : latest;
-        if (now >= until)
+        if (now >= until) {
+            answeredLocked = answers.locked == number;
             return true;
+        }
         fds[1].fd               = answered ? -1 : STDIN_FILENO;
         const uint64_t  left    = until - now;
         struct timespec timeout = {.tv_sec = left / 1000000000u, .tv_nsec = left % 1000000000u};
@@ -1669,6 +1762,8 @@ static long pacedTime(const struct state* s, const struct action* actions, int t
                 else
                     ms += pace * (mods + pathSteps(a) * DRAG_STEP_MS);
                 break;
+            // A look whose button is auto counts with it, so that the budget holds either way.
+            case ACTION_LOOK: ms += pace * ((a->code || a->automatic ? 2 * DRAG_HOLD_MS : 0) + (lookSteps(a) - 1) * DRAG_STEP_MS); break;
             case ACTION_WHEEL:
                 notches = labs(a->dx) + labs(a->dy);
                 ms += notches ? pace * notches * WHEEL_GAP_MS : 0;
@@ -1706,6 +1801,7 @@ static bool runAction(struct state* s, const struct action* a) {
         case ACTION_DOWN:
         case ACTION_UP: return sendButton(s, a->code, a->type == ACTION_DOWN);
         case ACTION_PATH: return path(s, a);
+        case ACTION_LOOK: return look(s, a);
         case ACTION_SCROLL: return scroll(s, a);
         case ACTION_WHEEL: return wheel(s, a);
         case ACTION_KEY: return pressChord(s, &(struct chord){.code = a->code}, 0, CHORD_HOLD_MS, true);
@@ -1994,7 +2090,10 @@ int main(int argc, char** argv) {
     if (failure.code && s.refusedCode[0] && failure.code == s.refusedCode)
         status = 3;
     else if (failure.code)
-        status = s.sent.frames == 0 && (!strcmp(failure.code, "invalid_arguments") || !strcmp(failure.code, "cannot_type") || !strcmp(failure.code, "too_long")) ? 2 : 1;
+        status = s.sent.frames == 0 &&
+                (!strcmp(failure.code, "invalid_arguments") || !strcmp(failure.code, "cannot_type") || !strcmp(failure.code, "too_long") || !strcmp(failure.code, "unsupported")) ?
+            2 :
+            1;
 
     if (s.pointer) {
         if (s.pointerReady)

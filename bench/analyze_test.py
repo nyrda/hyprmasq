@@ -307,6 +307,10 @@ class CurrentProtocol(unittest.TestCase):
         self.assertEqual(drag, (330, 0))
         self.assertEqual(analyze.pacing([{"action": "path", "points": [[0, 0], [100, 0]]}]), drag)
         self.assertEqual(analyze.pacing([{"action": "path", "points": [[0, 0], [100, 0]], "button": "none"}]), (210, 0))
+        # A look takes the steps of a path as long as it turns, the first at once, and with a button the motion to the
+        # window's centre before it and the button's 50 ms before and after.
+        self.assertEqual(analyze.pacing([{"action": "look", "dx": 300, "dy": 400, "button": "none"}]), (490, 0))
+        self.assertEqual(analyze.pacing(report.named_actions({"actions": [["look", "300", 400]]})), (640, 0))
         # Two segments of 500 px: 100 steps of DRAG_STEP_PX, the press after the motion and the holds.
         self.assertEqual(analyze.pacing([{"action": "path", "points": [[0, 0], [500, 0], [500, 500]]}]), (1120, 0))
 

@@ -55,7 +55,8 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 		return out, cur, err
 	}
 	inputBy, _ := sendCtx.Deadline()
-	for round := 0; sh != nil; round++ {
+	// A locked pointer has no position, so a click presses where it is locked, whatever the window shows at its point.
+	for round := 0; sh != nil && !cur.PointerLocked(); round++ {
 		// The check leaves the batch the time it takes to send.
 		decided, err := s.checkTargets(sendCtx, r, sh, cur, inputBy.Add(-sendTime(steps)), p)
 		switch {
@@ -141,9 +142,9 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 	held := -1        // the sync where the batch stopped for a popup that its press would only close
 	var pasted uint64 // the serial of the text of the last paste
 	var unread []int
-	answer := func(step int) bool {
+	answer := func(step int) (string, bool) {
 		if step < 0 || step >= len(steps) || steps[step].Argv[0] != "sync" {
-			return true
+			return "", true
 		}
 		if steps[step].PasteText != nil {
 			// Without the text on the agent clipboard, Shift+Insert would paste what was there before: the sync gets no
@@ -151,16 +152,16 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 			serial, err := s.setPaste(runCtx, r, st, steps[step].Batch, *steps[step].PasteText)
 			if err != nil {
 				stop(err)
-				return false
+				return "", false
 			}
 			pasted = serial
-			return true
+			return "", true
 		}
 		if steps[step].PasteRead {
 			if !s.pasteRead(runCtx, pasted) && !slices.Contains(unread, steps[step].Batch) {
 				unread = append(unread, steps[step].Batch)
 			}
-			return true
+			return "", true
 		}
 		x, y, press := pressAfter(steps, step)
 		most := answerMaxMs * time.Millisecond
@@ -169,13 +170,28 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		}
 		base = s.answerClick(runCtx, r.window, base, steps[step+1:], inputBy, most)
 		if !press {
-			return true
+			return "", true
 		}
-		if cur, err := s.hypr.State(runCtx, r.window); err == nil && cur.StableID == st.StableID && closingPopup(cur.Popups, x, y) {
-			held = step
-			return false
+		cur, err := s.hypr.State(runCtx, r.window)
+		read := err == nil && cur.StableID == st.StableID
+		// A look whose button is auto holds none once the app has the pointer locked, as the input before it may have
+		// made it, and so presses nothing. Otherwise it holds the left one, also when the window could not be read.
+		if _, auto := lookAfter(steps, step); auto {
+			locked := read && cur.PointerLocked()
+			if r.lookButtons != nil {
+				r.lookButtons[steps[step+2].Batch] = lookButton(locked)
+			}
+			if locked {
+				return "locked", true
+			}
 		}
-		return true
+		if read {
+			if closingPopup(cur.Popups, x, y) {
+				held = step
+				return "", false
+			}
+		}
+		return "", true
 	}
 	r.rec.inputStarted(time.Now(), steps)
 	reply, err := s.runSender(runCtx, *st.Socket, steps, paceBudget(left), locale.name, answer)
@@ -267,7 +283,7 @@ const popupCheckMs = 100
 const heldPressReason = "the window had a popup open, such as a menu or a dropdown's list, and the press lay outside it, where it would only close the popup"
 
 // pressAfter is the point in window-local logical pixels where the action after the sync at step presses a button: the
-// motion of a click, or the first point of a path with a button.
+// motion of a click or of a look that holds a button, or the first point of a path with a button.
 func pressAfter(steps []inputStep, step int) (x, y float64, ok bool) {
 	if step+1 >= len(steps) {
 		return 0, 0, false
@@ -275,7 +291,7 @@ func pressAfter(steps []inputStep, step int) (x, y float64, ok bool) {
 	// move X Y, then click, or path N X1 Y1 … XN YN BUTTON MODS.
 	next, first := steps[step+1].Argv, 1
 	switch {
-	case next[0] == "move" && step+2 < len(steps) && steps[step+2].Argv[0] == "click" && steps[step+2].Batch == steps[step+1].Batch:
+	case next[0] == "move" && step+2 < len(steps) && (steps[step+2].Argv[0] == "click" || steps[step+2].Argv[0] == "look") && steps[step+2].Batch == steps[step+1].Batch:
 	case next[0] == "path" && next[len(next)-2] != "none":
 		first = 2
 	default:
