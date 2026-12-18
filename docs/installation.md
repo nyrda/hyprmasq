@@ -393,6 +393,10 @@ On Hyprland 0.56.2:
   `hyprmasq-hyprland056` and `hyprland-hyprland056` packages are the plugin
   and the Hyprland 0.56.2 it was tested with.
 
+On this branch a build from a clone does not stop on v0.57.0, the version
+that [Hyprland main](#hyprland-main) reports, which the build cannot tell
+apart from it.
+
 ## Hyprland main
 
 hyprmasq's `main` follows the Hyprland releases. The branch
