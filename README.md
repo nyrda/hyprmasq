@@ -21,7 +21,8 @@ gaps between calls. `"record":"stop"` saves the file and returns its path.
 ## Install
 
 Run `hyprctl version` to check your build. hyprmasq supports Hyprland
-**0.57.2** and **0.56.2** on x86_64 Linux.
+**0.57.2** on x86_64 Linux. For an older Hyprland, see
+[Older Hyprland releases](docs/installation.md#older-hyprland-releases).
 
 ### Arch and Omarchy
 
@@ -38,8 +39,7 @@ Add this line to `~/.config/hypr/hyprland.lua` and restart Hyprland.
 pcall(dofile, "/etc/xdg/hypr/hyprmasq_plugin.lua")
 ```
 
-For `hyprland.conf` on 0.56.2, use `plugin = /usr/lib/hyprmasq/0.56.2/hyprmasq.so`
-instead. See [Arch and Omarchy](docs/installation.md#arch-and-omarchy) for
+See [Arch and Omarchy](docs/installation.md#arch-and-omarchy) for
 updates and builds from a clone.
 
 ### NixOS

@@ -453,9 +453,7 @@ Wine apps, Proton's among them, paste on X11 and on Wayland. The apps of a
 Wine prefix share one clipboard, which the prefix's desktop process reads, on
 Wayland as clipboard managers do. So the plugin gives that process the agent's
 text, and the other apps of the prefix can paste it too, until your input to
-one of them. On Hyprland 0.56, Wine on Wayland has no clipboard, for you
-neither, as its clipboard process crashes on an event that Hyprland 0.57 no
-longer sends it.
+one of them.
 
 While your clipboard is a copy that you made in an X11 app, or in the window's
 Wine prefix, a paste would end that copy, which only its app holds. Then `act`

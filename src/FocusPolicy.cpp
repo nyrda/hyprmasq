@@ -14,9 +14,7 @@
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
-#if HYPRMASQ_HYPRLAND >= 57
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
-#endif
 #include <algorithm>
 #include <ranges>
 #include <utility>
@@ -27,15 +25,11 @@ namespace hyprmasq::input {
         // The hooked functions, see SPinned at the end of this file.
         using PopupGrab = void (CXDGShellProtocol::*)(SP<CXDGPopupResource>);
         using StartDrag = void (CWLDataDeviceProtocol::*)(WP<CWLDataSourceResource>, SP<CWLSurfaceResource>, SP<CWLSurfaceResource>);
-        // An XWayland window's activation request: CWindow::onActivationRequest on Hyprland 0.57, activateX11 on 0.56.
-        using ActivationRequest = void (Desktop::View::CWindow::*)();
-        using WindowFocus       = void (Desktop::CFocusState::*)(PHLWINDOW, Desktop::eFocusReason, SP<CWLSurfaceResource>);
-        using Activate          = void (Desktop::View::CWindow::*)(bool);
-#if HYPRMASQ_HYPRLAND >= 57
-        using UpdateDecorations = void (Desktop::View::CWindowPresentation::*)();
-#else
-        using UpdateDecorations = void (Desktop::View::CWindow::*)();
-#endif
+        // An XWayland window's activation request, CWindow::onActivationRequest.
+        using ActivationRequest                         = void (Desktop::View::CWindow::*)();
+        using WindowFocus                               = void (Desktop::CFocusState::*)(PHLWINDOW, Desktop::eFocusReason, SP<CWLSurfaceResource>);
+        using Activate                                  = void (Desktop::View::CWindow::*)(bool);
+        using UpdateDecorations                         = void (Desktop::View::CWindowPresentation::*)();
         using KeyboardFocus                             = void (CSeatManager::*)(SP<CWLSurfaceResource>);
         using PointerFocus                              = void (CSeatManager::*)(SP<CWLSurfaceResource>, const Vector2D&);
         using KeyboardKey                               = void (CSeatManager::*)(uint32_t, uint32_t, wl_keyboard_key_state);
@@ -176,20 +170,12 @@ namespace hyprmasq::input {
         void activate(Desktop::View::CWindow* self, bool force) {
             if (!force && drivenX11App(self->m_self.lock(), false))
                 return;
-#if HYPRMASQ_HYPRLAND >= 57
             auto&      suppression = activateFocusOnlyOf(*self);
             const bool suppressed  = suppression;
             if (!force && (launch::placed(self->m_self.lock()) || drivenWaylandApp(self->m_self.lock())))
                 suppression = true;
             originalActivate(self, force);
             suppression = suppressed;
-#else
-            const auto suppressed = self->m_suppressedEvents;
-            if (!force && (launch::placed(self->m_self.lock()) || drivenWaylandApp(self->m_self.lock())))
-                self->m_suppressedEvents |= Desktop::View::SUPPRESS_ACTIVATE_FOCUSONLY;
-            originalActivate(self, force);
-            self->m_suppressedEvents = suppressed;
-#endif
         }
         void windowFocus(Desktop::CFocusState* self, PHLWINDOW w, Desktop::eFocusReason reason, SP<CWLSurfaceResource> surface) {
             if (w && reason == Desktop::FOCUS_REASON_NEW_WINDOW && drivenX11App(w, true))
@@ -198,7 +184,6 @@ namespace hyprmasq::input {
         }
 
         // Every change to a window's position or size updates its decorations, the one place where moves show.
-#if HYPRMASQ_HYPRLAND >= 57
         void updateDecos(Desktop::View::CWindowPresentation* self) {
             originalUpdateDecos(self);
             for (auto& [_, session] : sessions) {
@@ -206,15 +191,6 @@ namespace hyprmasq::input {
                     session->checkRegionsLater();
             }
         }
-#else
-        void updateDecos(Desktop::View::CWindow* self) {
-            originalUpdateDecos(self);
-            for (auto& [_, session] : sessions) {
-                if (session->window.lock().get() == self)
-                    session->checkRegionsLater();
-            }
-        }
-#endif
 
         // When the real focus changes, Hyprland sends every keyboard or pointer a leave, which does nothing for one
         // without a surface. A lease keeps the emulated focus of a window on another connection than the new focus, so
@@ -339,13 +315,8 @@ namespace hyprmasq::input {
         auto& activateHook = defineHook<Activate, &activate>(handle, "_ZN7Desktop4View7CWindow8activateEb", "Desktop::View::CWindow::activate(bool)", originalActivate);
         input.add(activateHook);
         hooks::launch.add(activateHook);
-#if HYPRMASQ_HYPRLAND >= 57
         input.add(defineHook<UpdateDecorations, &updateDecos>(handle, "_ZN7Desktop4View19CWindowPresentation17updateDecorationsEv",
                                                               "Desktop::View::CWindowPresentation::updateDecorations()", originalUpdateDecos));
-#else
-        input.add(defineHook<UpdateDecorations, &updateDecos>(handle, "_ZN7Desktop4View7CWindow17updateWindowDecosEv", "Desktop::View::CWindow::updateWindowDecos()",
-                                                              originalUpdateDecos));
-#endif
         input.add(defineHook<KeyboardFocus, &setKeyboardFocus>(handle, "_ZN12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE",
                                                                "CSeatManager::setKeyboardFocus(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>)", originalKeyboardFocus));
         input.add(defineHook<PointerFocus, &setPointerFocus>(
@@ -364,12 +335,8 @@ namespace hyprmasq::input {
         input.add(touchHook);
         hooks::clipboard.add(touchHook);
         auto& x11 = hooks::x11Input;
-#if HYPRMASQ_HYPRLAND >= 57
         x11.add(defineHook<ActivationRequest, &activateX11>(handle, "_ZN7Desktop4View7CWindow19onActivationRequestEv", "Desktop::View::CWindow::onActivationRequest()",
                                                             originalActivateX11));
-#else
-        x11.add(defineHook<ActivationRequest, &activateX11>(handle, "_ZN7Desktop4View7CWindow11activateX11Ev", "Desktop::View::CWindow::activateX11()", originalActivateX11));
-#endif
         x11.add(defineHook<WindowFocus, &windowFocus>(
             handle, "_ZN7Desktop11CFocusState14rawWindowFocusEN9Hyprutils6Memory14CSharedPointerINS_4View7CWindowEEENS_12eFocusReasonENS3_I18CWLSurfaceResourceEE",
             "Desktop::CFocusState::rawWindowFocus(Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow>, Desktop::eFocusReason, "
@@ -388,18 +355,10 @@ namespace hyprmasq::input {
 
 template struct hyprmasq::SPinned<hyprmasq::input::PopupGrab, &CXDGShellProtocol::addOrStartGrab>;
 template struct hyprmasq::SPinned<hyprmasq::input::StartDrag, &CWLDataDeviceProtocol::initiateDrag>;
-#if HYPRMASQ_HYPRLAND >= 57
 template struct hyprmasq::SPinned<hyprmasq::input::ActivationRequest, &Desktop::View::CWindow::onActivationRequest>;
-#else
-template struct hyprmasq::SPinned<hyprmasq::input::ActivationRequest, &Desktop::View::CWindow::activateX11>;
-#endif
 template struct hyprmasq::SPinned<hyprmasq::input::WindowFocus, &Desktop::CFocusState::rawWindowFocus>;
 template struct hyprmasq::SPinned<hyprmasq::input::Activate, &Desktop::View::CWindow::activate>;
-#if HYPRMASQ_HYPRLAND >= 57
 template struct hyprmasq::SPinned<hyprmasq::input::UpdateDecorations, &Desktop::View::CWindowPresentation::updateDecorations>;
-#else
-template struct hyprmasq::SPinned<hyprmasq::input::UpdateDecorations, &Desktop::View::CWindow::updateWindowDecos>;
-#endif
 template struct hyprmasq::SPinned<hyprmasq::input::KeyboardFocus, &CSeatManager::setKeyboardFocus>;
 template struct hyprmasq::SPinned<hyprmasq::input::PointerFocus, &CSeatManager::setPointerFocus>;
 template struct hyprmasq::SPinned<hyprmasq::input::KeyboardKey, &CSeatManager::sendKeyboardKey>;

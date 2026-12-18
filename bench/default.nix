@@ -59,7 +59,7 @@ let
         scale = builtins.elemAt m 1;
       };
   # Hyprland's flake versions its package "<release>+date=<date>_<commit>".
-  # HYPRLAND_VERSION names the pinned release first, and the release before it after it.
+  # HYPRLAND_VERSION names the pinned release first. Sources from before #139 name only the release they target.
   targetVersion =
     if pinsHyprlandFlake then
       builtins.head (pkgs.lib.splitString "\n" (pkgs.lib.fileContents (source + "/HYPRLAND_VERSION")))

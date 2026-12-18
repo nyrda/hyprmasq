@@ -14,9 +14,7 @@
 #include <hyprland/src/xwayland/XSurface.hpp>
 #include <hyprland/src/xwayland/XWM.hpp>
 #include <hyprland/src/xwayland/XWayland.hpp>
-#if HYPRMASQ_HYPRLAND >= 57
 #include <hyprland/src/desktop/view/window/X11Backend.hpp>
-#endif
 #include <linux/sockios.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -348,25 +346,16 @@ namespace hyprmasq::x11 {
 
         // The XWayland surface of an XWayland window, while it lives.
         SP<CXWaylandSurface> xSurface(const PHLWINDOW& w) {
-#if HYPRMASQ_HYPRLAND >= 57
             if (!w || !hl::isX11(w) || !w->backend().valid())
                 return nullptr;
             return xwaylandSurfaceOf(sc<Desktop::View::CX11Backend&>(w->backend())).lock();
-#else
-            return w && w->m_isX11 ? w->m_xwaylandSurface.lock() : nullptr;
-#endif
         }
 
         // The X window of an XWayland window, while its XWayland surface lives.
         std::optional<xcb_window_t> xWindow(const PHLWINDOW& w) {
-#if HYPRMASQ_HYPRLAND >= 57
             if (!w || !hl::isX11(w) || !w->backend().valid())
                 return std::nullopt;
             return sc<xcb_window_t>(w->backend().clientID().id);
-#else
-            const auto surface = xSurface(w);
-            return surface ? std::optional<xcb_window_t>{surface->m_xID} : std::nullopt;
-#endif
         }
 
         std::map<xcb_window_t, SP<CXWaylandSurface>> mappedSurfaces() {

@@ -35,10 +35,6 @@ def wine_user(driver, *keys):
 
 
 wine_workspaces = {"x11": 96, "wayland": 97}
-# Hyprland 0.56 sends every data-control device the primary selection, which the version that Wine binds does not have, and
-# Wine's desktop process crashes on it: Wine on Wayland has no clipboard there.
-if hyprland_release == "0.56":
-    del wine_workspaces["wayland"]
 wine_windows = {}
 
 with subtest("the agent's paste pastes its text into Wine apps on X11 and on Wayland, and no clipboard manager gets it"):
@@ -107,19 +103,18 @@ with subtest("the user's paste in a Wine app pastes the user's clipboard, also o
     assert user_selections() == ("userclipboard", "userprimary")
 
 with subtest("a copy in a Wine app stays with whoever made it"):
-    if "wayland" in wine_windows:
-        # The agent's copy on Wayland goes to the agent clipboard, and act returns it.
-        result = wine_agent("wayland", ["type", "agentcopy"], ["key", "ctrl+a"], ["key", "ctrl+c"], ["pause", 300])
-        assert result.data["actions"]["copied"]["text"] == "agentcopy", result
-        assert user_selections() == ("userclipboard", "userprimary")
-        # The user's stays theirs: a paste of the agent's would replace the prefix's clipboard, so act types the text.
-        wine_user("wayland", "u", "v", "ctrl-a", "ctrl-c")
-        wait_for("the user's copy", lambda: user_selections()[0] == "uv", timeout=10)
-        assert not window_state(wine_windows["wayland"])["capabilities"]["paste"]
-        result = wine_agent("wayland", ["paste", "typedtext"])
-        assert "types the text of the paste" in result.text, result
-        wait_for("the typed text", lambda: wine_file("wayland") == "typedtext", timeout=15)
-        assert user_selections()[0] == "uv" and snapshot() == (4, visible)
+    # The agent's copy on Wayland goes to the agent clipboard, and act returns it.
+    result = wine_agent("wayland", ["type", "agentcopy"], ["key", "ctrl+a"], ["key", "ctrl+c"], ["pause", 300])
+    assert result.data["actions"]["copied"]["text"] == "agentcopy", result
+    assert user_selections() == ("userclipboard", "userprimary")
+    # The user's stays theirs: a paste of the agent's would replace the prefix's clipboard, so act types the text.
+    wine_user("wayland", "u", "v", "ctrl-a", "ctrl-c")
+    wait_for("the user's copy", lambda: user_selections()[0] == "uv", timeout=10)
+    assert not window_state(wine_windows["wayland"])["capabilities"]["paste"]
+    result = wine_agent("wayland", ["paste", "typedtext"])
+    assert "types the text of the paste" in result.text, result
+    wait_for("the typed text", lambda: wine_file("wayland") == "typedtext", timeout=15)
+    assert user_selections()[0] == "uv" and snapshot() == (4, visible)
     assert wine_mcp.stop() == 0
     machine.succeed("pkill -f '[w]l-paste --watch'")
     for driver in wine_windows:

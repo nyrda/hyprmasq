@@ -241,7 +241,7 @@ namespace hyprmasq::cursor {
             return 0;
         }
 
-        // Adds the cursors to the render pass of a monitor: the render context's on Hyprland 0.57, the renderer's on 0.56.
+        // Adds the cursors to the render pass of a monitor's render context.
         void render(eRenderStage stage, const PHLMONITOR& monitor, Render::CRenderPass& pass) {
             if (stage != RENDER_POST_WINDOWS || cursors.empty() || !enabled->value())
                 return;
@@ -289,17 +289,12 @@ namespace hyprmasq::cursor {
         timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, tick, nullptr);
         if (!timer)
             throw std::runtime_error("hyprmasq: cannot create the virtual cursor timer");
-#if HYPRMASQ_HYPRLAND >= 57
         renderListener = Event::bus()->m_events.render.stage.listen([](Event::SRenderStageEvent event) {
             if (event.context) {
                 auto& ctx = event.context->get();
                 render(event.stage, ctx.m_data.pMonitor.lock(), ctx.m_pass);
             }
         });
-#else
-        renderListener =
-            Event::bus()->m_events.render.stage.listen([](eRenderStage stage) { render(stage, g_pHyprRenderer->m_renderData.pMonitor.lock(), g_pHyprRenderer->m_renderPass); });
-#endif
     }
 
     void shutdown() {

@@ -247,8 +247,7 @@ namespace hyprmasq {
         }
 
         // Bytes written as pairs of hex digits, or none when the text is not that. Requests carry text from elsewhere
-        // that way, since hyprctl and Hyprland look for words such as --batch, /instances and rollinglog anywhere in a
-        // request.
+        // that way, since hyprctl looks for words such as /--batch and /instances anywhere in a request.
         std::optional<std::string> fromHex(std::string_view hex) {
             if (hex.size() % 2 != 0)
                 return std::nullopt;

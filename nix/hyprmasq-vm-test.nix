@@ -8,8 +8,7 @@
   # Runs the machine as a systemd-nspawn container instead of a VM, with Hyprland nested in labwc on the host's GPU.
   # The build needs the uid-range and gpu system features, see docs/vm-test.md.
   container ? false,
-  # Hyprland's package set at the commit locked in flake.lock, or for the older release that HYPRLAND_VERSION names
-  # (0.56.2), the flake's nixpkgs, whose Hyprland it is.
+  # Hyprland's package set at the commit locked in flake.lock.
   pkgs ? import ./pkgs.nix { inherit system; },
   # The nixpkgs whose Go builds hyprmasq-mcp: the flake's nixpkgs input, read from flake.lock.
   goPkgs ?
@@ -33,7 +32,8 @@ let
       pkgs.hyprland
     else
       throw "hyprmasq targets Hyprland ${toString targetVersions} (HYPRLAND_VERSION), the test pins ${pkgs.hyprland.version}";
-  # 0.57 or 0.56, which the areas read as hyprland_release where Hyprland itself behaves differently.
+
+  # The release in the test's name, such as 0.57.
   release = pkgs.lib.versions.majorMinor pinnedVersion;
 
   # Same compiler as Hyprland, so the plugin shares its C++ runtime.
@@ -137,7 +137,6 @@ let
       "# Areas: ${toString (map (area: area.name) selected)}, checked by ${areasChecked}"
       "expected_version = ${builtins.toJSON plugin.version}"
       "nested = ${if container then "True" else "False"}"
-      "hyprland_release = ${builtins.toJSON release}"
       (builtins.readFile ./vm-test/common.py)
       "try:"
       "    wait_for_hyprland()"

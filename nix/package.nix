@@ -59,7 +59,7 @@
         "dev.sh"
         "LICENSE"
         ".clang-format"
-        # Moved by the backports of older Hyprland branches, and read by hyprpm only.
+        # Pins older Hyprland releases to commits of main, and is read by hyprpm only.
         "hyprpm.toml"
         # Left by make in the work tree; a copy would keep make from building it.
         "hyprmasq-input"

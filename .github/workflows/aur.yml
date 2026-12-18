@@ -610,7 +610,7 @@ jobs:
             {
               echo "Arch or Omarchy serve Hyprland $release ($(jq -r '.versions | join(", ")' <<<"$entry"), from $(jq -r '.sources | join(", ")' <<<"$entry")), and HYPRLAND_VERSION does not name it."
               echo
-              echo "hyprmasq-plugin-bin has no plugin for it, so users of these builds get the loader's notification in place of the plugin. A new release needs a port, see \"Moving to a new Hyprland release\" in docs/development.md. An older one stays a target while Arch or a channel of Omarchy serves it, see \"Two Hyprland releases\"."
+              echo "hyprmasq-plugin-bin has no plugin for it, so users of these builds get the loader's notification in place of the plugin. A new release needs a port, see \"Moving to a new Hyprland release\" in docs/development.md. An older one has the last hyprmasq for it, see \"One Hyprland release\"."
               echo
               echo "Found by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
             } > /tmp/body
