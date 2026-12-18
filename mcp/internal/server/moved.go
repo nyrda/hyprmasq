@@ -33,8 +33,8 @@ const (
 	targetMargin = 24
 	// After a change around a target, the window gets up to movedSettleMax with frame callbacks to finish drawing, until
 	// it has been quiet for movedQuietMs, and is captured again. A change that holds still is a move; one that keeps
-	// changing, such as a video, which the plugin does not take for an animation when it is large, would never match a
-	// shot, so its click is sent. The times are those that act waits for the window to answer a click: an animation of
+	// changing, such as a video, would never match a shot, so its click is sent: when the plugin does not take it for
+	// an animation, as a large one in its first seconds, and when most of what is around the point keeps changing. The times are those that act waits for the window to answer a click: an animation of
 	// the page draws every 16 ms, and a page that a link loaded is quiet within a second.
 	movedSettleMax = answerMaxMs * time.Millisecond
 	movedQuietMs   = 200
@@ -337,7 +337,7 @@ func (s *Server) checkTargets(ctx context.Context, r *actRequest, coords *shot, 
 		}
 		changing := changingParts(now, later, boxes)
 		moved, at = slices.DeleteFunc(changed, func(t target) bool {
-			return !changedAt(before, later, t.box, animated, changing) || changedAt(now, later, t.box, animated, changing)
+			return alignedAt(before, later, t.box) && mostlyChanging(t.box, changing) || !changedAt(before, later, t.box, animated, changing) || changedAt(now, later, t.box, animated, changing)
 		}), later.at
 	} else if asToolError(err).Code == "window_gone" || expired(ctx) {
 		// A check that ran out of time could not tell a move from content that keeps changing.
@@ -347,6 +347,34 @@ func (s *Server) checkTargets(ctx context.Context, r *actRequest, coords *shot, 
 		return &at, nil
 	}
 	return nil, movedError(sh, r.batch, moved, animated)
+}
+
+// alignedAt tells whether two views show the same part of the box, pixel on pixel, as changedAt needs to compare them.
+func alignedAt(a, b view, box hypr.IntRect) bool {
+	shift, ok := alignment(a, b)
+	inA := a.geo.pixelsOf(box).Intersect(a.img.Bounds().Sub(a.img.Bounds().Min))
+	return ok && b.geo.pixelsOf(box).Intersect(b.img.Bounds().Sub(b.img.Bounds().Min)) == inA.Add(shift)
+}
+
+// mostlyChanging tells whether the window keeps changing at the target's point, the middle of its box, and in more
+// than half of the box, as around a point in a video or a 3D view. What holds still beside it there may be the video's
+// own, so it says nothing about a move. Parts that overlap, as those of two targets at one point, count once.
+func mostlyChanging(box hypr.IntRect, changing []hypr.IntRect) bool {
+	keeps := func(x, y int) bool {
+		return slices.ContainsFunc(changing, func(c hypr.IntRect) bool { return image.Pt(x, y).In(rectOf(c)) })
+	}
+	if !keeps(box.X+box.Width/2, box.Y+box.Height/2) {
+		return false
+	}
+	covered := 0
+	for y := box.Y; y < box.Y+box.Height; y++ {
+		for x := box.X; x < box.X+box.Width; x++ {
+			if keeps(x, y) {
+				covered++
+			}
+		}
+	}
+	return 2*covered > box.Width*box.Height
 }
 
 // checkError maps a failed capture of the check. A capture region whose popup has closed since the shot shows nothing

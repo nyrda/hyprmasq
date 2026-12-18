@@ -705,6 +705,32 @@ with subtest("hyprmasq-mcp keeps what a window draws in the box of an animation,
     assert mcp.call("close", {"window": window}).data["closed"]
     assert snapshot() == before_focus
 
+with subtest("hyprmasq-mcp does not wait for a video, and shows the window whole"):
+    # focus-probe's video mode redraws most of its window at every frame callback, as a video or a 3D view. The plugin
+    # takes that for an animation once it has gone on for 2 seconds, so the wait ends long before the deadline. A click
+    # draws a light block at 40,400 of 96×32 under the video. With an animation that large, the result is a full shot,
+    # which shows the block.
+    command = "exec hyprmasq-focus-probe video hm-m-video > /tmp/hyprmasq-m-video.log 2>&1"
+    launched = mcp.call("launch", {"command": ["sh", "-c", command], "workspace": "hm-m-video"})
+    machine.log(f"hyprmasq-mcp: a window with a video launched: {launched}")
+    assert not launched.is_error, launched
+    window, shot = launched.data["window"]["window"], launched.data["shot"]["id"]
+    clicked = mcp.call("act", {"window": window, "shot": shot, "actions": [{"action": "click", "x": 300, "y": 200}]})
+    machine.log(f"hyprmasq-mcp: a click beside a video: {clicked}")
+    assert not clicked.is_error and clicked.data["actions"]["delivery"] == "complete", clicked
+    wait = clicked.data["wait"]
+    assert wait["ended"] == "quiet" and wait["elapsed_ms"] < 6000, clicked
+    assert any(a["x"] <= 40 and a["y"] <= 40 and a["x"] + a["width"] >= 600 and a["y"] + a["height"] >= 360 for a in wait["animated"]), clicked
+    assert re.search(r"· quiet \d+ ms except animation at \d+,\d+ \d+×\d+ · ", clicked.text), clicked
+    assert re.fullmatch(r"\d+% of the window keeps changing", clicked.data["shot"]["full_shot"]) and len(clicked.images) == 1, clicked
+    assert near(pixels(keep(clicked, "video"), (88, 416))[0], (0xEE, 0xEE, 0xEE)), clicked
+    pressed = mcp.call("act", {"window": window, "actions": [{"action": "key", "keys": ["a"]}]})
+    machine.log(f"hyprmasq-mcp: a key in a window with a video: {pressed}")
+    assert not pressed.is_error and pressed.data["wait"]["ended"] == "quiet" and pressed.data["wait"]["elapsed_ms"] < 6000, pressed
+    assert re.fullmatch(r"\d+% of the window keeps changing", pressed.data["shot"]["full_shot"]) and len(pressed.images) == 1, pressed
+    assert mcp.call("close", {"window": window}).data["closed"]
+    assert snapshot() == before_focus
+
 with subtest("hyprmasq-mcp lets a click settle before the keys after it"):
     shot_id = mcp.call("screenshot", {"window": probe}).data["shot"]["id"]
     start = len(probe_events("m-probe"))

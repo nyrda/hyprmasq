@@ -38,12 +38,21 @@ namespace hyprmasq::wait {
         // too thin for text, a check, a popup or a slider's handle, whatever answers the input, but it holds an overlay
         // scrollbar that fades in, which GTK does over a second at the pointer's first motion and again two seconds
         // later to fade it out, a caret that fades as it blinks, or a progress bar.
+        //
+        // A larger box is one when commits have damaged it without a pause of more than STEADY_GAP for STEADY_SPAN, and
+        // SPAN has passed since the last input: a video, a 3D view or output that streams through a terminal, which
+        // never stops drawing, so that waiting for it would only run into the deadline. The commits before the input
+        // count here, since such a box has no other way to be told: what answers the input in it, as a scroll or a
+        // page that loads, is over or pauses before STEADY_SPAN, and a window that drew like this before the input
+        // gets SPAN to answer it.
         constexpr auto   HISTORY     = std::chrono::seconds(3);
         constexpr auto   SPAN        = milliseconds(1000);
         constexpr auto   AFTER_INPUT = milliseconds(500);
         constexpr int    REPEATS     = 3;
         constexpr double MAX_SHARE   = 0.15;
         constexpr double THIN        = 8;
+        constexpr auto   STEADY_SPAN = milliseconds(2000);
+        constexpr auto   STEADY_GAP  = milliseconds(250);
         // Two boxes are of the same thing when they overlap or touch, and the box around both is at most this much
         // larger than the larger of them.
         constexpr double SAME_BOX = 1.5;
@@ -398,11 +407,18 @@ namespace hyprmasq::wait {
                     d.box.x + d.box.w <= e.box.x + e.box.w + 1 && d.box.y + d.box.h <= e.box.y + e.box.h + 1;
             });
         };
+        // A box larger than MAX_SHARE is an animation for a wait once it keeps redrawing, as a video does, but what the
+        // window draws within it, such as a dialog over a game, cannot be told from the animation, so it is no evidence
+        // that the window shows what it showed.
+        const auto window = m_window.lock();
+        if (!window)
+            return std::nullopt;
+        const double      largest = MAX_SHARE * area(contentBox(window));
         std::vector<CBox> boxes;
         for (const auto& d : m_damage) {
             if (d.commit <= since)
                 continue;
-            if (!drawnBefore(d))
+            if (area(d.box) > largest || !drawnBefore(d))
                 return std::nullopt;
             merge(boxes, d.box);
         }
@@ -411,8 +427,28 @@ namespace hyprmasq::wait {
 
     bool CContentWatch::animated(const CBox& box, Time::steady_tp now) const {
         const auto window = m_window.lock();
-        if (!window || area(box) <= 0 || area(box) > MAX_SHARE * area(contentBox(window)))
+        if (!window || area(box) <= 0)
             return false;
+        if (area(box) > MAX_SHARE * area(contentBox(window))) {
+            if (now - lastInput < SPAN)
+                return false;
+            // The commits are in the order they came, so the last pause before this one is where its run began. Only
+            // damage that covers the box, within the logical pixel that its edge can reach into, and is not much
+            // larger continues it: a spinner within the box, or a video beside the rest of it, is no evidence that all
+            // of the box redraws.
+            const auto covers = [&](const CBox& d) {
+                return area(d) <= SAME_BOX * area(box) && box.x >= d.x - 1 && box.y >= d.y - 1 && box.x + box.w <= d.x + d.w + 1 && box.y + box.h <= d.y + d.h + 1;
+            };
+            std::optional<Time::steady_tp> began, last;
+            for (const auto& d : m_damage) {
+                if (now - d.at > HISTORY || !covers(d.box))
+                    continue;
+                if (!last || d.at - *last > STEADY_GAP)
+                    began = d.at;
+                last = d.at;
+            }
+            return last && now - *last <= STEADY_GAP && now - *began >= STEADY_SPAN;
+        }
         const bool thin = std::min(box.w, box.h) <= THIN;
         if (!thin && now - lastInput < AFTER_INPUT)
             return false;

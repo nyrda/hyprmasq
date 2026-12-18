@@ -128,11 +128,17 @@ One `act` call:
    (`expect_ms`), then until it has been quiet for `quiet_ms`. It does not
    wait for animations, such as a spinner, or the overlay scrollbar that
    GTK fades in when the pointer moves, and the summary names their boxes.
+   A video, a 3D view or output that streams through a terminal is one too,
+   once it has drawn without a pause for 2 seconds. In a window that draws
+   like that, `act` returns about a second after its input.
 5. **Captures what changed.** By default it compares the window with the shot
    and returns a **changes shot**: a zoom into each changed region, with the
    coordinates of the earlier shot still valid. When a full shot serves
    better, for example after scrolling or when more than 35% of the window
-   changed, it returns one and says why.
+   changed, it returns one and says why. It does too in a window with an
+   animation that covers more than 35% of it, such as a video, since a zoom
+   cannot tell the video's own frames from what the input changed. The shot
+   then shows one moment of the animation.
 
 ```text
 1/1 delivered · redraw observed · quiet 214 ms · 655 ms · shot s7 = s5 + 2 changes · lease 60 s

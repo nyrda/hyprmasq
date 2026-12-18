@@ -319,6 +319,17 @@ func animatedShare(regions []hypr.IntRect, g detailGeometry, changing []hypr.Int
 	return float64(area) / (g.frame.Width * g.frame.Height)
 }
 
+// largeAnimations returns the animations that cover more than maxChangedArea of the frame.
+func largeAnimations(animated []hypr.IntRect, g detailGeometry) []hypr.IntRect {
+	var large []hypr.IntRect
+	for _, a := range animated {
+		if regionsArea([]hypr.IntRect{a}, g) > maxChangedArea {
+			large = append(large, a)
+		}
+	}
+	return large
+}
+
 // regionsArea is the share of the frame that the regions cover.
 func regionsArea(regions []hypr.IntRect, g detailGeometry) float64 {
 	area := 0
@@ -461,6 +472,12 @@ func (s *Server) captureChanges(ctx context.Context, r *actRequest, out *actOut,
 	}
 	if before.Bounds().Size() != now.Bounds().Size() {
 		return whole(fmt.Sprintf("%s cannot be compared", base.ID))
+	}
+	// An animation that covers more than maxChangedArea of the window, such as a video, a 3D view or a game, is as
+	// much as a change that comes as a full shot. Within it a zoom cannot tell the animation's own frames from the
+	// answer to the input, and what changing pixels surround is left out with them, so the window comes whole.
+	if large := largeAnimations(out.Wait.animatedBoxes(), after.geometry()); len(large) > 0 {
+		return whole(fmt.Sprintf("%d%% of the window keeps changing", int(math.Round(100*min(regionsArea(large, after.geometry()), 1)))))
 	}
 	// A capture, which a second image of the window takes again.
 	captureCost := time.Since(captureStart)
