@@ -278,7 +278,8 @@ with subtest("hyprmasq-input sends nothing for an invalid batch"):
         (["move", 10, 10, "text", "a☃"], "cannot_type", 1),
         (["move", 10, 10, "click", "left", 4], "invalid_arguments", 1),
         (["click", "move", 10, "x"], "invalid_arguments", 1),
-        (["keys", "a", "move", 700, 10], "invalid_arguments", 1),
+        # Past the pointer's regions, which end a monitor's width right of the window.
+        (["keys", "a", "move", 5000, 10], "invalid_arguments", 1),
         # libei drops button codes below BTN_MOUSE, such as 1 for the left button.
         (["move", 10, 10, "down", 1], "invalid_arguments", 1),
         (["keys", "ctrl+ä"], "cannot_type", 0),
@@ -443,6 +444,28 @@ with subtest("hyprmasq-input follows a pointer replaced in the middle of a batch
         sent = points[: (result["done"] + 1) // 2]
     it = iter(received)
     assert all(point in it for point in sent), (sent, received)
+    assert snapshot() == before_focus
+
+with subtest("a window that moves keeps its pointer and the button that its sender holds"):
+    # The pointer's regions follow the window's size and its monitor's, not its position, so a move replaces nothing:
+    # the plugin would release the buttons of a replaced pointer, and the sender would stop as unconfirmed.
+    offset = log_size("hm-i-wev")
+    run_input_background("hm-i-moved", input_path, "move", 40, 40, "down", "left", "sleep", 4000, "move", 60, 50, "up", "left")
+    wait_wev(offset, {"button"}, lambda e: len(e) >= 1)
+    pressed = time.monotonic()
+    for at in ([120, 100], [160, 130]):
+        dispatch(f'hl.dsp.window.move({{ window = "address:{input_wev}", x = {at[0]}, y = {at[1]} }})')
+        wait_for(f"wev at {at}", lambda: geometry(input_wev)[0] == at)
+    assert time.monotonic() - pressed < 3.5
+    status, result = input_result("hm-i-moved")
+    assert (status, result) == (0, complete(5)), (status, result)
+    events = wev_events(offset, {"motion", "button"})
+    assert [(e[0], *e[2:]) for e in events] == [("motion", 40, 40), ("button", 272, 1), ("motion", 60, 50), ("button", 272, 0)], events
+    assert events[3][1] - events[1][1] >= 3900, events
+    # The pointer leaves once the sender has gone, and not between its press and its release.
+    lines = log_since("hm-i-wev", offset).splitlines()
+    press, release = [i for i, line in enumerate(lines) if wev_patterns["button"].search(line)]
+    assert not any("wl_pointer] leave" in line for line in lines[press:release]), lines[press:release]
     assert snapshot() == before_focus
     machine.succeed("pkill -x wev")
     wait_for("wev closed", lambda: all(c["address"] != input_wev for c in clients()))

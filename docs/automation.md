@@ -465,8 +465,12 @@ pointer, whose first region is the window at its logical size from 0,0, and a
 keyboard with the keymap of Hyprland's active keyboard. The pointer device
 also sends relative motion for a sender that binds the seat's relative pointer
 capability, see [Relative motion](#relative-motion). One sender is
-connected at a time, and a new one replaces the previous one. The pointer device
-is replaced when the window moves or resizes. Reconnect after a keymap
+connected at a time, and a new one replaces the previous one. The pointer's
+other regions reach right of and below the window, as far as its monitor is
+wide and high. The pointer device is replaced when the window is resized, or
+moves to a monitor of another size, which releases the buttons that the sender
+holds. A window that moves on its monitor keeps its pointer device and those
+buttons. Reconnect after a keymap
 change. When the plugin refuses input to the window, it offers a seat without
 capabilities instead, named `hyprmasq refused <code>: <message>`, such as
 `hyprmasq refused hook_held: another plugin hooks …`, and closes the

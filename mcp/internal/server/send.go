@@ -489,8 +489,8 @@ func (s *Server) senderError(clientCtx, sendCtx context.Context, reply senderRep
 	case delivery == "none" && (code == "connect_failed" || code == "no_devices"):
 		hint = "The window's input socket did not take the input. Retry once; if it fails again, tell the user."
 	case code == "unconfirmed":
-		// The plugin replaces the pointer device on a move or resize, and drops what reached the old one.
-		hint = "The input stopped before it was all confirmed: the window moved or was resized while it was sent, or another sender took over its socket."
+		// The plugin replaces the pointer device on a resize, and drops what reached the old one.
+		hint = "The input stopped before it was all confirmed: the window was resized while it was sent, or another sender took over its socket."
 	}
 	return &toolError{Code: code, Message: where + ": " + message, Hint: hint}
 }

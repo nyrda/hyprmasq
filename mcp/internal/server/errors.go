@@ -45,7 +45,7 @@ const (
 	hintDragIsPath     = `A path with a button presses once, moves through its points and releases, as a drag does: send ["path",[[x1,y1],[x2,y2]]], or {"action":"path","points":[[x1,y1],[x2,y2]]}, with the same button and modifiers. Nothing was sent.`
 	hintHoldMissing    = "This window has the user's keyboard or pointer focus, or shares its Wayland connection with the window that has it, so buttons and modifiers cannot stay pressed between input frames. Use the keyboard instead, for example shift and the arrow keys to select, or a click without modifiers."
 	hintUnreachable    = "Pointer input reaches the window and the area right of and below it. Click the part of the popup that lies over the window, or use the keyboard, for example the arrow keys and enter in a menu."
-	hintOutsideRegions = "Pointer input reaches the window and the area right of and below it up to the edges of its monitor; the window may have moved since the shot."
+	hintOutsideRegions = "Pointer input reaches the window and the area right of and below it, as far as its monitor is wide and high; the window may have been resized since the shot."
 	hintClosedBySent   = "The window closed while the input was sent, maybe because of it, for example through a quit shortcut or a close button. Call windows to see what is open now."
 	hintNothingSent    = "Nothing was sent."
 	hintCaptureFailed  = "The input was applied, but the screenshot failed. Take a screenshot before repeating anything."

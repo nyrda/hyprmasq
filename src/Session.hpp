@@ -174,8 +174,8 @@ namespace hyprmasq::input {
         bool pointerLocked();
         void makePointer();
         // Replaces the pointer device once its regions no longer match the window and its monitor, after a resize or
-        // a move. Checked once the current batch of events is handled, since moves are seen inside Hyprland's own
-        // updates.
+        // a move to a monitor of another size: a move on its monitor leaves them, see pointerRegions. Checked once the
+        // current batch of events is handled, since moves are seen inside Hyprland's own updates.
         void checkRegionsLater();
         void makeKeyboard();
         // X focus and stacking are shared by every window of one X server. While another of them has the real
