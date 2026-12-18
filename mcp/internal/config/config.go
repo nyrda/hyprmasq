@@ -31,11 +31,14 @@ const DefaultMinZoomSize = 768
 // Config holds the settings of hyprmasq-mcp. The top-level keys are also command-line options of the same names.
 type Config struct {
 	// The hyprmasq-input binary, or "" for the one on PATH.
-	Input             string `toml:"input"`
-	MaxImageSize      int    `toml:"max-image-size"`
-	MinZoomSize       int    `toml:"min-zoom-size"`
-	LeaseMs           int    `toml:"lease-ms"`
-	NewWindowGraceMs  int    `toml:"new-window-grace-ms"`
+	Input            string `toml:"input"`
+	MaxImageSize     int    `toml:"max-image-size"`
+	MinZoomSize      int    `toml:"min-zoom-size"`
+	LeaseMs          int    `toml:"lease-ms"`
+	NewWindowGraceMs int    `toml:"new-window-grace-ms"`
+	// Offer the macro tool, and how far ahead its events may be scheduled.
+	Macro             bool   `toml:"macro"`
+	MacroMaxMs        int    `toml:"macro-max-ms"`
 	StructuredContent string `toml:"structured-content"`
 	Record            Record `toml:"record"`
 }
@@ -63,6 +66,8 @@ func Defaults() Config {
 		MinZoomSize:       DefaultMinZoomSize,
 		LeaseMs:           60000,
 		NewWindowGraceMs:  500,
+		Macro:             true,
+		MacroMaxMs:        600000,
 		StructuredContent: StructuredAuto,
 		Record: Record{
 			Dir:        "~/Videos/hyprmasq",
@@ -184,6 +189,7 @@ func (c *Config) Validate() error {
 		between("min-zoom-size", c.MinZoomSize, 0, 1<<20),
 		between("lease-ms", c.LeaseMs, 1, 600000),
 		between("new-window-grace-ms", c.NewWindowGraceMs, 0, 5000),
+		between("macro-max-ms", c.MacroMaxMs, 1000, 3600000),
 	}
 	switch c.StructuredContent {
 	case StructuredAuto, StructuredAlways, StructuredNever:

@@ -305,6 +305,8 @@ type actOut struct {
 	NewWindows []newWindowOut `json:"new_windows"`
 	// Windows that the input of earlier acts opened after those acts had returned, which no result has reported yet.
 	LateWindows []newWindowOut `json:"late_windows,omitempty"`
+	// The macro of this session on the window, or one that ended since the window's last result. See macro.go.
+	Macro *macroOut `json:"macro,omitempty"`
 	// locked while the window's app holds a pointer lock, as a game does to turn its view by the mouse: a look turns it
 	// then, and a click presses where the pointer is locked. confined while the app keeps the pointer within a region.
 	Pointer string `json:"pointer,omitempty"`

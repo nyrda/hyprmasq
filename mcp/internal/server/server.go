@@ -62,6 +62,9 @@ type Config struct {
 	// Whether results carry structured content: StructuredAlways, StructuredNever, or StructuredAuto or "", which
 	// leaves it out for the clients in textClients.
 	StructuredContent string
+	// Offer the macro tool, and how far ahead its events may be scheduled, in milliseconds, or 0 for the default.
+	Macro      bool
+	MacroMaxMs int
 	// Reads /proc/<pid>/environ. Nil reads the real file.
 	Environ func(pid int) ([]byte, error)
 	// Reads the link /proc/<pid>/exe. Nil reads the real link.
@@ -104,6 +107,10 @@ type Server struct {
 	pageRates map[string]pageRate
 	// The serial of the agent's last copy when this session's last act on each window ended, by windowKey. See copy.go.
 	copySeen map[string]uint64
+	// The macros of this session, by their window's address, and for windows by windowKey what became of a macro that
+	// ended without the session's doing, until a result has told it. See macro.go.
+	macros     map[string]*macroRun
+	macroEnded map[string]*macroOut
 	// Set once the session ends: calls still running are cancelled, and no new lease is taken.
 	closing bool
 	calls   sync.WaitGroup
@@ -143,22 +150,24 @@ func New(cfg Config) *Server {
 	shots := stateDir.join("mcp", fmt.Sprint(os.Getpid()))
 	stopCalls, stop := context.WithCancel(context.Background())
 	return &Server{
-		cfg:       cfg,
-		hypr:      &hypr.Client{Socket: cfg.HyprlandSocket},
-		shots:     newShotStore(),
-		stateDir:  stateDir,
-		shotDir:   shots.String(),
-		shotsPath: shots,
-		owner:     fmt.Sprintf("mcp-%d-%s", os.Getpid(), randomHex(4)),
-		leased:    map[string]bool{},
-		lockTold:  map[string]bool{},
-		tokens:    map[string]int{},
-		settled:   map[string]time.Time{},
-		pageRates: map[string]pageRate{},
-		copySeen:  map[string]uint64{},
-		stopCalls: stopCalls,
-		stop:      stop,
-		recTurn:   make(chan struct{}, 1),
+		cfg:        cfg,
+		hypr:       &hypr.Client{Socket: cfg.HyprlandSocket},
+		shots:      newShotStore(),
+		stateDir:   stateDir,
+		shotDir:    shots.String(),
+		shotsPath:  shots,
+		owner:      fmt.Sprintf("mcp-%d-%s", os.Getpid(), randomHex(4)),
+		leased:     map[string]bool{},
+		macros:     map[string]*macroRun{},
+		macroEnded: map[string]*macroOut{},
+		lockTold:   map[string]bool{},
+		tokens:     map[string]int{},
+		settled:    map[string]time.Time{},
+		pageRates:  map[string]pageRate{},
+		copySeen:   map[string]uint64{},
+		stopCalls:  stopCalls,
+		stop:       stop,
+		recTurn:    make(chan struct{}, 1),
 	}
 }
 
@@ -185,6 +194,8 @@ func (s *Server) Shutdown(ctx context.Context) {
 	case <-ctx.Done():
 	}
 
+	// The macros let go of what they hold before their leases end.
+	s.endMacros()
 	s.mu.Lock()
 	windows := make([]string, 0, len(s.leased))
 	for w := range s.leased {
@@ -309,7 +320,16 @@ const launchDescription = `Start an application on a hidden workspace, without c
 command is the program and its arguments, run without a shell. workspace is a named workspace or the number of a numbered one (default "hyprmasq"). Applications that hand the request to an instance that is already running, such as a browser that is open, cannot be launched this way: pass an option for a separate instance.
 Example: {"command":["foot","-T","scratch"]}`
 
-const releaseDescription = `End the focus lease on a window, whichever session holds it. The window stays open and loses the emulated pointer and keyboard focus, so what its app closes on focus loss may be gone. An act that sends input starts or renews a lease on windows that support it; an act without input only renews one that is held.
+// macroDescription names what act cannot do, so that agents keep to act for the rest.
+const macroDescription = `Schedule input on a window by the clock: keys and buttons that stay down for a time, also across calls, and motion that takes a set time. Use act for everything else.
+events are arrays [t_ms, kind, ...], with t_ms counted from the call's start: [t,"key_down",keys], [t,"key_up",keys], [t,"mouse_down",button?], [t,"mouse_up",button?], [t,"move",x,y,ms?], [t,"look",dx,dy,ms?], [t,"scroll",dy,dx?].
+keys and button are as in act, and x and y are shot pixels. A move with ms glides there from the move before it, and without it jumps. A button goes down where the pointer is. look turns a 3D view by mouse counts, for ms if given. scroll counts wheel notches.
+The call returns after the last event with what changed, as act does. With detach true it returns at once, which events that take longer than the call need. A further call adds events, and one without events waits for the macro.
+What the events leave down stays down while you keep calling the window, so you can look in the middle of a drag: take a screenshot, then send the rest. act works beside a macro on the same window, and release ends the macro and lets everything go.
+A press of one second:
+Example: {"shot":"s4","events":[[0,"move",200,120],[0,"mouse_down"],[1000,"mouse_up"]]}`
+
+const releaseDescription = `End the focus lease on a window, whichever session holds it, and this session's macro on it, which lets go of what it holds. The window stays open and loses the emulated pointer and keyboard focus, so what its app closes on focus loss may be gone. An act that sends input starts or renews a lease on windows that support it; an act without input only renews one that is held.
 Example: {"window":"0x55d1c0a3e4b0"}`
 
 const closeDescription = `Ask a window to close, as Hyprland's close dispatcher does. Close only windows you launched or the user asked you to close. Reports within 2 seconds whether it closed, and lists windows that appeared meanwhile, such as a confirmation dialog, which you can then screenshot and act on.
@@ -422,6 +442,15 @@ func (s *Server) Register(srv *mcp.Server) {
 			"workspace":  json.RawMessage(`{"type":"string","default":"hyprmasq","description":"Workspace for the windows: a name of letters, digits, _, . and -, or the number of a numbered workspace."}`),
 			"timeout_ms": json.RawMessage(`{"type":"integer","minimum":1000,"maximum":300000,"default":30000,"description":"Milliseconds to wait for the first window."}`),
 		}, "command")}, s.handle(s.launchTool))
+	if s.cfg.Macro {
+		srv.AddTool(&mcp.Tool{Name: "macro", Description: macroDescription, InputSchema: objectSchema(map[string]json.RawMessage{
+			"window":      json.RawMessage(`{"type":"string","description":"Optional with shot, which identifies its window."}`),
+			"shot":        json.RawMessage(`{"type":"string","description":"The shot that the points of moves were read from. Required with a move."}`),
+			"events":      json.RawMessage(`{"type":"array","items":{"type":"array","minItems":2,"maxItems":5,"items":{}},"default":[],"description":"The events, in any order. Without events the call waits for the window's macro."}`),
+			"detach":      json.RawMessage(`{"type":"boolean","default":false,"description":"Return as the events start, without waiting for the last of them."}`),
+			"deadline_ms": json.RawMessage(`{"type":"integer","minimum":1000,"maximum":30000,"default":15000}`),
+		})}, s.handle(s.macroTool))
+	}
 	srv.AddTool(&mcp.Tool{Name: "release", Description: releaseDescription, Annotations: &mcp.ToolAnnotations{DestructiveHint: &notDestructive, IdempotentHint: true},
 		InputSchema: objectSchema(map[string]json.RawMessage{"window": windowProperty}, "window")}, s.handle(s.releaseTool))
 	srv.AddTool(&mcp.Tool{Name: "close", Description: closeDescription,

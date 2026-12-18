@@ -42,6 +42,12 @@ func acquireLock(ctx context.Context, lock lockFile) (*fileLock, error) {
 			f.Close()
 			return nil, err
 		}
+		// A macro keeps its locks for as long as it lives, which a call that cannot wait that long does not wait for.
+		by, _ := ctx.Deadline()
+		if held := readNote(f, by); held != nil {
+			f.Close()
+			return nil, held
+		}
 		select {
 		case <-ctx.Done():
 			f.Close()

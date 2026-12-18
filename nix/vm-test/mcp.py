@@ -31,12 +31,13 @@ with subtest("hyprmasq-mcp introduces itself and its tools"):
     assert summary.startswith("hyprmasq: ") and summary.endswith(".") and blank == "", init["instructions"]
     assert all(word in summary for word in ["click", "type", "act", "screenshot"]), summary
     tools = {tool["name"]: tool for tool in mcp.request("tools/list")["tools"]}
-    assert sorted(tools) == ["act", "close", "launch", "release", "screenshot", "windows"], tools
+    assert sorted(tools) == ["act", "close", "launch", "macro", "release", "screenshot", "windows"], tools
     for name, tool in tools.items():
         assert tool["description"] and tool["inputSchema"]["type"] == "object", tool
         # windows takes a shot of the one window it lists, which opens the window's socket, as screenshot does.
         assert not tool.get("annotations", {}).get("readOnlyHint", False), tool
         assert tool.get("annotations", {}).get("destructiveHint", True) == (name not in ("windows", "screenshot", "launch", "release")), tool
+    assert set(tools["macro"]["inputSchema"]["properties"]) == {"window", "shot", "events", "detach", "deadline_ms"} and not tools["macro"]["inputSchema"].get("required"), tools["macro"]
     windows_schema = tools["windows"]["inputSchema"]
     assert set(windows_schema["properties"]) == {"match", "wait_ms"} and windows_schema["properties"]["wait_ms"]["maximum"] == 10000, windows_schema
     act_schema = tools["act"]["inputSchema"]
@@ -232,6 +233,66 @@ with subtest("hyprmasq-mcp takes the click actions of Anthropic's computer use t
     assert probe_motions(start) == [(210, 120)], probe_events("m-probe", start)
     buttons = [e for _, e in probe_input(start) if e.startswith("button ")]
     assert buttons == ["button hm-m-probe 1", "button hm-m-probe 0"] * 3, probe_events("m-probe", start)
+    assert snapshot() == before_focus
+
+with subtest("hyprmasq-mcp holds a button with macro across calls, with a shot and an act in between"):
+    # A drag that the agent looks at on its way: the first call presses and glides, and returns with the button down.
+    shot = mcp.call("screenshot", {"window": probe}).data["shot"]["id"]
+    start = len(probe_events("m-probe"))
+    held = mcp.call("macro", {"shot": shot, "events": [[0, "move", 100, 100], [50, "mouse_down"], [100, "move", 200, 150, 200]]})
+    assert not held.is_error and held.data["macro"] == {"state": "holding", "holds": ["left button"]}, held
+    assert "macro holds left button" in held.text.splitlines()[0] and held.data["shot"]["id"] != shot, held
+    motions = probe_motions(start)
+    assert motions[0] == (100, 100) and motions[-1] == (200, 150) and len(motions) == 21, motions
+    assert [e for _, e in probe_input(start) if e.startswith("button ")] == ["button hm-m-probe 1"], probe_events("m-probe", start)
+    # A shot in the middle of the drag names the macro, and act types beside it through the macro's sender.
+    middle = mcp.call("screenshot", {"window": probe})
+    assert not middle.is_error and "macro holds left button" in middle.text and middle.data["macro"]["state"] == "holding", middle
+    typed = mcp.call("act", {"window": probe, "actions": [["key", "a"]], "wait": {"expect_change": False}})
+    assert not typed.is_error and typed.data["actions"]["delivery"] == "complete" and typed.data["macro"] == {"state": "holding", "holds": ["left button"]}, typed
+    keys = [e for _, e in probe_input(start) if e.startswith("key ")]
+    assert keys == ["key hm-m-probe 30 1", "key hm-m-probe 30 0"], probe_events("m-probe", start)
+    assert [e for _, e in probe_input(start) if e.startswith("button ")] == ["button hm-m-probe 1"], probe_events("m-probe", start)
+    # A click of act while the macro holds the button sends no press, which the result says.
+    swallowed = mcp.call("act", {"shot": middle.data["shot"]["id"], "actions": [[210, 160]], "wait": {"expect_change": False}})
+    assert not swallowed.is_error and swallowed.data["macro"]["swallowed"] == 1 and "1 press of this call not sent as the macro held it" in swallowed.text, swallowed
+    assert [e for _, e in probe_input(start) if e.startswith("button ")] == ["button hm-m-probe 1"], probe_events("m-probe", start)
+    # The second call glides on from where the act left the pointer's scheduled path, and lets go: the macro ends.
+    done = mcp.call("macro", {"shot": middle.data["shot"]["id"], "events": [[0, "move", 300, 200, 100], [150, "mouse_up"]]})
+    assert not done.is_error and "macro" not in done.data and "macro" not in done.text.splitlines()[0], done
+    events = probe_input(start)
+    buttons = [(t, e) for t, e in events if e.startswith("button ")]
+    assert [e for _, e in buttons] == ["button hm-m-probe 1", "button hm-m-probe 0"] and buttons[1][0] - buttons[0][0] > 500, events
+    assert probe_motions(start)[-1] == (300, 200) and events[-1][1] == "button hm-m-probe 0", events
+    # After it, a call has a sender of its own again.
+    again = mcp.call("act", {"shot": done.data["shot"]["id"], "actions": [[120, 80]], "wait": {"expect_change": False}})
+    assert not again.is_error and "macro" not in again.data and [e for _, e in probe_input(start) if e.startswith("button ")][2:] == ["button hm-m-probe 1", "button hm-m-probe 0"], again
+    assert snapshot() == before_focus
+
+with subtest("hyprmasq-mcp runs a detached macro beside its calls, waits for it, and release ends one"):
+    # Events that outlast the call need detach, and a call without events waits for the last of them.
+    start = len(probe_events("m-probe"))
+    began = time.monotonic()
+    long = mcp.call("macro", {"window": probe, "events": [[0, "key_down", "w"], [20000, "key_up", "w"]]})
+    refused(long, "invalid_arguments")
+    assert "detach true" in long.data["hint"] and probe_input(start) == [], long
+    walking = mcp.call("macro", {"window": probe, "detach": True, "events": [[0, "key_down", "w"], [2500, "key_up", "w"]]})
+    assert not walking.is_error and walking.data["macro"]["state"] == "running" and "holds" not in walking.data["macro"], walking
+    assert re.match(r"macro running, [12]\.\d s left · ", walking.text), walking
+    assert time.monotonic() - began < 2.5 and [e for _, e in probe_input(start)] == ["key hm-m-probe 17 1"], probe_events("m-probe", start)
+    joined = mcp.call("macro", {"window": probe})
+    assert not joined.is_error and "macro" not in joined.data, joined
+    keys = probe_input(start)
+    assert [e for _, e in keys] == ["key hm-m-probe 17 1", "key hm-m-probe 17 0"] and 2400 <= keys[1][0] - keys[0][0] <= 3500, keys
+    # release ends a macro that holds something, and what it holds comes up.
+    start = len(probe_events("m-probe"))
+    held = mcp.call("macro", {"window": probe, "events": [[0, "key_down", ["shift", "w"]]]})
+    assert not held.is_error and held.data["macro"] == {"state": "holding", "holds": ["shift", "w"]}, held
+    released = mcp.call("release", {"window": probe})
+    assert not released.is_error and released.data["macro"] is True and released.text.startswith("macro ended, and what it held was let go"), released
+    assert [e for _, e in probe_input(start)] == ["key hm-m-probe 42 1", "key hm-m-probe 17 1", "key hm-m-probe 17 0", "key hm-m-probe 42 0"], probe_events("m-probe", start)
+    after = mcp.call("act", {"window": probe, "wait": {"expect_change": False}})
+    assert not after.is_error and "macro" not in after.data, after
     assert snapshot() == before_focus
 
 with subtest("hyprmasq-mcp draws a spline path as one stroke through its points"):
