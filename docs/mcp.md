@@ -462,8 +462,8 @@ also leaves out the `new-window-grace-ms` after its wait, so a window that
 the game opens a moment later comes with the next result. The usual wait runs
 instead:
 
-- for the first input to the window, and the first after a resize, in which
-  the plugin finds that it redraws whole,
+- for the first input to the window, in which the plugin finds that it
+  redraws whole, and again for input that resizes it or follows a resize,
 - when the call sets a field of `wait`,
 - when the batch holds nothing but pauses,
 - when the window committed fewer than 3 frames in the 150 ms, as one that

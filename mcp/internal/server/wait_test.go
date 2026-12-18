@@ -606,13 +606,18 @@ func TestShortWaitForAWindowThatKeepsDrawing(t *testing.T) {
 	step(key, "quiet", 5)
 	step(key, "steady", 6)
 	// The boxes that the plugin told are of the window's size then, so a window of another size gets the usual wait
-	// once.
+	// once, also one that the input resizes, as a key that makes a game fill the screen.
 	e.fake.with(func() { game.Width = 800 })
 	step(key, "quiet", 6)
+	during = func() { game.Width = 960 }
+	step(key, "quiet", 7)
+	during = nil
+	// That wait's boxes are kept with the size from before the input, so the next input gets the usual wait too.
+	step(key, "quiet", 7)
 	// The short wait is not followed by the time that input which can open a window gets for one to map.
 	e.server.cfg.NewWindowGrace = 5 * time.Second
 	began := time.Now()
-	step(key, "steady", 7)
+	step(key, "steady", 8)
 	if took := time.Since(began); took > 4*time.Second {
 		t.Fatalf("the step took %v", took)
 	}

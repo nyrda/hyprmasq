@@ -244,7 +244,8 @@ type steadyDraw struct {
 }
 
 // noteDrawing remembers a window that the wait found redrawing whole, and forgets one that a wait of the usual length
-// found drawing nothing else by its end. A wait that the deadline ended tells neither.
+// found drawing nothing else by its end. A wait that the deadline ended tells neither. The size is the one from
+// before the input, so after input that resized the window, the next wait is a usual one too.
 func (s *Server) noteDrawing(r *actRequest, st hypr.State, w *waitOut) {
 	var large []hypr.IntRect
 	for _, a := range w.animatedBoxes() {
@@ -284,8 +285,8 @@ func (s *Server) forgetDrawing(windows []hypr.Window) {
 //
 // It returns nil, for which the usual wait runs, when the call says how to wait or sent nothing but pauses, when the
 // window committed fewer than steadyCommits times in that time, which counts the commits of all its surfaces, when it
-// has not caught up with a resize, and when its app let the pointer go, as a game does for a menu that the input
-// opened, which then gets the time to draw. A window that closed and a call that was cancelled meanwhile end the wait
+// has another size by then or has not caught up with one, and when its app let the pointer go, as a game does for a
+// menu that the input opened, which then gets the time to draw. A window that closed and a call that was cancelled meanwhile end the wait
 // as they end the usual one, and so does an error of the plugin.
 func (s *Server) steadyWait(ctx context.Context, r *actRequest, st hypr.State, sendBy time.Time) (*waitOut, error) {
 	if r.waitGiven || lastKind(r.batch) == "" || !st.PointerLocked() || time.Until(sendBy) < steadySettle {
@@ -312,12 +313,12 @@ func (s *Server) steadyWait(ctx context.Context, r *actRequest, st hypr.State, s
 		return nil
 	}
 	// The commits count from here, after the input, and not from the baseline, which was read before it. A game that
-	// has let the pointer go by now gets the usual wait at once.
+	// has let the pointer go by now, or that the input resized, gets the usual wait at once.
 	pre, err := s.hypr.State(readCtx, r.window)
 	if out := ended(pre, err); out != nil {
 		return out, nil
 	}
-	if err != nil || pre.Commits == nil || !pre.PointerLocked() || time.Until(sendBy) < steadySettle {
+	if err != nil || pre.Commits == nil || !pre.PointerLocked() || pre.Resizing || pre.Size != known.size || time.Until(sendBy) < steadySettle {
 		return nil, nil
 	}
 	// A quiet longer than the deadline, so that the wait takes this long whatever the window draws. It also sends a
@@ -351,7 +352,7 @@ func (s *Server) steadyWait(ctx context.Context, r *actRequest, st hypr.State, s
 	if out := ended(post, err); out != nil {
 		return out, nil
 	}
-	if err != nil || !post.PointerLocked() {
+	if err != nil || !post.PointerLocked() || post.Resizing || post.Size != known.size {
 		return unsure()
 	}
 	// The window draws as it did when the plugin told its animation, which the capture takes for one as after any wait.
