@@ -96,7 +96,7 @@ with subtest("a scheduled look turns while a scheduled key is held"):
     # As to walk and turn at once: W is down from 0 to 600 ms, and the look turns for 300 ms from 100 ms on.
     start = len(look_events("hm-look-free"))
     status, result = input_json(free_path, "move", 100, 100, "at", 0, "keydown", "w", "at", 100, "look", 120, 0, 300, "at", 600, "keyup", "w")
-    assert status == 0 and result["done"] == 1 and result["timeline"] == {"total": 3, "done": 3, "failedIndex": None, "swallowed": 0}, result
+    assert status == 0 and result["done"] == 1 and result["timeline"] == {"total": 3, "done": 3, "failedIndex": None, "swallowed": 0, "skipped": 0}, result
     events = look_events("hm-look-free", start)
     keys = [i for i, e in enumerate(events) if e.startswith("key ")]
     turns = [i for i, e in enumerate(events) if e.startswith("relative ")]

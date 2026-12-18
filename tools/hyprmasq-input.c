@@ -85,6 +85,8 @@ struct chord {
 // modifiers. Of the frames, those of the timeline, and the scheduled events that it has sent whole.
 struct counts {
     uint64_t frames, pointerFrames, timelineFrames;
+    // Of the timeline's frames, those of the pointer, and of these, those that press or release a button.
+    uint64_t timelinePointerFrames, timelineButtonFrames;
     int      actions, scheduled;
     long     keys;
 };
@@ -120,6 +122,9 @@ struct event {
     uint32_t sequence; // its place among the events of one time
     uint32_t code;     // the key or the button
     double   x, y;
+    // For a motion to a point, the whole size of the window that the point was read at, or 0 for any: at another
+    // size the point is another place, see sendEvent.
+    uint32_t width, height;
     uint8_t  type;
     bool     press;
     bool     last; // of the events of its `at`
@@ -146,6 +151,11 @@ struct timeline {
     // event failed.
     bool stopRequested, stopAnswer, report;
     char errorCode[64], errorMessage[512];
+    // A move to a point was skipped because the window no longer has the size that the point was read at, so the
+    // pointer is not where the events after it expect it: the presses and scrolls among them are skipped too, until a
+    // move to a point of the window's size puts it there again. How many events were skipped.
+    bool displaced;
+    long skipped;
 };
 
 struct state {
@@ -177,6 +187,16 @@ struct state {
     struct held   held[OWNERS];
     // Who sends now: the timeline while its events go out, otherwise the actions.
     enum owner owner;
+    // The buttons that the timeline held on a pointer that the plugin removed, until the pointer that replaces it tells
+    // whether the plugin kept them down, see KEPT_POINTER: carrying while that is open, since carriedAt, and
+    // carriedLoss when a press or a release of the timeline was on its way to the removed pointer, whose fate is not
+    // known.
+    uint32_t carried[MAX_HELD];
+    int      carriedCount;
+    bool     carrying, carriedLoss;
+    uint64_t carriedAt;
+    // The new pointer kept the buttons, which the sender presses on it again once it can, see serviceTimeline.
+    bool resync;
     // Presses that were not sent because the other owner held the key or the button already.
     long            swallowed;
     struct timeline timeline;
@@ -199,6 +219,10 @@ struct state {
     char refusedCode[64];
     char refusedMessage[400];
 };
+
+// A pointer whose name has this replaces one whose regions no longer fit the window, as after a resize, and the plugin
+// has kept down the buttons that were held on that one.
+#define KEPT_POINTER "buttons kept"
 
 // A seat named "hyprmasq refused CODE: MESSAGE", with no capabilities, which the plugin offers before it closes the
 // connection, tells why it refuses input to the window, as when another plugin hooks a function that the input needs.
@@ -246,7 +270,7 @@ static const struct {
     [ACTION_SYNC]    = {"sync", "sync MIN MAX, MIN up to MAX up to 3600000"},
     [ACTION_KEYDOWN] = {"keydown", "keydown CHORD"},
     [ACTION_KEYUP]   = {"keyup", "keyup CHORD"},
-    [ACTION_AT]      = {"at", "at MS EVENT, MS up to 3600000, EVENT one of keydown, keyup, down, up, move X Y [MS], look DX DY [MS], wheel and scroll"},
+    [ACTION_AT]      = {"at", "at MS EVENT, MS up to 3600000, EVENT one of keydown, keyup, down, up, move X Y [MS] [in W H], look DX DY [MS], wheel and scroll"},
 };
 
 #define ACTION_TYPES (sizeof(actionSyntax) / sizeof(actionSyntax[0]))
@@ -260,20 +284,21 @@ struct steps {
 
 struct action {
     enum actionType type;
-    double          x, y;      // a point, or the relative motion of look
-    uint32_t        code;      // the button or the key code, 0 for a path or a look without a button
-    bool            automatic; // look's button is auto: the left one unless the answer to the sync before it says locked
-    long            count;     // clicks, repeats, points of path or milliseconds, the least of sync
-    long            limit;     // the most milliseconds of sync
-    long            dx, dy;    // wheel notches
-    const char*     text;      // the text of type and text, the chord of keys, hold, keydown and keyup
-    char**          points;    // the coordinates of path, X1 Y1 X2 Y2 and so on, checked by parseAction
-    const char*     mods;      // the modifiers of click and path
-    struct chord    chord;     // the chord of keys, hold, keydown and keyup, the modifiers of click and path
-    struct steps    steps;     // the keys of type and text
-    long            keysAt;    // the keys sent before the action started, or -1
-    long            at;        // the milliseconds of the `at` that schedules it, or -1 for an action that runs in order
-    long            duration;  // the milliseconds that a scheduled move or look takes, or -1
+    double          x, y;          // a point, or the relative motion of look
+    uint32_t        code;          // the button or the key code, 0 for a path or a look without a button
+    bool            automatic;     // look's button is auto: the left one unless the answer to the sync before it says locked
+    long            count;         // clicks, repeats, points of path or milliseconds, the least of sync
+    long            limit;         // the most milliseconds of sync
+    long            dx, dy;        // wheel notches
+    const char*     text;          // the text of type and text, the chord of keys, hold, keydown and keyup
+    char**          points;        // the coordinates of path, X1 Y1 X2 Y2 and so on, checked by parseAction
+    const char*     mods;          // the modifiers of click and path
+    struct chord    chord;         // the chord of keys, hold, keydown and keyup, the modifiers of click and path
+    struct steps    steps;         // the keys of type and text
+    long            keysAt;        // the keys sent before the action started, or -1
+    long            at;            // the milliseconds of the `at` that schedules it, or -1 for an action that runs in order
+    long            duration;      // the milliseconds that a scheduled move or look takes, or -1
+    long            width, height; // the size of the window that a scheduled move's point was read at, or 0
 };
 
 // The first failure, which decides the exit status and the JSON error.
@@ -343,7 +368,8 @@ static void help(void) {
           "                                    which run in order. EVENT is keydown,\n"
           "                                    keyup, down, up, wheel, scroll,\n"
           "                                    move X Y [MS], which glides for MS from the\n"
-          "                                    scheduled move before it, or\n"
+          "                                    scheduled move before it, and with in W H\n"
+          "                                    only while the window has that size, or\n"
           "                                    look DX DY [MS], which turns for MS.\n"
           "  sync MIN MAX                      Print {\"sync\":N} after the server processes\n"
           "                                    the N preceding actions, then wait for a\n"
@@ -405,26 +431,53 @@ static void onSignal(int signal) {
 }
 
 // The plugin replaces the pointer when the window is resized, or moves to a monitor of another size. It drops the
-// events that reach the old one and releases what the old one held, so input is only lost if the old one had
-// unconfirmed frames or held buttons. A window that moves on its monitor keeps its pointer.
+// events that reach the old one, so input is lost if the old one had unconfirmed frames. It keeps down the buttons
+// that were held on the old one, which the new one's name tells. A window that moves on its monitor keeps its pointer.
 static void forgetDevice(struct state* s, struct ei_device* device) {
     const bool     pointer   = device == s->pointer;
     const uint64_t sent      = pointer ? s->sent.pointerFrames : s->sent.frames - s->sent.pointerFrames;
     const uint64_t confirmed = pointer ? s->confirmed.pointerFrames : s->confirmed.frames - s->confirmed.pointerFrames;
-    for (int owner = 0; owner < OWNERS; ++owner) {
-        int* held = pointer ? &s->held[owner].buttonCount : &s->held[owner].keyCount;
-        if (sent != confirmed || *held)
-            s->lost = true;
-        *held = 0;
-    }
     if (pointer) {
-        s->pointer      = NULL;
-        s->pointerReady = false;
+        // The actions stop when they lose a frame or a button. The timeline goes on when the plugin keeps its buttons
+        // down on the pointer that replaces this one, which that pointer's name tells. A motion of the timeline that
+        // was on its way is lost then, which the motion after it makes up for, but not a press or a release.
+        struct held* timed = &s->held[OWNER_TIMELINE];
+        if (sent - s->sent.timelinePointerFrames != confirmed - s->confirmed.timelinePointerFrames || s->held[OWNER_ACTIONS].buttonCount)
+            s->lost = true;
+        s->carrying     = timed->buttonCount || s->sent.timelinePointerFrames != s->confirmed.timelinePointerFrames;
+        s->carriedLoss  = s->sent.timelineButtonFrames != s->confirmed.timelineButtonFrames;
+        s->carriedAt    = nowNs();
+        s->carriedCount = timed->buttonCount;
+        memcpy(s->carried, timed->buttons, sizeof(s->carried));
+        s->held[OWNER_ACTIONS].buttonCount = timed->buttonCount = 0;
+        s->pointer                                              = NULL;
+        s->pointerReady                                         = false;
     } else {
+        for (int owner = 0; owner < OWNERS; ++owner) {
+            if (sent != confirmed || s->held[owner].keyCount)
+                s->lost = true;
+            s->held[owner].keyCount = 0;
+        }
         s->keyboard      = NULL;
         s->keyboardReady = false;
     }
     ei_device_unref(device);
+}
+
+// The pointer that replaces one the plugin removed: with the buttons kept, the timeline holds them on, and without, as
+// when no pointer came for REPLACE_MS, what the timeline had on the removed one is lost.
+static void adoptPointer(struct state* s, struct ei_device* device) {
+    if (!s->carrying)
+        return;
+    const char* name = device ? ei_device_get_name(device) : NULL;
+    s->carrying      = false;
+    if (!name || !strstr(name, KEPT_POINTER) || s->carriedLoss) {
+        s->lost = true;
+        return;
+    }
+    memcpy(s->held[OWNER_TIMELINE].buttons, s->carried, sizeof(s->carried));
+    s->held[OWNER_TIMELINE].buttonCount = s->carriedCount;
+    s->resync                           = s->carriedCount > 0;
 }
 
 static void handleEvent(struct state* s, struct ei_event* event) {
@@ -455,6 +508,7 @@ static void handleEvent(struct state* s, struct ei_event* event) {
                 if (s->pointer)
                     forgetDevice(s, s->pointer);
                 s->pointer = ei_device_ref(device);
+                adoptPointer(s, device);
             } else if (!s->keyboard && ei_device_has_capability(device, EI_DEVICE_CAP_KEYBOARD))
                 s->keyboard = ei_device_ref(device);
             break;
@@ -616,8 +670,10 @@ static void frame(struct state* s, struct ei_device* device) {
     ++s->sent.frames;
     if (device == s->pointer)
         ++s->sent.pointerFrames;
-    if (s->owner == OWNER_TIMELINE)
+    if (s->owner == OWNER_TIMELINE) {
         ++s->sent.timelineFrames;
+        s->sent.timelinePointerFrames += device == s->pointer;
+    }
     // libei 1.6 crashes on a ping after a failed send has closed its socket.
     if (!connected(s))
         return;
@@ -776,6 +832,8 @@ static bool sendButton(struct state* s, uint32_t button, bool press) {
         return false;
     if (send) {
         ei_device_button_button(s->pointer, button, press);
+        // Counted before its frame goes out, whose ping then tells of it.
+        s->sent.timelineButtonFrames += s->owner == OWNER_TIMELINE;
         frame(s, s->pointer);
     }
     return !interrupted(s);
@@ -818,8 +876,41 @@ static void releaseAll(struct state* s) {
             releaseHeld(s, owner, buttons);
 }
 
-// Sends an event of the timeline in a frame of its own.
+// The pointer that replaced a removed one has the timeline's buttons down in the plugin, and gets their presses again
+// before anything else of the timeline, which the plugin takes for nothing new: the releases that follow then come
+// from a device that had the presses.
+static void resyncButtons(struct state* s) {
+    if (!s->resync || !s->pointerReady || ended(s))
+        return;
+    s->resync = false;
+    for (int i = 0; i < s->held[OWNER_TIMELINE].buttonCount && s->pointerReady && !s->disconnected; ++i) {
+        ei_device_button_button(s->pointer, s->held[OWNER_TIMELINE].buttons[i], true);
+        ++s->sent.timelineButtonFrames;
+        frame(s, s->pointer);
+    }
+}
+
+// Sends an event of the timeline in a frame of its own. A move to a point that was read at another size of the window
+// than it has now, which the pointer's first region tells, is skipped: a resize lays a window out anew, so the point is
+// another place. The presses and scrolls after it are skipped too, since they would land where the pointer was left,
+// until a move to a point of the window's size. Keys, releases and relative motion go on.
 static bool sendEvent(struct state* s, const struct event* e) {
+    struct timeline* t = &s->timeline;
+    if (e->type != EVENT_KEY) {
+        if (!usePointer(s))
+            return false;
+        resyncButtons(s);
+    }
+    if (e->type == EVENT_MOTION) {
+        if (e->width && !usePointer(s))
+            return false;
+        struct ei_region* window = e->width ? ei_device_get_region(s->pointer, 0) : NULL;
+        t->displaced             = window && (ei_region_get_width(window) != e->width || ei_region_get_height(window) != e->height);
+    }
+    if (t->displaced && (e->type == EVENT_MOTION || (e->type == EVENT_BUTTON && e->press) || e->type == EVENT_NOTCH || e->type == EVENT_SCROLL || e->type == EVENT_SCROLL_STOP)) {
+        ++t->skipped;
+        return !interrupted(s);
+    }
     switch (e->type) {
         case EVENT_KEY: return sendKey(s, e->code, e->press, false);
         case EVENT_BUTTON: return sendButton(s, e->code, e->press);
@@ -842,8 +933,11 @@ static bool sendEvent(struct state* s, const struct event* e) {
 
 // When the next event of the timeline is due, or never.
 static uint64_t timelineDue(const struct state* s) {
-    const struct timeline* t = &s->timeline;
-    return t->started && !t->busy && !t->stopped && t->next < t->count ? t->start + t->items[t->next].at : UINT64_MAX;
+    const struct timeline* t   = &s->timeline;
+    const uint64_t         due = t->started && !t->busy && !t->stopped && t->next < t->count ? t->start + t->items[t->next].at : UINT64_MAX;
+    // A pointer that was removed has to be replaced within REPLACE_MS, or what the timeline had on it is lost.
+    const uint64_t carried = s->carrying && !t->busy ? s->carriedAt + MS(REPLACE_MS) : UINT64_MAX;
+    return due < carried ? due : carried;
 }
 
 static void printTimeline(const struct state* s, int failedIndex);
@@ -854,12 +948,15 @@ static void printTimeline(const struct state* s, int failedIndex);
 // last of them.
 static void serviceTimeline(struct state* s) {
     struct timeline* t = &s->timeline;
+    if (s->carrying && !t->busy && nowNs() >= s->carriedAt + MS(REPLACE_MS))
+        adoptPointer(s, NULL);
     if (!t->started || t->busy || t->stopped)
         return;
     // Also from a wait inside a release of what an owner holds, which sends as that owner.
     const enum owner sending = s->owner;
     t->busy                  = true;
     s->owner                 = OWNER_TIMELINE;
+    resyncButtons(s);
     if (t->stopRequested) {
         // The events that are left are dropped, and count as never scheduled.
         t->stopRequested = false;
@@ -867,7 +964,7 @@ static void serviceTimeline(struct state* s) {
         t->count = t->next = 0;
         t->total           = s->sent.scheduled;
         t->busyUntil       = 0;
-        t->placed          = false;
+        t->placed = t->displaced = false;
         releaseOwner(s, OWNER_TIMELINE);
     }
     while (t->next < t->count && nowNs() >= t->start + t->items[t->next].at) {
@@ -1671,8 +1768,13 @@ static int parseActionAs(int argc, char** argv, struct action* a, bool scheduled
         }
         case ACTION_MOVE:
             ok = parseDouble(argv[1], &a->x) && parseDouble(argv[2], &a->y);
-            if (ok && scheduled && hasOptional(argc, argv, i))
+            if (ok && scheduled && hasOptional(argc, argv, i) && strcmp(argv[i], "in"))
                 ok = parseCount(argv[i++], 0, MAX_SLEEP_MS, &a->duration);
+            // The size of the window that the point was read at, such as that of a screenshot's.
+            if (ok && scheduled && i < argc && !strcmp(argv[i], "in")) {
+                ok = i + 2 < argc && parseCount(argv[i + 1], 1, 1000000, &a->width) && parseCount(argv[i + 2], 1, 1000000, &a->height);
+                i += 3;
+            }
             break;
         case ACTION_SCROLL: ok = parseDouble(argv[1], &a->x) && parseDouble(argv[2], &a->y); break;
         case ACTION_PATH:
@@ -1884,7 +1986,11 @@ static bool compileTimeline(struct timeline* t, const struct action* scheduled, 
                 for (long j = 1; ok && j <= steps; ++j) {
                     const bool end = j == steps;
                     ok             = addEvent(t, at + (a->duration > 0 ? MS(a->duration) * j / steps : 0),
-                                              (struct event){.type = EVENT_MOTION, .x = end ? a->x : fromX + (a->x - fromX) * j / steps, .y = end ? a->y : fromY + (a->y - fromY) * j / steps});
+                                              (struct event){.type   = EVENT_MOTION,
+                                                             .x      = end ? a->x : fromX + (a->x - fromX) * j / steps,
+                                                             .y      = end ? a->y : fromY + (a->y - fromY) * j / steps,
+                                                             .width  = a->width,
+                                                             .height = a->height});
                 }
                 busyUntil = at + MS(a->duration > 0 ? a->duration : 0);
                 fromX     = a->x;
@@ -2384,7 +2490,7 @@ static void printTimeline(const struct state* s, int failedIndex) {
     const struct timeline* t = &s->timeline;
     printf("\"timeline\":{\"total\":%d,\"done\":%d,\"failedIndex\":", s->stream ? t->total : scheduledOutcome.total, s->stream ? s->confirmed.scheduled : scheduledOutcome.done);
     failedIndex < 0 ? printf("null") : printf("%d", failedIndex);
-    printf(",\"swallowed\":%ld", s->swallowed);
+    printf(",\"swallowed\":%ld,\"skipped\":%ld", s->swallowed, t->skipped);
     if (s->stream) {
         printf(",\"pending\":%zu,\"heldKeys\":%d,\"heldButtons\":%d", t->count - t->next, s->held[OWNER_TIMELINE].keyCount, s->held[OWNER_TIMELINE].buttonCount);
         if (t->errorCode[0]) {

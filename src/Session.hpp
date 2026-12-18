@@ -172,10 +172,16 @@ namespace hyprmasq::input {
         // emulated pointer has entered, at the point where it entered, as a mouse's lock does: an app such as a game
         // asks for one as it starts, and the first input after it still goes to its point.
         bool pointerLocked();
-        void makePointer();
+        // kept: the device replaces one whose regions no longer fit, and the buttons that the sender held on that one
+        // stay down, which the device's name tells the sender.
+        void makePointer(bool kept = false);
         // Replaces the pointer device once its regions no longer match the window and its monitor, after a resize or
         // a move to a monitor of another size: a move on its monitor leaves them, see pointerRegions. Checked once the
-        // current batch of events is handled, since moves are seen inside Hyprland's own updates.
+        // current batch of events is handled, since moves are seen inside Hyprland's own updates. libeis cannot change
+        // the regions of a device, so the sender gets a new one. What reached the old one and was not yet delivered is
+        // dropped. The buttons that the sender holds stay down, the pointer stays on the window, and so does a pointer
+        // lock: a window that is resized under a drag or a held button keeps both, as under a mouse. A private drag is
+        // cancelled, since its drop would land at a point of the window as it was.
         void checkRegionsLater();
         void makeKeyboard();
         // X focus and stacking are shared by every window of one X server. While another of them has the real
