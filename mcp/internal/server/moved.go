@@ -337,7 +337,7 @@ func (s *Server) checkTargets(ctx context.Context, r *actRequest, coords *shot, 
 		}
 		changing := changingParts(now, later, boxes)
 		moved, at = slices.DeleteFunc(changed, func(t target) bool {
-			return mostlyChanging(t.box, changing) || !changedAt(before, later, t.box, animated, changing) || changedAt(now, later, t.box, animated, changing)
+			return alignedAt(before, later, t.box) && mostlyChanging(t.box, changing) || !changedAt(before, later, t.box, animated, changing) || changedAt(now, later, t.box, animated, changing)
 		}), later.at
 	} else if asToolError(err).Code == "window_gone" || expired(ctx) {
 		// A check that ran out of time could not tell a move from content that keeps changing.
@@ -347,6 +347,13 @@ func (s *Server) checkTargets(ctx context.Context, r *actRequest, coords *shot, 
 		return &at, nil
 	}
 	return nil, movedError(sh, r.batch, moved, animated)
+}
+
+// alignedAt tells whether two views show the same part of the box, pixel on pixel, as changedAt needs to compare them.
+func alignedAt(a, b view, box hypr.IntRect) bool {
+	shift, ok := alignment(a, b)
+	inA := a.geo.pixelsOf(box).Intersect(a.img.Bounds().Sub(a.img.Bounds().Min))
+	return ok && b.geo.pixelsOf(box).Intersect(b.img.Bounds().Sub(b.img.Bounds().Min)) == inA.Add(shift)
 }
 
 // mostlyChanging tells whether the window keeps changing at the target's point, the middle of its box, and in more

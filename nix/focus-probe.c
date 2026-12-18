@@ -1155,18 +1155,22 @@ static int run_tiles(char** arguments, int count) {
 
 // Video mode: one toplevel that redraws at every frame callback as the tiles mode does, but most of itself, as a video
 // or a 3D view: it damages the box that begins at 40,40 and ends 40 pixels before the right edge and 120 before the
-// bottom one, all of it cells of 16×16 whose gray changes by 53 of 256 levels at every frame. A left click draws a
-// light block under the box, at 40 from the left and 80 from the bottom, of 96×32, which stays, damages the whole
-// toplevel once, and logs "content".
+// bottom one, all of it cells of 16×16 that take one of ten grays, 25 levels apart, by a hash of the frame and the
+// cell: any two frames differ in nine of ten cells, without a period at which they would look alike. A left click
+// draws a light block under the box, at 40 from the left and 80 from the bottom, of 96×32, which stays, damages the
+// whole toplevel once, and logs "content".
 static bool video_whole; // the next frame damages the whole toplevel
 
 static void video_paint(uint32_t* pixels, int width, int height) {
     for (int y = 40; y < height - 120; y += 16) {
         for (int x = 40; x < width - 40; x += 16) {
-            uint32_t n = (uint32_t)(y * 4096 + x + 1) * 0x85ebca77u;
+            uint32_t n = tiles_frame * 0x9e3779b1u ^ (uint32_t)(y * 4096 + x + 1) * 0x85ebca77u;
             n ^= n >> 15;
             n *= 0x2c1b3c6du;
-            const uint32_t gray = ((n >> 12) + tiles_frame * 53) & 0xff;
+            n ^= n >> 12;
+            n *= 0x297a2d39u;
+            n ^= n >> 15;
+            const uint32_t gray = 10 + 25 * (n % 10);
             const int      w = width - 40 - x < 16 ? width - 40 - x : 16, h = height - 120 - y < 16 ? height - 120 - y : 16;
             fill_rect(pixels, width, height, x, y, w, h, 0xff000000 | gray << 16 | gray << 8 | gray);
         }

@@ -433,10 +433,15 @@ namespace hyprmasq::wait {
             if (now - lastInput < SPAN)
                 return false;
             // The commits are in the order they came, so the last pause before this one is where its run began. Only
-            // damage of about its size continues it: a spinner within the box is no evidence that the box redraws.
+            // damage that covers the box, within the logical pixel that its edge can reach into, and is not much
+            // larger continues it: a spinner within the box, or a video beside the rest of it, is no evidence that all
+            // of the box redraws.
+            const auto covers = [&](const CBox& d) {
+                return area(d) <= SAME_BOX * area(box) && box.x >= d.x - 1 && box.y >= d.y - 1 && box.x + box.w <= d.x + d.w + 1 && box.y + box.h <= d.y + d.h + 1;
+            };
             std::optional<Time::steady_tp> began, last;
             for (const auto& d : m_damage) {
-                if (now - d.at > HISTORY || !same(d.box, box) || SAME_BOX * area(d.box) < area(box))
+                if (now - d.at > HISTORY || !covers(d.box))
                     continue;
                 if (!last || d.at - *last > STEADY_GAP)
                     began = d.at;

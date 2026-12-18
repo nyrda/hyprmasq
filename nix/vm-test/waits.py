@@ -268,17 +268,18 @@ with subtest("a hidden window keeps drawing while a sender pauses between inputs
 
 with subtest("a wait keeps a window drawing that is hidden while it runs"):
     # Visible at the start of the wait, the window gets its frame callbacks from Hyprland. Once it is hidden, only
-    # the wait sends them.
+    # the wait sends them. Its quiet is longer than its deadline: the shell's output becomes an animation after 2
+    # seconds, after which the window would count as quiet.
     focus_workspace(21)
     time.sleep(0.5)
     base = window_state(painter)["commits"]
-    hypr_background(f"-j hyprmasq wait {painter} since {base} quiet 3000 deadline 4000", "/tmp/hm-p-hidden-wait")
+    hypr_background(f"-j hyprmasq wait {painter} since {base} quiet 5000 deadline 4000", "/tmp/hm-p-hidden-wait")
     time.sleep(0.3)
     focus_workspace(4)
     time.sleep(0.3)
     assert commits_over(painter, 1) > 10
     reply = background_reply("/tmp/hm-p-hidden-wait")
-    assert reply["ended"] == "timeout" and reply["quietMs"] < 3000, reply
+    assert reply["ended"] == "timeout" and reply["redrawObserved"], reply
     dispatch(f'hl.dsp.window.close({{ window = "address:{painter}" }})')
 
 with subtest("a wait does not wait for most of a window that draws without a pause, as a video does"):
