@@ -346,6 +346,36 @@ with subtest("act's look holds the left button from the window's centre, or the 
     assert looker.call("release", {"window": drag}).data["released"]
     assert snapshot() == expected
 
+with subtest("act gives a game that keeps drawing a short time to answer, and its menu the usual wait"):
+    # look-probe's game mode has the pointer locked from its start and draws all of itself anew at every frame callback,
+    # as a game does. The plugin takes such frames for an animation only once a second has passed since the input, so
+    # the first wait takes that long, and tells the server that the window redraws whole.
+    game, game_path, _ = look_probe("hm-look-game", "game", 125)
+    expected = snapshot()
+    first = looker.call("act", {"window": game, "actions": [["key", "w"]]})
+    machine.log(f"look: the first key in a game: {first}")
+    assert not first.is_error and first.data["pointer"] == "locked" and first.data["wait"]["ended"] == "quiet" and first.data["wait"]["elapsed_ms"] >= 1000, first
+    assert [(a["x"], a["y"], a["width"], a["height"]) for a in first.data["wait"]["animated"]] == [(0, 0, first.data["shot"]["width"], first.data["shot"]["height"])], first
+    # From then on input gets 150 ms, in which the window has to draw at least 3 frames. A loaded machine can leave it
+    # fewer, which gets the usual wait, so one of three steps has to take the short one.
+    for attempt in range(3):
+        step = looker.call("act", {"window": game, "actions": [["key", "w"]]})
+        machine.log(f"look: a step in a game: {step}")
+        assert not step.is_error and step.data["pointer"] == "locked" and step.data["actions"]["delivery"] == "complete", step
+        if step.data["wait"]["ended"] == "steady":
+            break
+    assert step.data["wait"]["ended"] == "steady" and step.data["wait"]["summary"] == "drawing" and 140 <= step.data["wait"]["elapsed_ms"] < 500, step
+    assert step.data["wait"]["commits"] >= 3 and " · keeps drawing · " in step.text, step
+    assert re.fullmatch(r"\d+% of the window keeps changing", step.data["shot"]["full_shot"]) and len(step.images) == 1, step
+    assert look_events("hm-look-game")[-2:] == ["key 17 1", "key 17 0"], look_events("hm-look-game")
+    # Escape makes the game let the pointer go, as for its menu, which gets the usual wait to draw.
+    menu = looker.call("act", {"window": game, "actions": [["key", "esc"]]})
+    machine.log(f"look: escape in a game: {menu}")
+    assert not menu.is_error and "pointer" not in menu.data and menu.data["wait"]["ended"] == "quiet", menu
+    assert "lock destroyed" in look_events("hm-look-game"), look_events("hm-look-game")
+    assert looker.call("release", {"window": game}).data["released"]
+    assert snapshot() == expected
+
 with subtest("act's look turns without a button once a click of the same batch has locked the pointer"):
     page, page_path, (cx, cy) = look_probe("hm-look-page", "click", 117)
     expected = snapshot()

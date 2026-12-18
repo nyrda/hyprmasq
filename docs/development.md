@@ -127,7 +127,7 @@ video. `internal/server` has the tools, a file per area:
 | `split.go` | A batch that ends with scrolling, run in two parts, so that the agent sees what its input did before the page moves. |
 | `page.go`, `scrollalign.go` | A page scroll, which measures how far the window scrolled by aligning its views before and after. |
 | `send.go`, `input.go` | Running `hyprmasq-input` under the send lock of the window's app and the clipboard lock of a paste, its pacing and locale, and mapping its failures. |
-| `wait.go` | The plugin's wait for a redraw, and its baselines. |
+| `wait.go` | The plugin's wait for a redraw, its baselines, and the short wait for a game that keeps drawing. |
 | `lease.go` | Focus leases and the `release` tool. |
 | `recording.go` | Recordings of act calls: where one starts and stops, its frames, and finishing its files. |
 | `drag.go` | Reading how the app's drag-and-drop went. |

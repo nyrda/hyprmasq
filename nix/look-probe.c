@@ -19,6 +19,9 @@
 //          lifetime, which it destroys at the release of the first button. It has a relative pointer from the start.
 //   twins  As it starts, as boot, and keeps it. It also shows a second toplevel, TITLE-twin, of the same connection,
 //          which asks for no lock.
+//   game   As it starts, as boot, and keeps it until Escape is pressed, as a game that then shows its menu. It draws all
+//          of itself anew at every frame callback, each frame in another gray than the one before, as a game that never
+//          stops drawing.
 //
 // It logs, without timestamps, "pointer enter", with " X Y" in boot and twins mode, and "pointer leave", as "pointer
 // enter twin" and "pointer leave twin" and "twin motion X Y" for the second toplevel, "motion X Y", "button CODE STATE", "key CODE
@@ -41,6 +44,7 @@ enum mode {
     MODE_CLICK,
     MODE_BOOT,
     MODE_TWINS,
+    MODE_GAME,
 };
 
 static struct wl_display*                      display;
@@ -152,7 +156,7 @@ static void keyboard_enter(void* data, struct wl_keyboard* kb, uint32_t serial, 
 static void keyboard_leave(void* data, struct wl_keyboard* kb, uint32_t serial, struct wl_surface* s) {}
 static void keyboard_key(void* data, struct wl_keyboard* kb, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
     say("key %u %u", key, state);
-    if (mode == MODE_CLICK && key == KEY_ESC && state == WL_KEYBOARD_KEY_STATE_PRESSED)
+    if ((mode == MODE_CLICK || mode == MODE_GAME) && key == KEY_ESC && state == WL_KEYBOARD_KEY_STATE_PRESSED)
         end_lock();
 }
 static void keyboard_modifiers(void* data, struct wl_keyboard* kb, uint32_t serial, uint32_t dep, uint32_t lat, uint32_t locked, uint32_t group) {}
@@ -179,9 +183,39 @@ static void toplevel_close(void* data, struct xdg_toplevel* top) {
 }
 static const struct xdg_toplevel_listener toplevel_listener = {.configure = toplevel_configure, .close = toplevel_close};
 
+// Game mode: a frame in one of ten grays, 25 levels apart and never the one before, and the callback for the next.
+static void game_frame(struct view* v);
+static void game_frame_done(void* data, struct wl_callback* callback, uint32_t time) {
+    wl_callback_destroy(callback);
+    game_frame(data);
+}
+static const struct wl_callback_listener game_frame_listener = {.done = game_frame_done};
+
+static void game_frame(struct view* v) {
+    static uint32_t frame, shade;
+    uint32_t        n = ++frame * 0x9e3779b1u;
+    n ^= n >> 15;
+    n *= 0x2c1b3c6du;
+    n ^= n >> 12;
+    shade               = (shade + 1 + n % 9) % 10;
+    const uint32_t gray = 10 + 25 * shade;
+    wl_surface_attach(v->surface, shm_buffer(shm, v->width, v->height, 0xff000000 | gray << 16 | gray << 8 | gray, NULL), 0, 0);
+    wl_surface_damage_buffer(v->surface, 0, 0, v->width, v->height);
+    wl_callback_add_listener(wl_surface_frame(v->surface), &game_frame_listener, v);
+    wl_surface_commit(v->surface);
+}
+
 static void surface_configure(void* data, struct xdg_surface* xdg, uint32_t serial) {
     struct view* v = data;
     xdg_surface_ack_configure(xdg, serial);
+    // The game's first configure starts its frames, which go on at the size of the last one.
+    if (mode == MODE_GAME) {
+        static bool started;
+        if (!started)
+            game_frame(v);
+        started = true;
+        return;
+    }
     wl_surface_attach(v->surface, shm_buffer(shm, v->width, v->height, GRAY, NULL), 0, 0);
     wl_surface_damage_buffer(v->surface, 0, 0, v->width, v->height);
     wl_surface_commit(v->surface);
@@ -201,13 +235,14 @@ static struct wl_surface* show(struct view* v, const char* title) {
 }
 
 int main(int argc, char** argv) {
-    static const char* const modes[] = {[MODE_FREE] = "free", [MODE_SMALL] = "small", [MODE_HOLD] = "hold", [MODE_CLICK] = "click", [MODE_BOOT] = "boot", [MODE_TWINS] = "twins"};
-    int                      found   = -1;
+    static const char* const modes[] = {
+        [MODE_FREE] = "free", [MODE_SMALL] = "small", [MODE_HOLD] = "hold", [MODE_CLICK] = "click", [MODE_BOOT] = "boot", [MODE_TWINS] = "twins", [MODE_GAME] = "game"};
+    int found = -1;
     for (int i = 0; argc >= 3 && i < (int)(sizeof(modes) / sizeof(modes[0])); ++i)
         if (!strcmp(argv[2], modes[i]))
             found = i;
     if (found < 0 || argc > (found == MODE_HOLD ? 4 : 3)) {
-        fprintf(stderr, "usage: hyprmasq-look-probe TITLE free|small|hold|click|boot|twins [BUTTON]\n");
+        fprintf(stderr, "usage: hyprmasq-look-probe TITLE free|small|hold|click|boot|twins|game [BUTTON]\n");
         return 2;
     }
     mode = (enum mode)found;
@@ -238,7 +273,7 @@ int main(int argc, char** argv) {
         CHECK(asprintf(&title, "%s-twin", argv[1]) > 0);
         twin = show(&views[1], title);
     }
-    if (mode == MODE_BOOT || mode == MODE_TWINS)
+    if (mode == MODE_BOOT || mode == MODE_TWINS || mode == MODE_GAME)
         request_lock(ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
 
     struct pollfd fds[1];

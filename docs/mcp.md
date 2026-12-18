@@ -130,7 +130,8 @@ One `act` call:
    GTK fades in when the pointer moves, and the summary names their boxes.
    A video, a 3D view or output that streams through a terminal is one too,
    once it has drawn without a pause for 2 seconds. In a window that draws
-   like that, `act` returns about a second after its input.
+   like that, `act` returns about a second after its input, and
+   [sooner in a game](#a-game-that-keeps-drawing).
 5. **Captures what changed.** By default it compares the window with the shot
    and returns a **changes shot**: a zoom into each changed region, with the
    coordinates of the earlier shot still valid. When a full shot serves
@@ -441,6 +442,40 @@ window explains in its hint what a look and a click do then. `pointer` is
 the pointer with its capture. With `capture` `"none"` it reads it only after a
 look, or when the pointer was locked before the call, so a lock that a click
 of such a call brings shows in the next result.
+
+#### A game that keeps drawing
+
+A game draws a new frame all the time, so its window never goes quiet, and the
+plugin cannot tell the frame that answers input from the ones before it. It
+gives such a window a second after input before it takes its frames for an
+animation, which would make every step in a game take that second. A game
+answers within a few frames, so after input to a window whose app has the
+pointer locked, and that an earlier wait found redrawing more than 35% of
+itself at the size it has now, `act` waits 150 ms and captures:
+
+```text
+1/1 delivered · keeps drawing · 152 ms · shot s9 1280×720 (full shot: 100% of the window keeps changing) · lease 60 s · pointer locked
+```
+
+`wait.ended` is then `steady` and `wait.summary` is `drawing`. Such a call
+also leaves out the `new-window-grace-ms` after its wait, so a window that
+the game opens a moment later comes with the next result. The usual wait runs
+instead:
+
+- for the first input to the window, and the first after a resize, in which
+  the plugin finds that it redraws whole,
+- when the call sets a field of `wait`,
+- when the batch holds nothing but pauses,
+- when the window committed fewer than 3 frames in the 150 ms, as one that
+  has stopped drawing or draws slowly, where the commits of all its surfaces
+  count,
+- when the app let the pointer go meanwhile, as a game does for a menu that
+  the input opened, which so gets the time to draw.
+
+A usual wait that finds the window quiet ends the short waits until one finds
+it redrawing whole again. A shot taken that soon can show a change half done,
+such as a door that is still opening. An `act` without actions shows the
+window again a moment later.
 
 A look with a button needs the window's `hold` capability, as a path with one
 does, and is refused with `unsupported` without it. Its motion to the centre
@@ -831,7 +866,7 @@ gif = true
 | `max-image-size` | `--max-image-size N` | `1280` | Fit shots, zooms included, within N pixels on their long side. `0` keeps the monitor's scale. |
 | `min-zoom-size` | `--min-zoom-size N` | `768` | Enlarge a zoom that `screenshot` or `act`'s `capture` asks for, when its long side is under N pixels, by the smallest whole factor that reaches N, at most 4 and within `max-image-size`. `0` leaves zooms as captured. |
 | `lease-ms` | `--lease-ms MS` | `60000` | Length of the focus lease that each `act` starts or renews, 1 to 600000. |
-| `new-window-grace-ms` | `--new-window-grace-ms MS` | `500` | How long `act` keeps watching for new windows after its wait, when it delivered input, 0 to 5000. |
+| `new-window-grace-ms` | `--new-window-grace-ms MS` | `500` | How long `act` keeps watching for new windows after its wait, when it delivered input, 0 to 5000. Not after the short wait of [a game that keeps drawing](#a-game-that-keeps-drawing). |
 | `structured-content` | `--structured-content auto\|always\|never` | `auto` | Whether results carry MCP structured content next to the text. `auto` leaves it out for clients named `claude-code`, which would show it to the model instead of the shorter text. |
 | `record.dir` | | `~/Videos/hyprmasq` | The directory of [recordings](#recording-a-demo), created with mode `0700` when it is missing. A leading `~` and variables such as `$HOME` are expanded when a recording starts. |
 | `record.gif` | | `false` | Also save a GIF of the steps next to each video. |
