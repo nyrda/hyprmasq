@@ -136,10 +136,9 @@ One `act` call:
    coordinates of the earlier shot still valid. When a full shot serves
    better, for example after scrolling or when more than 35% of the window
    changed, it returns one and says why. It does too in a window with an
-   animation that covers more than 35% of it, such as a video, when nothing
-   changed beside the animation or a part of it changed and then held still,
-   which a zoom cannot tell from the video's own frames. The shot then shows
-   one moment of the animation.
+   animation that covers more than 35% of it, such as a video, since a zoom
+   cannot tell the video's own frames from what the input changed. The shot
+   then shows one moment of the animation.
 
 ```text
 1/1 delivered · redraw observed · quiet 214 ms · 655 ms · shot s7 = s5 + 2 changes · lease 60 s

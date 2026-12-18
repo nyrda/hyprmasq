@@ -407,11 +407,18 @@ namespace hyprmasq::wait {
                     d.box.x + d.box.w <= e.box.x + e.box.w + 1 && d.box.y + d.box.h <= e.box.y + e.box.h + 1;
             });
         };
+        // A box larger than MAX_SHARE is an animation for a wait once it keeps redrawing, as a video does, but what the
+        // window draws within it, such as a dialog over a game, cannot be told from the animation, so it is no evidence
+        // that the window shows what it showed.
+        const auto window = m_window.lock();
+        if (!window)
+            return std::nullopt;
+        const double      largest = MAX_SHARE * area(contentBox(window));
         std::vector<CBox> boxes;
         for (const auto& d : m_damage) {
             if (d.commit <= since)
                 continue;
-            if (!drawnBefore(d))
+            if (area(d.box) > largest || !drawnBefore(d))
                 return std::nullopt;
             merge(boxes, d.box);
         }
@@ -425,10 +432,11 @@ namespace hyprmasq::wait {
         if (area(box) > MAX_SHARE * area(contentBox(window))) {
             if (now - lastInput < SPAN)
                 return false;
-            // The commits are in the order they came, so the last pause before this one is where its run began.
+            // The commits are in the order they came, so the last pause before this one is where its run began. Only
+            // damage of about its size continues it: a spinner within the box is no evidence that the box redraws.
             std::optional<Time::steady_tp> began, last;
             for (const auto& d : m_damage) {
-                if (now - d.at > HISTORY || !same(d.box, box))
+                if (now - d.at > HISTORY || !same(d.box, box) || SAME_BOX * area(d.box) < area(box))
                     continue;
                 if (!last || d.at - *last > STEADY_GAP)
                     began = d.at;

@@ -214,7 +214,8 @@ earlier frame redrew a box of about its size. So what a window draws within
 the box of an animation counts as that animation, and what it draws around
 one does not, such as the whole line of a caret that blinks, which a wait
 takes for the animation. `onlyAnimation` is false, with an empty `animated`,
-when a frame drew anything else, when a popup or a subsurface appeared or
+when a frame drew anything else, when it redrew a box of more than 15% of the window, such as a video, since what the
+window draws within it cannot be told from the video, when a popup or a subsurface appeared or
 went away, and when the plugin no longer knows what a frame redrew, which it
 forgets about 3 seconds later. It needs an open socket, and a
 COMMITS above the counter is an error.

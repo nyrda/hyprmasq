@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,20 +14,25 @@ import (
 )
 
 // A form is a window's content: dark blocks on white, which a test moves and changes, blocks in a faint gray, 33
-// levels darker than the white, as the border of Forgejo's text fields, and a block whose gray level changes with every
+// levels darker than the white, as the border of Forgejo's text fields, and blocks whose gray level changes with every
 // screenshot, as a video or an animation does.
 type form struct {
 	mu     sync.Mutex
 	blocks []hypr.Rect
 	faint  []hypr.Rect
 	live   *hypr.Rect
+	more   []hypr.Rect
 	frames int
 }
 
-// animate makes the block keep changing.
+// animate makes the block keep changing, besides those that do already.
 func (f *form) animate(r hypr.Rect) {
 	f.mu.Lock()
-	f.live = &r
+	if f.live == nil {
+		f.live = &r
+	} else {
+		f.more = append(f.more, r)
+	}
 	f.mu.Unlock()
 }
 
@@ -34,7 +40,7 @@ func (f *form) paint(x, y float64) uint8 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	in := func(r hypr.Rect) bool { return x >= r.X && x < r.X+r.Width && y >= r.Y && y < r.Y+r.Height }
-	if f.live != nil && in(*f.live) {
+	if f.live != nil && in(*f.live) || slices.ContainsFunc(f.more, in) {
 		return uint8(f.frames * 60 % 256)
 	}
 	for _, r := range f.blocks {
@@ -250,6 +256,15 @@ func TestTargetsThatMovedSinceTheShot(t *testing.T) {
 				return shotID(t, e.act(`{"window":"0xa1","capture":"window"}`))
 			},
 			actions: `[{"action":"click","x":240,"y":190}]`, captures: 2},
+		// What keeps changing covers most of the box, but not the point: the button there moved.
+		{name: "a button that moved between strips that keep changing", before: []hypr.Rect{button}, after: []hypr.Rect{moved(button, 60)},
+			shot: func(t *testing.T, e *testEnv, w *fakeWindow, f *form) string {
+				e.fake.with(func() { w.Animated = []hypr.IntRect{{X: 0, Y: 0, Width: 320, Height: 200}} })
+				f.animate(hypr.Rect{X: 90, Y: 60, Width: 70, Height: 25})
+				f.animate(hypr.Rect{X: 90, Y: 108, Width: 70, Height: 20})
+				return shotID(t, e.act(`{"window":"0xa1","capture":"window"}`))
+			},
+			actions: `[{"action":"click","x":240,"y":190}]`, refused: "actions[0] (click) at 240,190", captures: 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newTestEnv(t)
@@ -308,6 +323,19 @@ func TestTargetsOfAWindowThatDidNotDrawAreNotCaptured(t *testing.T) {
 	}
 	if after := len(e.fake.requestsMatching("j/hyprmasq screenshot")); after != before {
 		t.Errorf("%d screenshots", after-before)
+	}
+}
+
+// What keeps changing counts once, also where parts overlap, as those that two targets at one point find: a strip
+// over a quarter of the box listed twice is still a quarter.
+func TestMostlyChangingCountsOverlapsOnce(t *testing.T) {
+	box := hypr.IntRect{X: 0, Y: 0, Width: 49, Height: 49}
+	strip := hypr.IntRect{X: 0, Y: 18, Width: 49, Height: 13}
+	if mostlyChanging(box, []hypr.IntRect{strip, strip}) {
+		t.Error("a strip over 27% of the box, listed twice, counted as most of it")
+	}
+	if !mostlyChanging(box, []hypr.IntRect{strip, {X: 0, Y: 0, Width: 49, Height: 18}}) {
+		t.Error("strips over 63% of the box and its middle did not count as most of it")
 	}
 }
 

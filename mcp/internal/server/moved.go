@@ -349,13 +349,23 @@ func (s *Server) checkTargets(ctx context.Context, r *actRequest, coords *shot, 
 	return nil, movedError(sh, r.batch, moved, animated)
 }
 
-// mostlyChanging tells whether the parts that keep changing cover more than half of the box, as around a point in a
-// video or a 3D view. What holds still beside them there may be the video's own, so it says nothing about a move.
+// mostlyChanging tells whether the window keeps changing at the target's point, the middle of its box, and in more
+// than half of the box, as around a point in a video or a 3D view. What holds still beside it there may be the video's
+// own, so it says nothing about a move. Parts that overlap, as those of two targets at one point, count once.
 func mostlyChanging(box hypr.IntRect, changing []hypr.IntRect) bool {
+	keeps := func(x, y int) bool {
+		return slices.ContainsFunc(changing, func(c hypr.IntRect) bool { return image.Pt(x, y).In(rectOf(c)) })
+	}
+	if !keeps(box.X+box.Width/2, box.Y+box.Height/2) {
+		return false
+	}
 	covered := 0
-	for _, c := range changing {
-		overlap := rectOf(c).Intersect(rectOf(box))
-		covered += overlap.Dx() * overlap.Dy()
+	for y := box.Y; y < box.Y+box.Height; y++ {
+		for x := box.X; x < box.X+box.Width; x++ {
+			if keeps(x, y) {
+				covered++
+			}
+		}
 	}
 	return 2*covered > box.Width*box.Height
 }

@@ -330,11 +330,6 @@ func largeAnimations(animated []hypr.IntRect, g detailGeometry) []hypr.IntRect {
 	return large
 }
 
-// changedWithin tells whether one of the changes, in pixels of the detail image, overlaps one of the boxes.
-func changedWithin(changes []image.Rectangle, g detailGeometry, boxes []hypr.IntRect) bool {
-	return slices.ContainsFunc(changes, func(c image.Rectangle) bool { return touches(rectOf(g.logicalBox(c)), boxes) })
-}
-
 // regionsArea is the share of the frame that the regions cover.
 func regionsArea(regions []hypr.IntRect, g detailGeometry) float64 {
 	area := 0
@@ -478,6 +473,12 @@ func (s *Server) captureChanges(ctx context.Context, r *actRequest, out *actOut,
 	if before.Bounds().Size() != now.Bounds().Size() {
 		return whole(fmt.Sprintf("%s cannot be compared", base.ID))
 	}
+	// An animation that covers more than maxChangedArea of the window, such as a video, a 3D view or a game, is as
+	// much as a change that comes as a full shot. Within it a zoom cannot tell the animation's own frames from the
+	// answer to the input, and what changing pixels surround is left out with them, so the window comes whole.
+	if large := largeAnimations(out.Wait.animatedBoxes(), after.geometry()); len(large) > 0 {
+		return whole(fmt.Sprintf("%d%% of the window keeps changing", int(math.Round(100*min(regionsArea(large, after.geometry()), 1)))))
+	}
 	// A capture, which a second image of the window takes again.
 	captureCost := time.Since(captureStart)
 	// Animations, which are left out below, do not count towards the limit of changed pixels.
@@ -502,13 +503,6 @@ func (s *Server) captureChanges(ctx context.Context, r *actRequest, out *actOut,
 	}
 	var animated int
 	res, animated = withoutAnimations(before, now, res, o, g, animatedBoxes, changing)
-	// An animation that covers more than maxChangedArea of the window, such as a video, a 3D view or a game, is as
-	// much as a change that comes as a full shot. A part of it that changed since the base and then held still may be
-	// the video's own frame as well as the answer to the input, which a zoom of it cannot tell, and when nothing else
-	// changed, the answer, if any, lies in there. Then the window comes whole, as it is right now.
-	if large := largeAnimations(animatedBoxes, g); len(large) > 0 && (len(res.Changes) == 0 || changedWithin(res.Changes, g, large)) {
-		return whole(fmt.Sprintf("%d%% of the window keeps changing", int(math.Round(100*min(regionsArea(large, g), 1)))))
-	}
 	regions, leftOut := planRegions(res, g)
 	if reason := s.fullReason(regions, g, changing, base, st.Scale); reason != "" {
 		return whole(reason)

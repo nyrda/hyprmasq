@@ -299,18 +299,17 @@ with subtest("a wait does not wait for most of a window that draws without a pau
         assert reply["animated"][0]["width"] >= 500 and reply["animated"][0]["height"] >= 250, reply
         return reply["elapsedMs"]
 
-    # It has drawn for longer than that by now, so the wait ends as soon as nothing but the video has drawn.
+    # It has drawn for longer than that by now, so the wait ends as soon as nothing but the video has drawn. drawn never
+    # takes so large a box for an animation, since what the window draws within it cannot be told from the video.
     base = window_state(video)["commits"]
     assert video_wait() < 1000
-    assert hypr(f"hyprmasq drawn {video} since {base}") == "animation"
+    assert hypr(f"hyprmasq drawn {video} since {base}") == "changes"
     # After input the window gets a second to answer, in which what it draws there is no animation.
     send(video_path, "move", 10, 10)
     assert 500 <= video_wait() < 2000
-    # A click draws a block under the video, which is a change, and the wait ends as after other input.
-    base = window_state(video)["commits"]
+    # A click draws a block under the video, and the wait ends as after other input.
     send(video_path, "move", 300, 200, "click")
     assert video_wait() < 2000 and "content" in [event for _, event in probe_events("p-video")]
-    assert hypr(f"hyprmasq drawn {video} since {base}") == "changes"
     # Hidden, the window draws only while a wait sends it frame callbacks, so its drawing starts over with each wait.
     focus_workspace(4)
     time.sleep(0.5)

@@ -449,8 +449,7 @@ func TestChangesOfAnimationsOnly(t *testing.T) {
 }
 
 // An animation that covers more than 35% of the window, as a video or a 3D view that the wait did not wait for, counts
-// as a change that large: the window comes whole when nothing else changed, or when a part of the animation changed
-// and held still, which may be the video's own frame. A change beside it comes as a zoom.
+// as a change that large: the window comes whole, also with a change beside it, and without a second capture.
 func TestChangesOfAWindowThatMostlyKeepsChanging(t *testing.T) {
 	video := hypr.Rect{X: 40, Y: 40, Width: 560, Height: 240}
 	for _, c := range []struct {
@@ -462,7 +461,7 @@ func TestChangesOfAWindowThatMostlyKeepsChanging(t *testing.T) {
 		{name: "nothing else changed", moving: video, full: "53% of the window keeps changing"},
 		{name: "a part of the video held still", paint: []hypr.Rect{{X: 60, Y: 60, Width: 80, Height: 40}}, moving: hypr.Rect{X: 160, Y: 120, Width: 440, Height: 160},
 			full: "53% of the window keeps changing"},
-		{name: "a button beside it changed", paint: []hypr.Rect{{X: 40, Y: 320, Width: 96, Height: 32}}, moving: video, full: nil},
+		{name: "a button beside it changed", paint: []hypr.Rect{{X: 40, Y: 320, Width: 96, Height: 32}}, moving: video, full: "53% of the window keeps changing"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newTestEnv(t)
@@ -473,6 +472,9 @@ func TestChangesOfAWindowThatMostlyKeepsChanging(t *testing.T) {
 			res := e.act(`{"window":"0xa1","actions":` + pressA + `}`)
 			if res.IsError || images(res) != 1 || get(t, res, "shot.full_shot") != c.full {
 				t.Fatalf("%d images, full shot %v: %s", images(res), get(t, res, "shot.full_shot"), text(res))
+			}
+			if waits := e.fake.requestsMatching("j/hyprmasq wait 0xa1 since 3 expect 200 "); len(waits) != 0 {
+				t.Errorf("a second capture's wait %q", waits)
 			}
 		})
 	}
