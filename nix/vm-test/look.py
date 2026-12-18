@@ -30,6 +30,26 @@ def without_motion(events):
     return [e for e in events if not e.startswith(("relative ", "motion "))]
 
 
+def lock_events(events):
+    return [e for e in events if e in ("locked", "unlocked")]
+
+
+def user_motion(dx, dy, then):
+    """Moves the user's pointer by dx,dy through a virtual pointer, and returns what then() returns while that pointer is
+    still there: Hyprland ends the lock of the user's pointer when a pointer device goes away, as wlrctl's does."""
+    alice(f"{client_env} nohup hyprmasq-user-input motion {dx} {dy} 3000 > /tmp/hyprmasq-look-motion.log 2>&1 &")
+    wait_for("the user's motion", lambda: "moved" in machine.succeed("cat /tmp/hyprmasq-look-motion.log"), timeout=10)
+    time.sleep(0.3)
+    result = then()
+    machine.wait_until_succeeds("! pgrep -f '[h]yprmasq-user-input motion'", timeout=10)
+    return result
+
+
+def centre(address):
+    c = next(c for c in clients() if c["address"] == address)
+    return c["at"][0] + c["size"][0] // 2, c["at"][1] + c["size"][1] // 2
+
+
 with subtest("relative motion moves a pointer that is not locked and turns by its exact distance"):
     free, free_path, free_centre = look_probe("hm-look-free", "free", 112)
     free_size = window_state(free)["size"]
@@ -160,6 +180,140 @@ with subtest("a lock that an app asks for as it starts takes hold where the firs
     assert events == ["pointer enter 100 80", "locked", "button 272 1", "button 272 0", "lock destroyed", "pointer leave"], events
     assert window_state(booted)["pointer"] == {"lock": None, "locks": 1}
     assert snapshot() == expected and cursor() == pointer_before
+
+with subtest("the user's switch to a window whose lock hyprmasq granted gives them the lock at their cursor"):
+    owner, owner_path, _ = look_probe("hm-look-owner", "twins", 120)
+    owner_twin = client("hm-look-owner-twin")["address"]
+    dispatch(f'hl.dsp.window.move({{ window = "address:{owner_twin}", workspace = "121", follow = false }})')
+    time.sleep(0.5)
+    expected = snapshot()
+    assert lease(owner, 30000, "hm-look-owner")["held"]
+    start = len(look_events("hm-look-owner"))
+    send(owner_path, "move", 100, 80, "look", 10, 0)
+    events = look_events("hm-look-owner", start)
+    assert without_motion(events)[:2] == ["pointer enter 100 80", "locked"] and turned(events)[0] == (10, 0), events
+    # The user's cursor moves on after the grant, to where the window shows once they switch to it.
+    (x, y), (width, height) = client("hm-look-owner")["at"], client("hm-look-owner")["size"]
+    point = (x + width // 3, y + height // 3)
+    dispatch(f"hl.dsp.cursor.move({{ x = {point[0]}, y = {point[1]} }})")
+    wait_for("the user's cursor", lambda: cursor() == point, timeout=10)
+    start = len(look_events("hm-look-owner"))
+    focus_workspace(120)
+    wait_for("the user's focus", lambda: snapshot() == (120, owner), timeout=10)
+    # The app's pointers get a leave and the user's pointer an enter, which ends hyprmasq's lock, and Hyprland grants the
+    # lock to the user's pointer, which holds still where it came. Away from the window, Hyprland ends it. Were Hyprland
+    # to take hyprmasq's lock over while it is active instead, it would hold the pointer where the user's was when
+    # hyprmasq granted it, which is elsewhere.
+
+    def switch_away():
+        held, events = cursor(), look_events("hm-look-owner", start)
+        focus_workspace(4)
+        wait_for("the lock's end", lambda: lock_events(look_events("hm-look-owner", start))[-1:] == ["unlocked"], timeout=10)
+        return held, events
+
+    held, events = user_motion(30, 20, switch_away)
+    assert held == point and lock_events(events)[-1:] == ["locked"], (held, point, events)
+    # The user's pointer moves.
+    pointer_before = cursor()
+    alice(f"{client_env} wlrctl pointer move 30 20")
+    wait_for("the user's pointer", lambda: cursor() != pointer_before, timeout=10)
+    alice(f"{client_env} wlrctl pointer move -30 -20")
+    # The user's focus on the window ended its lease. A new one grants the lock again with the next input, and the
+    # user's pointer stays free.
+    assert window_state(owner)["lease"] is None and lease(owner, 30000, "hm-look-owner")["held"]
+    start = len(look_events("hm-look-owner"))
+    send(owner_path, "look", 5, 0)
+    assert lock_events(look_events("hm-look-owner", start)) == ["locked"], look_events("hm-look-owner", start)
+    pointer_before = cursor()
+    alice(f"{client_env} wlrctl pointer move 30 20")
+    wait_for("the user's pointer", lambda: cursor() != pointer_before, timeout=10)
+    alice(f"{client_env} wlrctl pointer move -30 -20")
+    assert snapshot() == expected
+
+with subtest("the user's focus onto a window beside theirs whose lock hyprmasq granted gives them the lock where their cursor goes"):
+    beside, beside_path, _ = look_probe("hm-look-beside", "boot", 124)
+    expected = snapshot()
+    user_window = expected[1]
+    dispatch(f'hl.dsp.window.move({{ window = "address:{beside}", workspace = "4", follow = false }})')
+    time.sleep(0.5)
+    home = centre(user_window)
+    dispatch(f"hl.dsp.cursor.move({{ x = {home[0]}, y = {home[1]} }})")
+    wait_for("the user's cursor", lambda: cursor() == home, timeout=10)
+    assert lease(beside, 30000, "hm-look-owner")["held"]
+    start = len(look_events("hm-look-beside"))
+    send(beside_path, "move", 40, 40, "look", 10, 0)
+    assert without_motion(look_events("hm-look-beside", start))[:2] == ["pointer enter 40 40", "locked"], look_events("hm-look-beside", start)
+    # A focus dispatch, as a keybind sends, gives the window the keyboard and warps the cursor onto it, where the lock
+    # holds the user's pointer, not where it was when hyprmasq granted the lock, on the user's window.
+    start = len(look_events("hm-look-beside"))
+    dispatch(f'hl.dsp.focus({{ window = "address:{beside}" }})')
+    wait_for("the user's focus", lambda: snapshot() == (4, beside), timeout=10)
+    time.sleep(0.5)
+    warped = cursor()
+    assert warped != home, warped
+
+    def focus_back():
+        held, events = cursor(), look_events("hm-look-beside", start)
+        dispatch(f'hl.dsp.focus({{ window = "address:{user_window}" }})')
+        wait_for("the user's focus", lambda: snapshot() == expected, timeout=10)
+        wait_for("the lock's end", lambda: lock_events(look_events("hm-look-beside", start))[-1:] == ["unlocked"], timeout=10)
+        return held, events
+
+    held, events = user_motion(30, 20, focus_back)
+    assert held == warped and lock_events(events)[-1:] == ["locked"], (held, warped, events)
+    # Back on the user's window, the user's pointer moves.
+    pointer_before = cursor()
+    alice(f"{client_env} wlrctl pointer move 30 20")
+    wait_for("the user's pointer", lambda: cursor() != pointer_before, timeout=10)
+    alice(f"{client_env} wlrctl pointer move -30 -20")
+    assert json.loads(hypr(f"-j hyprmasq lease {beside} release"))["released"] in (True, False)
+    dispatch(f'hl.dsp.window.move({{ window = "address:{beside}", workspace = "124", follow = false }})')
+    focus_workspace(4)
+    assert snapshot() == expected
+
+with subtest("the user's focus on another window of the connection ends a lock that hyprmasq granted"):
+    start = len(look_events("hm-look-owner"))
+    focus_workspace(121)
+    wait_for("the user's focus", lambda: snapshot() == (121, owner_twin), timeout=10)
+    wait_for("the lock's end", lambda: "unlocked" in look_events("hm-look-owner", start), timeout=10)
+    pointer_before = cursor()
+    alice(f"{client_env} wlrctl pointer move 30 20")
+    wait_for("the user's pointer", lambda: cursor() != pointer_before, timeout=10)
+    alice(f"{client_env} wlrctl pointer move -30 -20")
+    # While the user is on the connection, the lock is not granted again, and the focus has ended the lease.
+    time.sleep(0.5)
+    events = look_events("hm-look-owner", start)
+    assert "locked" not in events[events.index("unlocked"):], events
+    assert window_state(owner)["lease"] is None and window_state(owner)["pointer"]["lock"] == "locked"
+    focus_workspace(4)
+
+with subtest("a window whose connection has the user's pointer gets no lock, and its pointer holds still for a look"):
+    shared, shared_path, _ = look_probe("hm-look-shared", "twins", 122)
+    shared_twin = client("hm-look-shared-twin")["address"]
+    expected = snapshot()
+    # The twin is the user's, beside their window, with their pointer but not their keyboard, as the pointer focus
+    # follows the cursor alone with follow_mouse = 2.
+    dispatch(f'hl.dsp.window.move({{ window = "address:{shared_twin}", workspace = "4", follow = false }})')
+    hypr("eval " + shlex.quote("hl.config({ input = { follow_mouse = 2 } })"))
+    start = len(look_events("hm-look-shared"))
+    (x, y), (width, height) = client("hm-look-shared-twin")["at"], client("hm-look-shared-twin")["size"]
+    dispatch(f"hl.dsp.cursor.move({{ x = {x + width // 2}, y = {y + height // 2} }})")
+    wait_for("the user's pointer on the twin", lambda: "pointer enter twin" in look_events("hm-look-shared", start), timeout=10)
+    time.sleep(0.5)
+    pointer_before = cursor()
+    shared_state = window_state(shared)
+    assert not shared_state["capabilities"]["hold"] and shared_state["pointer"]["lock"] == "locked", shared_state
+    start = len(look_events("hm-look-shared"))
+    send(shared_path, "move", 50, 60, "look", 30, 0, "none")
+    events = look_events("hm-look-shared", start)
+    # The lock that the app asked for holds the window's pointer still without being granted: the move goes nowhere,
+    # the look arrives as relative motion alone, and the pointer goes back to the twin.
+    assert "locked" not in events and "pointer enter 50 60" not in events and pointed(events) == [], events
+    assert turned(events)[0] == (30, 0) and events[-1] == "pointer enter twin", events
+    assert cursor() == pointer_before and snapshot() == expected
+    hypr("eval " + shlex.quote("hl.config({ input = { follow_mouse = 0 } })"))
+    dispatch(f'hl.dsp.window.move({{ window = "address:{shared_twin}", workspace = "123", follow = false }})')
+    focus_workspace(4)
 
 with subtest("act's look holds the left button from the window's centre, or the button it names"):
     looker = Mcp("look")

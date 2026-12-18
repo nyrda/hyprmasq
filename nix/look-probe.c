@@ -17,8 +17,11 @@
 //          does, and destroys both when the lock ends or Escape is pressed.
 //   boot   As it starts, before any input, as a game does that has a menu at its start: a lock of the persistent
 //          lifetime, which it destroys at the release of the first button. It has a relative pointer from the start.
+//   twins  As it starts, as boot, and keeps it. It also shows a second toplevel, TITLE-twin, of the same connection,
+//          which asks for no lock.
 //
-// It logs, without timestamps, "pointer enter", with " X Y" in boot mode, and "pointer leave", "motion X Y", "button CODE STATE", "key CODE
+// It logs, without timestamps, "pointer enter", with " X Y" in boot and twins mode, and "pointer leave", as "pointer
+// enter twin" and "pointer leave twin" and "twin motion X Y" for the second toplevel, "motion X Y", "button CODE STATE", "key CODE
 // STATE", "relative DX DY" with the motion that is not accelerated, "lock requested", "locked", "unlocked" and "lock
 // destroyed".
 #define _GNU_SOURCE
@@ -37,6 +40,7 @@ enum mode {
     MODE_HOLD,
     MODE_CLICK,
     MODE_BOOT,
+    MODE_TWINS,
 };
 
 static struct wl_display*                      display;
@@ -47,6 +51,8 @@ static struct xdg_wm_base*                     wm;
 static struct zwp_relative_pointer_manager_v1* relative_manager;
 static struct zwp_pointer_constraints_v1*      constraints;
 static struct wl_surface*                      surface;
+static struct wl_surface*                      twin;
+static bool                                    on_twin;
 static struct zwp_relative_pointer_v1*         relative;
 static struct zwp_locked_pointer_v1*           lock;
 static enum mode                               mode;
@@ -100,16 +106,26 @@ static void request_lock(uint32_t lifetime) {
 }
 
 static void pointer_enter(void* data, struct wl_pointer* p, uint32_t serial, struct wl_surface* s, wl_fixed_t x, wl_fixed_t y) {
-    if (mode == MODE_BOOT)
+    on_twin = s && s == twin;
+    if (on_twin)
+        say("pointer enter twin");
+    else if (mode == MODE_BOOT || mode == MODE_TWINS)
         say("pointer enter %g %g", wl_fixed_to_double(x), wl_fixed_to_double(y));
     else
         say("pointer enter");
 }
 static void pointer_leave(void* data, struct wl_pointer* p, uint32_t serial, struct wl_surface* s) {
-    say("pointer leave");
+    if (s && s == twin)
+        say("pointer leave twin");
+    else
+        say("pointer leave");
+    on_twin = false;
 }
 static void pointer_motion(void* data, struct wl_pointer* p, uint32_t time, wl_fixed_t x, wl_fixed_t y) {
-    say("motion %g %g", wl_fixed_to_double(x), wl_fixed_to_double(y));
+    if (on_twin)
+        say("twin motion %g %g", wl_fixed_to_double(x), wl_fixed_to_double(y));
+    else
+        say("motion %g %g", wl_fixed_to_double(x), wl_fixed_to_double(y));
 }
 static void pointer_button(void* data, struct wl_pointer* p, uint32_t serial, uint32_t time, uint32_t button, uint32_t state) {
     const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
@@ -145,12 +161,17 @@ static const struct wl_keyboard_listener keyboard_listener = {
 
 static struct seat_input seat_input = {.pointer_listener = &pointer_listener, .keyboard_listener = &keyboard_listener};
 
-static int               width = 320, height = 240;
+// A toplevel's surface and the size of its last configure.
+struct view {
+    struct wl_surface* surface;
+    int                width, height;
+};
 
 static void toplevel_configure(void* data, struct xdg_toplevel* top, int32_t w, int32_t h, struct wl_array* states) {
+    struct view* v = data;
     if (mode != MODE_SMALL && w > 0 && h > 0) {
-        width  = w;
-        height = h;
+        v->width  = w;
+        v->height = h;
     }
 }
 static void toplevel_close(void* data, struct xdg_toplevel* top) {
@@ -159,21 +180,34 @@ static void toplevel_close(void* data, struct xdg_toplevel* top) {
 static const struct xdg_toplevel_listener toplevel_listener = {.configure = toplevel_configure, .close = toplevel_close};
 
 static void surface_configure(void* data, struct xdg_surface* xdg, uint32_t serial) {
+    struct view* v = data;
     xdg_surface_ack_configure(xdg, serial);
-    wl_surface_attach(surface, shm_buffer(shm, width, height, GRAY, NULL), 0, 0);
-    wl_surface_damage_buffer(surface, 0, 0, width, height);
-    wl_surface_commit(surface);
+    wl_surface_attach(v->surface, shm_buffer(shm, v->width, v->height, GRAY, NULL), 0, 0);
+    wl_surface_damage_buffer(v->surface, 0, 0, v->width, v->height);
+    wl_surface_commit(v->surface);
 }
 static const struct xdg_surface_listener surface_listener = {.configure = surface_configure};
 
+static struct wl_surface* show(struct view* v, const char* title) {
+    v->surface              = wl_compositor_create_surface(compositor);
+    struct xdg_surface* xdg = xdg_wm_base_get_xdg_surface(wm, v->surface);
+    xdg_surface_add_listener(xdg, &surface_listener, v);
+    struct xdg_toplevel* toplevel = xdg_surface_get_toplevel(xdg);
+    xdg_toplevel_add_listener(toplevel, &toplevel_listener, v);
+    xdg_toplevel_set_title(toplevel, title);
+    xdg_toplevel_set_app_id(toplevel, "hyprmasq-look-probe");
+    wl_surface_commit(v->surface);
+    return v->surface;
+}
+
 int main(int argc, char** argv) {
-    static const char* const modes[] = {[MODE_FREE] = "free", [MODE_SMALL] = "small", [MODE_HOLD] = "hold", [MODE_CLICK] = "click", [MODE_BOOT] = "boot"};
+    static const char* const modes[] = {[MODE_FREE] = "free", [MODE_SMALL] = "small", [MODE_HOLD] = "hold", [MODE_CLICK] = "click", [MODE_BOOT] = "boot", [MODE_TWINS] = "twins"};
     int                      found   = -1;
     for (int i = 0; argc >= 3 && i < (int)(sizeof(modes) / sizeof(modes[0])); ++i)
         if (!strcmp(argv[2], modes[i]))
             found = i;
     if (found < 0 || argc > (found == MODE_HOLD ? 4 : 3)) {
-        fprintf(stderr, "usage: hyprmasq-look-probe TITLE free|small|hold|click|boot [BUTTON]\n");
+        fprintf(stderr, "usage: hyprmasq-look-probe TITLE free|small|hold|click|boot|twins [BUTTON]\n");
         return 2;
     }
     mode = (enum mode)found;
@@ -197,15 +231,14 @@ int main(int argc, char** argv) {
     if (mode != MODE_CLICK)
         listen_relative();
 
-    surface                 = wl_compositor_create_surface(compositor);
-    struct xdg_surface* xdg = xdg_wm_base_get_xdg_surface(wm, surface);
-    xdg_surface_add_listener(xdg, &surface_listener, NULL);
-    struct xdg_toplevel* toplevel = xdg_surface_get_toplevel(xdg);
-    xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
-    xdg_toplevel_set_title(toplevel, argv[1]);
-    xdg_toplevel_set_app_id(toplevel, "hyprmasq-look-probe");
-    wl_surface_commit(surface);
-    if (mode == MODE_BOOT)
+    static struct view views[2] = {{.width = 320, .height = 240}, {.width = 320, .height = 240}};
+    surface                     = show(&views[0], argv[1]);
+    if (mode == MODE_TWINS) {
+        char* title;
+        CHECK(asprintf(&title, "%s-twin", argv[1]) > 0);
+        twin = show(&views[1], title);
+    }
+    if (mode == MODE_BOOT || mode == MODE_TWINS)
         request_lock(ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
 
     struct pollfd fds[1];

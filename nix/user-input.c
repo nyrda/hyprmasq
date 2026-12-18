@@ -2,6 +2,9 @@
 // With `button X Y MS`, a zwlr_virtual_pointer_v1 moves to X,Y of the 640x480 layout, presses the left button, holds it
 // MS milliseconds and releases it, as the user's mouse in a selection or a slider. It prints "pressed T" and
 // "released T" after doing so.
+// With `motion DX DY MS`, a zwlr_virtual_pointer_v1 moves by DX,DY, as the user's mouse does, prints "moved T", and
+// stays MS milliseconds before it goes: Hyprland ends the pointer lock of the user's focus when a pointer device goes
+// away, which a test of that lock waits for.
 // With `ime`, it is an input method that grabs the keyboard, as fcitx5 and ibus do, so Hyprland sends it the user's
 // keys instead of the window with the keyboard focus. It prints "grabbed T" once the grab has its keymap, and then
 // "key T CODE STATE" for every key it gets, until it is killed. It commits no text.
@@ -61,6 +64,25 @@ static int button(struct wl_display* display, int x, int y, int ms) {
     return 0;
 }
 
+static int motion(struct wl_display* display, int dx, int dy, int ms) {
+    if (!pointers) {
+        fprintf(stderr, "no virtual pointer manager\n");
+        return 1;
+    }
+    struct zwlr_virtual_pointer_v1* pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(pointers, seat);
+    wl_display_roundtrip(display);
+    sleep_ms(100);
+    zwlr_virtual_pointer_v1_motion(pointer, (uint32_t)now_ms(), wl_fixed_from_int(dx), wl_fixed_from_int(dy));
+    zwlr_virtual_pointer_v1_frame(pointer);
+    wl_display_roundtrip(display);
+    printf("moved %llu\n", (unsigned long long)now_ms());
+    fflush(stdout);
+    sleep_ms(ms);
+    zwlr_virtual_pointer_v1_destroy(pointer);
+    wl_display_roundtrip(display);
+    return 0;
+}
+
 static int ime(struct wl_display* display) {
     if (!methods) {
         fprintf(stderr, "no input method manager\n");
@@ -75,18 +97,22 @@ static int ime(struct wl_display* display) {
 }
 
 static void usage(void) {
-    fprintf(stderr, "usage: hyprmasq-user-input button X Y MS | ime\n");
+    fprintf(stderr, "usage: hyprmasq-user-input button X Y MS | motion DX DY MS | ime\n");
     exit(2);
 }
 
 int main(int argc, char** argv) {
-    const bool is_button = argc == 5 && !strcmp(argv[1], "button"), is_ime = argc == 2 && !strcmp(argv[1], "ime");
-    if (!is_button && !is_ime)
+    const bool is_button = argc == 5 && !strcmp(argv[1], "button"), is_motion = argc == 5 && !strcmp(argv[1], "motion"), is_ime = argc == 2 && !strcmp(argv[1], "ime");
+    if (!is_button && !is_motion && !is_ime)
         usage();
     int x = 0, y = 0, ms = 0;
     if (is_button) {
         x  = parse_int(argv[2], "X", 0, 639);
         y  = parse_int(argv[3], "Y", 0, 479);
+        ms = parse_int(argv[4], "MS", 0, INT32_MAX);
+    } else if (is_motion) {
+        x  = parse_int(argv[2], "DX", -1000, 1000);
+        y  = parse_int(argv[3], "DY", -1000, 1000);
         ms = parse_int(argv[4], "MS", 0, INT32_MAX);
     }
     struct wl_display* display = wl_display_connect(NULL);
@@ -99,5 +125,5 @@ int main(int argc, char** argv) {
                                                {.proxy = &pointers, .interface = &zwlr_virtual_pointer_manager_v1_interface, .version = 1, .optional = true},
                                                {.proxy = &methods, .interface = &zwp_input_method_manager_v2_interface, .version = 1, .optional = true},
                                                {0}});
-    return is_button ? button(display, x, y, ms) : ime(display);
+    return is_button ? button(display, x, y, ms) : is_motion ? motion(display, x, y, ms) : ime(display);
 }
