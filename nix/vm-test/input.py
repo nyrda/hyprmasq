@@ -543,6 +543,99 @@ with subtest("a scheduled move with a time glides from the scheduled move before
     assert wev_events(offset, ["key", "button", "motion", "axis"]) == []
     assert snapshot() == before_focus
 
+with subtest("hyprmasq-input --stream runs batches from its input and keeps the timeline between them"):
+    # The stream reads its lines from a file that grows, through tail, whose end closes the stream's input.
+    stream_in, stream_out = "/tmp/hm-i-stream.in", "/tmp/hm-i-stream.out"
+    machine.succeed(f"rm -f {stream_in} {stream_out} /tmp/hm-i-stream.status")
+    alice(f"touch {stream_in} {stream_out}")
+    stream_command = f"tail -n +1 -f {stream_in} | hyprmasq-input --socket {shlex.quote(input_path)} --stream > {stream_out}; echo $? > /tmp/hm-i-stream.status"
+    alice(f"nohup sh -c {shlex.quote(stream_command)} > /dev/null 2>&1 &")
+
+    def stream_lines():
+        return [json.loads(line) for line in machine.succeed(f"cat {stream_out}").splitlines()]
+
+    def stream_send(line):
+        alice(f"printf '%s\\n' {shlex.quote(line)} >> {stream_in}")
+
+    def stream_outcome(id):
+        wait_for(f"the outcome of batch {id}", lambda: any(line.get("id") == id for line in stream_lines()), timeout=30)
+        return next(line for line in stream_lines() if line.get("id") == id)
+
+    wait_for("the stream", lambda: stream_lines() == [{"ready": True}], timeout=30)
+    # A scheduled Shift that nothing releases stays down after its batch, and through the click of that batch.
+    offset = log_size("hm-i-wev")
+    stream_send("run 1 - at 0 keydown shift move 30 30 click")
+    outcome = stream_outcome(1)
+    assert outcome | {"timeline": None} == complete(2) | {"id": 1, "timeline": None}, outcome
+    assert outcome["timeline"] == {"total": 1, "done": 1, "failedIndex": None, "swallowed": 0, "pending": 0, "heldKeys": 1, "heldButtons": 0}, outcome
+    events = wait_wev(offset, {"key", "button"}, lambda e: len(e) >= 3)
+    assert [(e[0], *e[2:]) for e in events] == [("key", 42, 1), ("button", 272, 1), ("button", 272, 0)], events
+    # The next batch types under it, and the Shift is still not released.
+    stream_send("run 2 - keys a")
+    assert stream_outcome(2)["done"] == 1
+    events = wait_wev(offset, {"key"}, lambda e: len(e) >= 3)
+    assert [e[2:] for e in events] == [(42, 1), (30, 1), (30, 0)], events
+    # A later batch lets it go. Its scheduled events count from when the batch is taken, and the batch does not wait for
+    # them: the stream tells of the timeline once the last has gone out.
+    seen = len(stream_lines())
+    stream_send("run 3 - at 0 keyup shift at 200 keydown b at 400 keyup b")
+    outcome = stream_outcome(3)
+    assert (outcome["done"], outcome["total"], outcome["ok"]) == (0, 0, True) and outcome["timeline"]["total"] == 4, outcome
+    wait_for("the timeline's end", lambda: any(line.get("timeline", {}).get("done") == 4 and "id" not in line for line in stream_lines()[seen:]), timeout=30)
+    idle = next(line for line in stream_lines()[seen:] if "id" not in line and line.get("timeline", {}).get("done") == 4)
+    assert idle == {"timeline": {"total": 4, "done": 4, "failedIndex": None, "swallowed": 0, "pending": 0, "heldKeys": 0, "heldButtons": 0}}, idle
+    events = wev_events(offset, {"key"})
+    assert [e[2:] for e in events[3:]] == [(42, 0), (48, 1), (48, 0)], events
+    assert 190 <= events[4][1] - events[3][1] <= 400 and 190 <= events[5][1] - events[4][1] <= 400, events
+    # stop drops what is left of the timeline and lets go of what it holds, long before the scheduled release.
+    offset = log_size("hm-i-wev")
+    stream_send("run 4 - at 0 keydown c at 60000 keyup c")
+    assert stream_outcome(4)["timeline"]["pending"] == 2
+    wait_wev(offset, {"key"}, lambda e: len(e) >= 1)
+    seen = len(stream_lines())
+    stream_send("stop")
+    wait_for("the answer to stop", lambda: any(line.get("stopped") for line in stream_lines()[seen:]), timeout=30)
+    stopped = next(line for line in stream_lines()[seen:] if line.get("stopped"))
+    assert stopped["timeline"] | {"total": 0, "done": 0} == {"total": 0, "done": 0, "failedIndex": None, "swallowed": 0, "pending": 0, "heldKeys": 0, "heldButtons": 0}, stopped
+    assert stopped["timeline"]["total"] == stopped["timeline"]["done"] == 5, stopped
+    events = wait_wev(offset, {"key"}, lambda e: len(e) >= 2)
+    assert [e[2:] for e in events] == [(46, 1), (46, 0)], events
+    # cancel ends the batch that runs, which lets go of what it holds, and the stream takes the next one.
+    offset = log_size("hm-i-wev")
+    stream_send("run 5 - hold d 60000")
+    wait_wev(offset, {"key"}, lambda e: len(e) >= 1)
+    stream_send("cancel")
+    outcome = stream_outcome(5)
+    assert not outcome["ok"] and outcome["error"]["code"] == "cancelled" and (outcome["done"], outcome["delivery"]) == (0, "partial"), outcome
+    events = wait_wev(offset, {"key"}, lambda e: len(e) >= 2)
+    assert [e[2:] for e in events] == [(32, 1), (32, 0)], events
+    # A batch that fails its checks sends nothing, a budget that it does not fit refuses it, and a word's escapes give
+    # its spaces back. The stream goes on after each.
+    offset = log_size("hm-i-wev")
+    stream_send("run 6 - keys nosuchkey")
+    outcome = stream_outcome(6)
+    assert (outcome["error"]["code"], outcome["delivery"], outcome["failedIndex"]) == ("invalid_arguments", "none", 0), outcome
+    stream_send("run 7 500 hold a 2000")
+    outcome = stream_outcome(7)
+    assert (outcome["error"]["code"], outcome["delivery"], outcome["paceMs"]) == ("too_long", "none", 2000), outcome
+    stream_send("run 8 - text a\\sb")
+    assert stream_outcome(8) | {"timeline": None} == complete(1) | {"id": 8, "timeline": None}
+    events = wait_wev(offset, {"key"}, lambda e: len(e) >= 6)
+    assert [e[2:] for e in events] == [(30, 1), (30, 0), (57, 1), (57, 0), (48, 1), (48, 0)], events
+    # The end of its input ends the stream, which lets go of what the timeline still holds.
+    offset = log_size("hm-i-wev")
+    stream_send("run 9 - at 0 keydown f at 0 down left at 60000 keyup f at 60000 up left")
+    assert stream_outcome(9)["timeline"]["pending"] == 4
+    wait_wev(offset, {"key", "button"}, lambda e: len(e) >= 2)
+    # Anchored, as the command line of the shell around the pipeline has tail's in it.
+    machine.succeed(f"pkill -f '^tail -n [+]1 -f {stream_in}$'")
+    machine.wait_until_succeeds("test -s /tmp/hm-i-stream.status", timeout=30)
+    assert machine.succeed("cat /tmp/hm-i-stream.status").strip() == "0"
+    events = wait_wev(offset, {"key", "button"}, lambda e: len(e) >= 4)
+    assert [(e[0], *e[2:]) for e in events] == [("key", 33, 1), ("button", 272, 1), ("button", 272, 0), ("key", 33, 0)], events
+    assert events[3][1] - events[0][1] < 30000, events
+    assert snapshot() == before_focus
+
 with subtest("a window that moves keeps its pointer and the button that its sender holds"):
     # The pointer's regions follow the window's size and its monitor's, not its position, so a move replaces nothing:
     # the plugin would release the buttons of a replaced pointer, and the sender would stop as unconfirmed.
