@@ -115,6 +115,7 @@ NAMES = {
     "opencode-go/qwen3.8-flash": "Qwen 3.8 Flash",
     "openrouter/qwen/qwen4-35b-a3b": "Qwen 4 35B",
     "openrouter/minimax/minimax-m4": "MiniMax M4",
+    "mistral/mistral-5-flash": "Mistral 5 Flash",
     "opencode-go/glm-5.3-flash": "GLM 5.3 Flash",
 }
 EFFORTS = ["default", "none", "off", "minimal", "low", "medium", "high", "xhigh", "max"]
