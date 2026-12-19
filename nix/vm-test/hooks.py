@@ -1,5 +1,9 @@
 with subtest("an idle hyprmasq holds no input hooks, and input waits for a hook of another plugin that cannot be shared"):
     hk_dir = machine.succeed("cat /etc/hyprmasq-hook-taker").strip()
+    # The functions that the hook-taker plugins hook, as the plugin names them. Hyprland main has the seat manager and
+    # the X window manager in namespaces.
+    hk_seat_focus = ("Seat::" if hyprland_release == "main" else "") + "CSeatManager::setKeyboardFocus"
+    hk_xwm_activate = ("XWayland::" if hyprland_release == "main" else "") + "CXWM::activateSurface"
 
     def hk_taker(kind):
         """A plugin that hooks CSeatManager::setKeyboardFocus (seat), CXWM::activateSurface (xwm) or
@@ -67,19 +71,19 @@ with subtest("an idle hyprmasq holds no input hooks, and input waits for a hook 
     assert hk_load(hk_taker("seat-opaque")) == "ok"
     before = snapshot()
     commits = window_state(hk_shell)["commits"]
-    hk_refused(hk_path, "CSeatManager::setKeyboardFocus")
+    hk_refused(hk_path, hk_seat_focus)
     # Nothing reached the window, and no focus moved.
     time.sleep(1)
     assert window_state(hk_shell)["commits"] == commits and snapshot() == before
     machine.succeed("test ! -e /tmp/hm-hk-refused")
     refused = hk_groups()["input"]["refused"]
-    assert refused["code"] == "hook_held" and "CSeatManager::setKeyboardFocus" in refused["message"], refused
-    assert "input on demand, not installed, refused: another plugin hooks CSeatManager::setKeyboardFocus" in hypr("hyprmasq hooks")
+    assert refused["code"] == "hook_held" and hk_seat_focus in refused["message"], refused
+    assert f"input on demand, not installed, refused: another plugin hooks {hk_seat_focus}" in hypr("hyprmasq hooks")
     # So is a lease, in both formats.
     reply = json.loads(hypr(f"-j hyprmasq lease {hk_shell} 5000 hm-hk"))
-    assert not reply["ok"] and reply["code"] == "hook_held" and "CSeatManager::setKeyboardFocus" in reply["error"], reply
+    assert not reply["ok"] and reply["code"] == "hook_held" and hk_seat_focus in reply["error"], reply
     status, text = machine.execute("su - alice -c " + shlex.quote(f"{ipc} hyprctl hyprmasq lease {hk_shell} 5000 hm-hk"))
-    assert status == 7 and text.startswith("error: another plugin hooks CSeatManager::setKeyboardFocus"), (status, text)
+    assert status == 7 and text.startswith(f"error: another plugin hooks {hk_seat_focus}"), (status, text)
     assert window_state(hk_shell)["lease"] is None
     # Screenshots work on.
     assert_png(screenshot(windows[1][1], "hk-green"), (0, 255, 0))
@@ -96,7 +100,7 @@ with subtest("hyprmasq loads while another plugin holds an input hook that canno
     assert not groups["input"]["installed"] and all(groups[name]["installed"] for name in ("placement", "idle", "plugin-calls")), groups
     assert_png(screenshot(windows[1][1], "hk-loaded"), (0, 255, 0))
     hk_path = open_socket(hk_shell)
-    hk_refused(hk_path, "CSeatManager::setKeyboardFocus")
+    hk_refused(hk_path, hk_seat_focus)
     assert window_state(hk_shell)["socket"] == hk_path
     hk_unload(hk_taker("seat-opaque"))
     send(hk_path, "type", "echo hk-loaded > /tmp/hm-hk-loaded", "key", 28)
@@ -150,7 +154,7 @@ with subtest("senders to windows of two apps share the input hooks, which go onl
     hk_unload(hk_taker("seat"))
 
 with subtest("hyprmasq's hooks join a function that another plugin hooked first, and calls run through both"):
-    hk_focus = "CSeatManager::setKeyboardFocus"
+    hk_focus = hk_seat_focus
 
     def hk_function(name, function):
         """How often hyprmasq's hook of a function ran, and how many hooks the function's calls run through."""
@@ -351,7 +355,7 @@ with subtest("input to X11 windows needs hooks of its own, which go after it"):
     hk_x_path = open_socket(hk_x)
     hk_out("x11-input")
     assert hk_load(hk_taker("xwm-opaque")) == "ok"
-    hk_refused(hk_x_path, "CXWM::activateSurface")
+    hk_refused(hk_x_path, hk_xwm_activate)
     # Input to Wayland windows does not need them.
     send(hk_path, "type", "echo hk-wayland > /tmp/hm-hk-wayland", "key", 28)
     machine.wait_until_succeeds('test "$(cat /tmp/hm-hk-wayland)" = hk-wayland')

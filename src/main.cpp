@@ -102,6 +102,7 @@ static void shutdownAll() {
     hyprmasq::cursor::shutdown();
     hyprmasq::x11::shutdown();
     hyprmasq::idle::shutdown();
+    hyprmasq::suspension::shutdown();
     hyprmasq::unhookAll();
 }
 

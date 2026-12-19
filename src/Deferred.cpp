@@ -60,7 +60,7 @@ namespace hyprmasq::deferred {
         // Runs once Hyprland has returned from the last frame of this library that outlived an unload. dlclose can unmap
         // this library, so libwayland calls it directly instead of code in here.
         void releasePinned() {
-            wl_event_loop_add_idle(g_pCompositor->m_wlEventLoop, reinterpret_cast<wl_event_loop_idle_func_t>(reinterpret_cast<void (*)()>(&dlclose)),
+            wl_event_loop_add_idle(hl::compositor()->m_wlEventLoop, reinterpret_cast<wl_event_loop_idle_func_t>(reinterpret_cast<void (*)()>(&dlclose)),
                                    std::exchange(pinned, nullptr));
         }
 
@@ -161,7 +161,7 @@ namespace hyprmasq::deferred {
         hooks::pluginCalls.add(defineHook<InvokeHyprctlCommand, &invokeHyprctlCommand>(handle, "invokeHyprctlCommand", "invokeHyprctlCommand", originalInvoke));
         installed = hooks::forLifetime(hooks::pluginCalls);
         eventFd   = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-        source    = eventFd < 0 ? nullptr : wl_event_loop_add_fd(g_pCompositor->m_wlEventLoop, eventFd, WL_EVENT_READABLE, onEvent, nullptr);
+        source    = eventFd < 0 ? nullptr : wl_event_loop_add_fd(hl::compositor()->m_wlEventLoop, eventFd, WL_EVENT_READABLE, onEvent, nullptr);
         // Wakes the jobs at the unload, as eventFd wakes the main thread when one is done.
         stopEvent = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
         if (!source || stopEvent < 0)

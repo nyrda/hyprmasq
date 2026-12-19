@@ -6,6 +6,14 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
+#include <hyprland/src/desktop/view/WLSurface.hpp>
+#include <hyprland/src/layout/LayoutManager.hpp>
+#include <hyprland/src/layout/supplementary/DragController.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#else
+#include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -43,6 +51,17 @@ namespace hyprmasq {
         return geometry ? geometry->pos() : Vector2D{};
     }
 
+    Vector2D drawnOffset(const PHLWINDOW& window) {
+        // As SurfacePassElement::draw places a window's surface: not while the user resizes any window with the mouse.
+        const auto surface = window ? window->wlSurface() : nullptr;
+        if (!surface || surface->m_fillIgnoreSmall || !surface->small())
+            return {};
+        const auto& drag = hl::layout()->dragController();
+        if (drag->target() && drag->mode() == MBIND_RESIZE)
+            return {};
+        return surface->correctSmallVec();
+    }
+
     CBox unite(const CBox& a, const CBox& b) {
         const double x = std::min(a.x, b.x), y = std::min(a.y, b.y);
         return {x, y, std::max(a.x + a.w, b.x + b.w) - x, std::max(a.y + a.h, b.y + b.h) - y};
@@ -58,7 +77,7 @@ namespace hyprmasq {
     }
 
     bool rendered(const PHLWINDOW& window) {
-        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive)
+        if (!hl::renderer()->shouldRenderWindow(window) || !hl::compositor()->m_sessionActive)
             return false;
         // CMonitor::setDPMS clears m_dpmsStatus as its fade to black starts, and disables the output when it ends.
         const auto monitor = window->m_monitor.lock();

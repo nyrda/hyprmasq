@@ -241,7 +241,7 @@ namespace hyprmasq::launch {
         else
             hl::log(Log::DEBUG, "launching through {}", reaper);
         launchesEnd = wl_event_loop_add_timer(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void*) {
                 reconsiderHooks();
                 return 0;

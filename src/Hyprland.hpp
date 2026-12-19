@@ -2,6 +2,8 @@
 
 // Hyprland's headers and accessors that recent releases moved or renamed. A port to a new release changes them here
 // rather than at every caller, see "Moving to a new Hyprland release" in docs/development.md.
+#include "HyprlandVersion.hpp"
+
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/ipc/s1/S1.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
@@ -14,7 +16,51 @@
 #include <string>
 #include <utility>
 
+// Hyprland's global managers, which Hyprland main reaches through getters in namespaces since it moved them out of
+// src/managers. Hyprland.cpp defines the getters below, so that a file includes only the headers of what it uses.
+#if HYPRMASQ_HYPRLAND >= 58
+namespace Core {
+    class CCompositor;
+}
+namespace Input {
+    class CInputManager;
+}
+namespace Plugins {
+    class CHookSystem;
+}
+namespace Seat {
+    class CSeatManager;
+}
+namespace XWayland {
+    class CXWayland;
+}
+#else
+class CCompositor;
+class CHookSystem;
+class CInputManager;
+class CSeatManager;
+class CXWayland;
+#endif
+namespace Layout {
+    class CLayoutManager;
+}
+namespace Render {
+    class IHyprRenderer;
+}
+namespace Render::GL {
+    class CHyprOpenGLImpl;
+}
+
 namespace hyprmasq {
+#if HYPRMASQ_HYPRLAND >= 58
+    // The classes that Hyprland main moved into namespaces, by the names that the release gives them.
+    using Core::CCompositor;
+    using Input::CInputManager;
+    using Plugins::CHookSystem;
+    using Seat::CSeatManager;
+    using XWayland::CXWayland;
+#endif
+
     // hyprctl's request format and a command's reply, which Hyprland can answer later through a promise.
     using IPC::Socket1::eOutputFormat;
     using IPC::Socket1::FORMAT_JSON;
@@ -22,9 +68,22 @@ namespace hyprmasq {
 }
 
 namespace hyprmasq::hl {
+    UP<CCompositor>& compositor();
+    UP<CHookSystem>& hookSystem();
+    UP<CInputManager>& input();
+    UP<Layout::CLayoutManager>& layout();
+    UP<Render::IHyprRenderer>& renderer();
+    UP<Render::GL::CHyprOpenGLImpl>& gl();
+    UP<CSeatManager>& seat();
+    UP<CXWayland>& xwayland();
+
     template <typename... Args>
     void log(Hyprutils::CLI::eLogLevel level, std::format_string<Args...> fmt, Args&&... args) {
+#if HYPRMASQ_HYPRLAND >= 58
+        Log::logger()->log(level, "hyprmasq", "{}", std::format(fmt, std::forward<Args>(args)...));
+#else
         Log::logger->log(level, "hyprmasq", "{}", std::format(fmt, std::forward<Args>(args)...));
+#endif
     }
 
     inline bool mapped(const PHLWINDOW& w) {
