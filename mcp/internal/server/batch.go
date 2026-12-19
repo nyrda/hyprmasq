@@ -207,11 +207,12 @@ func overDeadline(least, deadline time.Duration, resolved, typed bool) error {
 			least.Milliseconds(), how, need.Milliseconds(), deadline.Milliseconds(), max(0, left.Milliseconds()), (deadline - left).Milliseconds())}
 	if enough := deadlineFor(least); enough <= maxDeadline {
 		te.Hint = fmt.Sprintf("Give a deadline_ms of at least %d, or split the batch over several calls.", enough.Milliseconds())
-	} else if need <= inputTime(maxDeadline) {
+	} else if !typed && need+sendMargin <= inputTime(maxDeadline) {
+		// Pauses, holds and keys have no time of their own to resolve, so the longest deadline is enough for them where
+		// it leaves the margin. Text keeps to the characters that the description names for it.
 		te.Hint = fmt.Sprintf("Give deadline_ms %d, the longest, or split the batch over several calls.", maxDeadline.Milliseconds())
 	} else if !typed {
-		te.Hint = fmt.Sprintf("Split it over several calls: the longest deadline_ms leaves %d ms for input. Repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms.",
-			inputTime(maxDeadline).Milliseconds())
+		te.Hint = fmt.Sprintf("Split it over several calls: one call has time for about %d ms of input. Repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms.", maxPauseMs)
 	} else if resolved {
 		te.Hint = fmt.Sprintf("Split it over several calls: typing takes at least 15 ms %s.", perKey)
 	} else {

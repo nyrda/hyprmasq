@@ -350,7 +350,7 @@ page.
 | `paste` | `text`, inserted at once through the agent clipboard with Shift+Insert. Line breaks and tabs stay text. See [Pasting](#pasting). |
 | `key` | `keys`, such as `["ctrl", "l"]` or `["ctrl+l"]`, pressed together, and `repeat` (1 to 500). A single plain key presses as a typed key does; repeated plain keys have 1 ms gaps between distinct press/release frames, and chords with modifiers take 40 ms. |
 | `hold` | `keys`, as for `key`, and `ms`, how long they stay pressed, as long as `deadline_ms` leaves time for. See [Holding keys](#holding-keys). |
-| `pause` | `ms`, as long as `deadline_ms` leaves time for: up to 11000 by default and 25000 with `deadline_ms` 30000. |
+| `pause` | `ms`, as long as `deadline_ms` leaves time for: 10000 fits the default deadline, and 24000, the most, needs `deadline_ms` 30000. |
 
 `act` also takes the click actions of Anthropic's computer use tool, which
 Claude models reach for: `left_click`, `double_click`, `triple_click`,
@@ -509,10 +509,10 @@ The app sees the key down for the time asked within a few milliseconds: over
 and Chromium, the page's press and release were at most 11 ms nearer or
 farther apart than asked, and 1 ms in the median.
 
-A hold has no limit of its own. Its time counts toward `deadline_ms` like any
-other input, so one hold lasts up to 11000 ms by default and 25000 ms with
-`deadline_ms` 30000. A batch whose holds the deadline cannot fit is refused
-before anything is sent, with the `deadline_ms` that fits it. Several holds in one batch release between them. Nothing
+A hold's time counts toward `deadline_ms` like any other input: a hold of
+10000 ms fits the default deadline, and one of 24000 ms, the most, needs
+`deadline_ms` 30000. A batch whose holds the deadline cannot fit is
+refused before anything is sent, with the `deadline_ms` that fits it. Several holds in one batch release between them. Nothing
 stays pressed after a call, also when it fails or is cancelled.
 
 Every hold needs the window's `hold` capability, also a hold of modifiers
