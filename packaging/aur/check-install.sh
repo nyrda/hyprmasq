@@ -19,11 +19,11 @@ esac
 # shellcheck disable=SC2016 # pacman expands $repo and $arch.
 [[ -n $mirror ]] && echo "Server = $mirror/"'$repo/os/$arch' > /etc/pacman.d/mirrorlist
 retry() {
-  local attempt
-  for attempt in 1 2 3; do
+  local delay
+  for delay in 5 15 30 60 0; do
     "$@" && return 0
-    [[ $attempt == 3 ]] && return 1
-    sleep $((5 * attempt))
+    [[ $delay == 0 ]] && return 1
+    sleep "$delay"
   done
 }
 if [[ $userland == omarchy-*-pkgs ]]; then
