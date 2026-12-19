@@ -240,8 +240,9 @@ with subtest("hyprmasq-mcp holds a button with macro across calls, with a shot a
     shot = mcp.call("screenshot", {"window": probe}).data["shot"]["id"]
     start = len(probe_events("m-probe"))
     held = mcp.call("macro", {"shot": shot, "events": [[0, "move", 100, 100], [50, "mouse_down"], [100, "move", 200, 150, 200]]})
-    assert not held.is_error and held.data["macro"] == {"state": "holding", "holds": ["left button"]}, held
-    assert "macro holds left button" in held.text.splitlines()[0] and held.data["shot"]["id"] != shot, held
+    assert not held.is_error and held.data["macro"] == {"state": "holding", "holds": ["left button"], "hold_s": 60}, held
+    # The result says that the hold lasts the lease's 60 s from this call.
+    assert "macro holds left button for 60 s after this call" in held.text.splitlines()[0] and held.data["shot"]["id"] != shot, held
     motions = probe_motions(start)
     assert motions[0] == (100, 100) and motions[-1] == (200, 150) and len(motions) == 21, motions
     assert [e for _, e in probe_input(start) if e.startswith("button ")] == ["button hm-m-probe 1"], probe_events("m-probe", start)
@@ -249,7 +250,7 @@ with subtest("hyprmasq-mcp holds a button with macro across calls, with a shot a
     middle = mcp.call("screenshot", {"window": probe})
     assert not middle.is_error and "macro holds left button" in middle.text and middle.data["macro"]["state"] == "holding", middle
     typed = mcp.call("act", {"window": probe, "actions": [["key", "a"]], "wait": {"expect_change": False}})
-    assert not typed.is_error and typed.data["actions"]["delivery"] == "complete" and typed.data["macro"] == {"state": "holding", "holds": ["left button"]}, typed
+    assert not typed.is_error and typed.data["actions"]["delivery"] == "complete" and typed.data["macro"] == {"state": "holding", "holds": ["left button"], "hold_s": 60}, typed
     keys = [e for _, e in probe_input(start) if e.startswith("key ")]
     assert keys == ["key hm-m-probe 30 1", "key hm-m-probe 30 0"], probe_events("m-probe", start)
     assert [e for _, e in probe_input(start) if e.startswith("button ")] == ["button hm-m-probe 1"], probe_events("m-probe", start)
@@ -289,7 +290,7 @@ with subtest("hyprmasq-mcp runs a detached macro beside its calls, waits for it,
     # release ends a macro that holds something, and what it holds comes up.
     start = len(probe_events("m-probe"))
     held = mcp.call("macro", {"window": probe, "events": [[0, "key_down", ["shift", "w"]]]})
-    assert not held.is_error and held.data["macro"] == {"state": "holding", "holds": ["shift", "w"]}, held
+    assert not held.is_error and held.data["macro"] == {"state": "holding", "holds": ["shift", "w"], "hold_s": 60}, held
     released = mcp.call("release", {"window": probe})
     assert not released.is_error and released.data["macro"] is True and released.text.startswith("macro ended, and what it held was let go"), released
     assert [e for _, e in probe_input(start)] == ["key hm-m-probe 42 1", "key hm-m-probe 17 1", "key hm-m-probe 17 0", "key hm-m-probe 42 0"], probe_events("m-probe", start)

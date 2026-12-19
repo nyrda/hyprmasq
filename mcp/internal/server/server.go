@@ -325,7 +325,7 @@ const macroDescription = `Schedule input on a window by the clock: keys and butt
 events are arrays [t_ms, kind, ...], with t_ms counted from the call's start: [t,"key_down",keys], [t,"key_up",keys], [t,"mouse_down",button?], [t,"mouse_up",button?], [t,"move",x,y,ms?], [t,"look",dx,dy,ms?], [t,"scroll",dy,dx?].
 keys and button are as in act, and x and y are shot pixels. A move with ms glides there from the move before it, and without it jumps. A button goes down where the pointer is. look turns a 3D view by mouse counts, for ms if given. scroll counts wheel notches.
 The call returns after the last event with what changed, as act does. With detach true it returns at once, which events that take longer than the call need. A further call adds events, and one without events waits for the macro.
-What the events leave down stays down while you keep calling the window, so you can look in the middle of a drag: take a screenshot, then send the rest. act works beside a macro on the same window, and release ends the macro and lets everything go.
+What the events leave down stays down while you keep calling the window, so you can look in the middle of a drag: take a screenshot, then send the rest. A result that names the hold says for how long after it, and every act, macro and screenshot on the window starts that time again. act works beside a macro on the same window, and release ends the macro and lets everything go.
 A press of one second:
 Example: {"shot":"s4","events":[[0,"move",200,120],[0,"mouse_down"],[1000,"mouse_up"]]}`
 

@@ -177,6 +177,15 @@ func dragText(d *dragOut) string {
 }
 
 // waitText is the summary's part about the wait.
+// afterEventsText says what the time of a macro call's wait is counted from: the call itself took its events' time
+// before it, which an agent would otherwise take the wait's time for.
+func afterEventsText(w *waitOut) string {
+	if w.afterEvents {
+		return " after the last event"
+	}
+	return ""
+}
+
 func waitText(w *waitOut) string {
 	if w == nil {
 		return ""
@@ -187,9 +196,9 @@ func waitText(w *waitOut) string {
 		if !w.RedrawObserved {
 			observed = "no redraw"
 		}
-		return fmt.Sprintf("%s · quiet %d ms%s · %d ms%s", observed, w.QuietMs, animationText(w), w.ElapsedMs, againText(w.Again))
+		return fmt.Sprintf("%s · quiet %d ms%s · %d ms%s%s", observed, w.QuietMs, animationText(w), w.ElapsedMs, afterEventsText(w), againText(w.Again))
 	case "steady":
-		return fmt.Sprintf("keeps drawing · %d ms", w.ElapsedMs)
+		return fmt.Sprintf("keeps drawing · %d ms%s", w.ElapsedMs, afterEventsText(w))
 	case "no_redraw":
 		return fmt.Sprintf("no redraw within %d ms", w.expectMs)
 	case "timeout":

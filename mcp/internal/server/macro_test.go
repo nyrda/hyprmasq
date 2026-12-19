@@ -132,16 +132,20 @@ func TestMacroHoldsAcrossCalls(t *testing.T) {
 	e.window("0xc3", "3c", 320, 200, func(w *fakeWindow) { w.PID = 77 })
 	shot := shotID(t, e.screenshot(`{"window":"0xa1"}`))
 	res := e.macro(`{"shot":"` + shot + `","events":[[0,"move",20,30],[0,"mouse_down"],[0,"key_down",["shift"]]]}`)
-	if res.IsError || !strings.Contains(summaryOf(t, res), "macro holds left button, shift") || get(t, res, "macro.state") != "holding" {
+	// The result says how long the hold lasts without a further call, the lease's 60 s, and that the wait's time
+	// counts from the last event.
+	if res.IsError || !strings.Contains(summaryOf(t, res), "macro holds left button, shift for 60 s after this call") || get(t, res, "macro.state") != "holding" ||
+		get(t, res, "macro.hold_s") != float64(60) || !strings.Contains(summaryOf(t, res), " ms after the last event") {
 		t.Fatal(text(res))
 	}
 	// A shot of the window names the macro, and act runs beside it through the macro's sender: its click while the
-	// macro holds the button sent no press.
-	if shown := e.screenshot(`{"window":"0xa1"}`); !strings.Contains(text(shown), "macro holds left button, shift") {
+	// macro holds the button sent no press. The wait of act counts from its own input, as ever.
+	if shown := e.screenshot(`{"window":"0xa1"}`); !strings.Contains(text(shown), "macro holds left button, shift for 60 s after this call") {
 		t.Error(text(shown))
 	}
 	res = e.act(`{"shot":"` + shot + `","actions":[[30,40],["key","a"]]}`)
-	if res.IsError || !strings.Contains(summaryOf(t, res), "macro holds left button, shift, 1 press of this call not sent as the macro held it") {
+	if res.IsError || !strings.Contains(summaryOf(t, res), "macro holds left button, shift for 60 s after this call, 1 press of this call not sent as the macro held it") ||
+		strings.Contains(summaryOf(t, res), "after the last event") {
 		t.Fatal(text(res))
 	}
 	if started, _ := e.streams(); started != 1 || len(e.inputs()) != 1 {
