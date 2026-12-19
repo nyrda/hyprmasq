@@ -7,7 +7,7 @@ agents use logged-in Claude Code and Codex. API-backed agents need their provide
 Agents complete a task in an offline NixOS VM through `hyprmasq-mcp`. The benchmark grades the VM's state,
 measures time on both sides of the MCP connection, and asks the agent for a debrief. It measures how agents
 use hyprmasq and where hyprmasq costs them time. The tasks are board, calc, files, forgejo, form, inkscape,
-pano, stock, thunderbird and trace.
+pano, steer, stock, thunderbird and trace.
 
 Run results are in [docs/benchmarks.md](../docs/benchmarks.md). `export.py` turns results directories into the
 datasets that page is generated from, and `render.py` draws its figures and tables; see
@@ -57,7 +57,7 @@ To build a VM driver without running an agent:
 
 ```sh
 nix-build bench/default.nix -A driver
-# For another task, add --argstr task calc, files, forgejo, board, form, inkscape, pano, stock or trace. Board also needs --argstr variant dnd or
+# For another task, add --argstr task calc, files, forgejo, board, form, inkscape, pano, steer, stock or trace. Board also needs --argstr variant dnd or
 # pointer, form its number of questions, such as --argstr variant 25, stock its number of entries, such as --argstr variant 400, trace its
 # figure, river, and pano its panorama, borkum.
 ```
@@ -1940,6 +1940,57 @@ Chromium.
 The task sets no limits of its own. A run has the agent's 1800 s of `--timeout` and no budget of tool calls unless
 `--max-calls` or `--task-max-calls` gives one. A sweep of twenty pages with a page scroll and a model's turn each
 takes two to three minutes.
+
+### steer
+
+Mara is stuck on a small browser game, Ferry, in her Firefox: the prompt asks the agent to take the ferry up the river
+and moor it at the berth, and says that the game's panel tells how it is played. It names no tools and no keys.
+Firefox is started like a user would, on the visible workspace, and moved to the hidden workspace `web`. The user
+stays on workspace 1 with the terminal.
+
+The task asks for what the other tasks do not: input that goes on while the agent looks. The game has two keys:
+
+- While the right arrow is held, the engine runs and the ferry moves up the river. Once the key is let go, the
+  current carries the ferry back to the jetty, the whole river in two seconds.
+- Space throws the line, which moors the ferry if its mast is in the berth at that moment.
+
+The river has eight stretches before the berth, each with a speed of its own, drawn anew for every approach from the
+jetty. The way to the berth takes between 38 and 56 seconds, and no approach tells how long the next one takes. In
+the berth the water is slack and the ferry crosses it in 24 seconds. Beyond the berth lies a weir: a ferry that
+reaches it runs aground, is carried back to the jetty and starts again there with a new press of the key.
+
+So the key stays down for 38 seconds or more while the agent takes screenshots to see where the ferry is, and Space
+comes while the key is still down or right after it is let go. `macro` holds a key across calls, and `act` sends the
+Space beside it. One `act` call lasts at most 30 seconds, of which a batch of holds fills about 20, and the time a
+model takes between two calls carries the ferry back to the jetty: `act` alone cannot moor it. A run with
+`--mcp-args=--macro=false`, which takes the `macro` tool away, shows what agents do without it.
+
+The page works the ferry's place out from the times of the key events, not from its frames or timers, so that the
+game runs the same however often the browser draws, also on a hidden workspace.
+
+- `vm.nix`: the game on `games.example.test:80`, and Firefox with policies against first-run pages.
+- `ferry.py STATE-DIR`: the game's server and its page. The page saves the game after every change of an approach,
+  in `state.json` (each approach from the jetty with its start, the seconds its way to the berth takes, how far it
+  got and how it ended, the lines that fell short, and the mooring), and every save goes to `saves.jsonl` with the
+  time, so the grade comes from the server, not from the screen. The page also logs its layout and each key event
+  with the ferry's place in `events.jsonl`.
+- `check.py`: passes when the ferry is moored. A mooring counts only if the game could have reached it: the mast in
+  the berth, and the approach it ended no shorter than the fastest way to the berth. A failure says how the
+  approaches went: `the ferry is not moored at the berth; 2 approaches: 1 swept back, 1 aground, the farthest to 900
+  of 800`. It also reports the approaches, how many the current swept back and how many ran aground, the lines that
+  fell short, how long the last approach took, how long the ferry had been in the berth when the line was thrown, and
+  whether the engine was running then. Its milestones are `first approach` and `moored`.
+- `check_test.py`: `python3 bench/tasks/steer/check_test.py` checks the grade on constructed games (a mooring, one
+  after failed approaches, a ferry that never left the jetty, approaches without a mooring, a mooring sooner than the
+  river allows and one outside the berth), the milestones, and the server's check of a saved game.
+- `setup.py`: the profile, Firefox's window and its workspace, and the grade with the page's logs in `collect()`:
+  `vm-steer-state.json`, `vm-steer-saves.jsonl` and `vm-steer-events.jsonl`.
+- `user.js`: no first-run pages, tips or telemetry in Firefox.
+- `prompt.md`, `prompt-comparison.md`, `debrief.md`: what the agent is told, and a debrief that asks how it kept the
+  engine running while it watched and how it decided when to throw the line.
+
+The task sets no limits of its own. A run that moors on its first approach takes about a minute of the game's time
+and a screenshot every few seconds of it.
 
 ## Adding a task
 
