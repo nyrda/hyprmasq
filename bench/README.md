@@ -1977,7 +1977,7 @@ game runs the same however often the browser draws, also on a hidden workspace.
 
 - `vm.nix`: the game on `games.example.test:80`, and Firefox with policies against first-run pages.
 - `ferry.py STATE-DIR`: the game's server and its page. The page saves the game after every change of an approach,
-  in `state.json` (each approach from the jetty with its start, the seconds its way to the berth takes, how far it
+  and every 25 units of an approach's way with how far it got, in `state.json` (each approach from the jetty with its start, the seconds its way to the berth takes, how far it
   got and how it ended, the lines that fell short, and the mooring), and every save goes to `saves.jsonl` with the
   time, so the grade comes from the server, not from the screen. The page also logs its layout and each key event
   with the ferry's place in `events.jsonl`.

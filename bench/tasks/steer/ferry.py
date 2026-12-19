@@ -20,7 +20,8 @@ berth is marked near the right end, before a weir. The game is played with two k
 The page works the ferry's place out from the times of the key events, not from its frames or timers, so that it is
 the same however often the browser draws. It saves the game after every change of an approach: STATE-DIR/state.json
 holds the approaches, the lines that fell short and the mooring, which the grade reads, and every save goes to
-STATE-DIR/saves.jsonl with the time. The page also logs its layout and each key event with the ferry's place to
+STATE-DIR/saves.jsonl with the time. An approach under way is saved again every 25 units of its way, with how far it
+got. The page also logs its layout and each key event with the ferry's place to
 STATE-DIR/events.jsonl.
 """
 
@@ -137,6 +138,7 @@ function leave(t) {
   speeds = weights.map((w) => SEG / (total * w / sum));
   approach = { n: approaches.length + 1, start: t, total: round1(total), reached: 0, outcome: null };
   approaches.push(approach);
+  savedReach = 0;
   message = "";
   dirty = true;
 }
@@ -147,6 +149,15 @@ function end(outcome, t) {
   approach.reached = round1(Math.max(approach.reached, x));
   approach = null;
   dirty = true;
+}
+
+// Notes how far the approach under way has got, and has it saved every SAVE_EVERY units of the way, so that a run
+// that ends with the engine running leaves how far it got.
+const SAVE_EVERY = 25;
+let savedReach = 0;
+function progress() {
+  approach.reached = round1(Math.max(approach.reached, x));
+  if (approach.reached - savedReach >= SAVE_EVERY) { savedReach = approach.reached; dirty = true; }
 }
 
 // Moves the ferry from the time of its place to t.
@@ -164,9 +175,10 @@ function advance(t) {
       const v = inBerth ? (CONFIG.berth[1] - CONFIG.berth[0]) / CONFIG.dwell : speeds[stretch];
       const edge = inBerth ? CONFIG.berth[1] : (stretch + 1) * SEG;
       const need = (edge - x) / v;
-      if (need > dt) { x += v * dt; dt = 0; break; }
+      if (need > dt) { x += v * dt; dt = 0; progress(); break; }
       x = edge;
       dt -= need;
+      progress();
       if (x >= CONFIG.berth[1]) {
         flooded = true;
         fresh = false;
