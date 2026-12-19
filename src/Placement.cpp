@@ -6,6 +6,7 @@
 #include "PrivateAccess.hpp"
 #include "Process.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/values/types/BoolValue.hpp>
@@ -260,7 +261,7 @@ namespace hyprmasq::placement {
                 hl::compositor()->m_wlEventLoop,
                 [](void*) {
                     afterRefocus = nullptr; // libwayland removes it after this call
-                    realInput(hl::seat()->m_state.keyboardFocus.lock(), true);
+                    realInput(hl::seatState().keyboardFocus.lock(), true);
                 },
                 nullptr);
         }
@@ -326,7 +327,7 @@ namespace hyprmasq::placement {
         // line breaks, and so does a key that typed nothing since Hyprland kept it from the app.
         bool realKeyTriggers(const IKeyboard::SKeyEvent& event) {
             const auto now     = Time::steadyNow();
-            const auto surface = hl::seat()->m_state.keyboardFocus.lock();
+            const auto surface = hl::seatState().keyboardFocus.lock();
             if (event.state != WL_KEYBOARD_KEY_STATE_PRESSED) {
                 // The app repeats a held key until it is let go, so the typing goes on until then. A key that the app did
                 // not get typed nothing.
@@ -606,9 +607,8 @@ namespace hyprmasq::placement {
         activation::onToken(tokenSent);
         activation::onPresent(tokenPresented);
         auto& input = Event::bus()->m_events.input;
-        key         = input.keyboard.key.listen(
-            [](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) { realInput(hl::seat()->m_state.keyboardFocus.lock(), realKeyTriggers(event)); });
-        button = input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { realInput(hl::seat()->m_state.pointerFocus.lock(), true); });
+        key = input.keyboard.key.listen([](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) { realInput(hl::seatState().keyboardFocus.lock(), realKeyTriggers(event)); });
+        button = input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { realInput(hl::seatState().pointerFocus.lock(), true); });
         touch  = input.touch.down.listen([](const ITouch::SDownEvent&, Event::SCallbackInfo&) { realInputAfterRefocus(); });
         tip    = input.tablet.tip.listen([](const CTablet::STipEvent&, Event::SCallbackInfo&) { realInputAfterRefocus(); });
         // A window that emulated input opened can map any time after the input, so the hook stays for the plugin's

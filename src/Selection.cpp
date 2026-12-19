@@ -6,6 +6,7 @@
 #include "Wine.hpp"
 #include "X11.hpp"
 #include "Hyprland.hpp"
+#include "SeatState.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
@@ -288,13 +289,13 @@ namespace hyprmasq::selection {
         eView wanted(const SClient& c, eKind kind, bool keyboard, bool pointer) {
             auto* client = c.client;
             if (c.keeper) {
-                const auto focused = hl::seat()->m_state.keyboardFocus.lock();
+                const auto focused = hl::seatState().keyboardFocus.lock();
                 const bool agents  = keyboard || inApp(c, emulatedKeyboardOn) || !focused || !sameApp(focused->client(), client);
                 return kind == CLIPBOARD && agents && !madeUserCopy(client) ? eView::AGENT : eView::USER;
             }
             keyboard |= emulatedKeyboardOn(client);
             pointer |= emulatedPointerOn(client);
-            const bool realKeyboard = sharesConnection(client, hl::seat()->m_state.keyboardFocus), realPointer = sharesConnection(client, hl::seat()->m_state.pointerFocus);
+            const bool realKeyboard = sharesConnection(client, hl::seatState().keyboardFocus), realPointer = sharesConnection(client, hl::seatState().pointerFocus);
             if (kind == CLIPBOARD)
                 return keyboard || !realKeyboard ? eView::AGENT : eView::USER;
             if (pointer)
@@ -672,7 +673,7 @@ namespace hyprmasq::selection {
         auto& events  = hl::seat()->m_events;
         seatListeners = {events.keyboardFocusChange.listen([] {
                              // As the hook on CSeatManager::setKeyboardFocus does while hooks::input is installed.
-                             if (const auto focused = hl::seat()->m_state.keyboardFocus.lock())
+                             if (const auto focused = hl::seatState().keyboardFocus.lock())
                                  userInput(focused->client());
                              changed();
                          }),
@@ -682,7 +683,7 @@ namespace hyprmasq::selection {
         // only once Hyprland has handled it, which is in time while hooks::clipboard is installed, see touchHooksFollow().
         auto& input = Event::bus()->m_events.input;
         userButton  = input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) {
-            if (const auto focused = hl::seat()->m_state.pointerFocus.lock())
+            if (const auto focused = hl::seatState().pointerFocus.lock())
                 userInput(focused->client());
         });
         userTouch   = input.touch.down.listen([](const ITouch::SDownEvent&, Event::SCallbackInfo&) {
@@ -692,7 +693,7 @@ namespace hyprmasq::selection {
                 hl::compositor()->m_wlEventLoop,
                 [](void*) {
                     touched = nullptr; // libwayland removes it after this call
-                    if (const auto focused = hl::seat()->m_state.touchFocus.lock())
+                    if (const auto focused = hl::seatState().touchFocus.lock())
                         userInput(focused->client());
                 },
                 nullptr);

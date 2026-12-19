@@ -4,6 +4,7 @@
 #include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
 #include "Wine.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
@@ -525,7 +526,7 @@ namespace hyprmasq::x11 {
         // Keyboard focus can reach an XWayland surface without the window manager, for example on an unmanaged window.
         // Elsewhere, X focus routes none of the user's keys, and an X11 app closes its menus once it loses it.
         keyboardFocus = hl::seat()->m_events.keyboardFocusChange.listen([] {
-            const auto focused = hl::seat()->m_state.keyboardFocus.lock();
+            const auto focused = hl::seatState().keyboardFocus.lock();
             if (focused && focused->client() == xwaylandClient())
                 release();
         });
@@ -868,7 +869,7 @@ namespace hyprmasq::x11 {
     }
 
     bool userIn(const PHLWINDOW& window, const SP<CWLSurfaceResource>& reached) {
-        const auto& seat = hl::seat()->m_state;
+        const auto& seat = hl::seatState();
         return std::ranges::any_of(Desktop::windowState()->windows(), [&](const auto& w) {
             const auto surface = w && hl::isX11(w) ? w->resource() : nullptr;
             return surface && (surface == reached || surface == seat.keyboardFocus || surface == seat.pointerFocus || surface == seat.touchFocus) && sameApp(window, w);

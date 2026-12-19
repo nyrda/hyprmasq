@@ -6,6 +6,7 @@
 #include "UserInput.hpp"
 #include "Wait.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
@@ -260,19 +261,18 @@ namespace hyprmasq {
         auto* session = sessionOf(window);
         // Input to a window on the connection of the real focus has it on loan: the user's own input takes it back, which
         // releases the buttons and keys that the sender holds, so it holds them only while the user leaves them alone.
-        const bool keyboardShared = sharesConnection(window, hl::seat()->m_state.keyboardFocus);
-        const bool pointerShared  = sharesConnection(window, hl::seat()->m_state.pointerFocus);
+        const bool keyboardShared = sharesConnection(window, hl::seatState().keyboardFocus);
+        const bool pointerShared  = sharesConnection(window, hl::seatState().pointerFocus);
         // While the user is in another X11 window of its X server, an X11 window gets no input at all, and with force none
         // that lasts.
         const auto blocked =
             x11FocusElsewhere(window, session ? session->xServer() : x11::server(window)) ? std::optional<std::string_view>{"x11_focus"} : user::blocksHolds(window);
         const bool isX11  = x11Window(window, session);
         const bool active = window == Desktop::focusState()->window();
-        return {.lease = !isX11 && !keyboardShared,
-                .hold  = !blocked,
-                .dnd   = active,
-                .privateDnd =
-                    !isX11 && !blocked && !sharesConnection(window, hl::seat()->m_state.touchFocus) && window->resource() && drag::hasDevice(window->resource()->client()),
+        return {.lease       = !isX11 && !keyboardShared,
+                .hold        = !blocked,
+                .dnd         = active,
+                .privateDnd  = !isX11 && !blocked && !sharesConnection(window, hl::seatState().touchFocus) && window->resource() && drag::hasDevice(window->resource()->client()),
                 .shared      = keyboardShared || pointerShared,
                 .holdBlocked = std::string{blocked.value_or("")},
                 .paste       = selection::pastesInto(window),
@@ -288,7 +288,7 @@ namespace hyprmasq {
             return std::unexpected(SError{eErrorCode::NO_SOCKET, "no open socket for " + windowAddress(window)});
         if (x11Window(window, session))
             return std::unexpected(SError{eErrorCode::UNSUPPORTED, "an X11 window cannot hold a lease: holding X focus would take the user's typing in their X11 apps"});
-        if (sharesConnection(window, hl::seat()->m_state.keyboardFocus))
+        if (sharesConnection(window, hl::seatState().keyboardFocus))
             return std::unexpected(SError{eErrorCode::UNSUPPORTED, "the window shares its Wayland connection with the window that has the keyboard focus"});
         // A lease is input in use, which keeps the emulated focus through the hooks.
         if (auto refused = session->claimHooks())
