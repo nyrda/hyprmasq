@@ -467,7 +467,8 @@ instead:
 - for the first input to the window, in which the plugin finds that it
   redraws whole, and again for input that resizes it or follows a resize,
 - when the call sets a field of `wait`,
-- when the batch holds nothing but pauses,
+- when the batch holds nothing but pauses, where the events of a `macro`
+  call, and of the macro that it waits for, count as input,
 - when the window committed fewer than 3 frames in the 150 ms, as one that
   has stopped drawing or draws slowly, where the commits of all its surfaces
   count,
@@ -656,11 +657,11 @@ is refused, as the pointer is one. Events that are refused are not scheduled,
 none of the call's.
 
 - **The call returns after its last event**, waits for the window as `act`
-  does, and returns what changed. Events that take longer than `deadline_ms`
-  leaves are refused before anything is sent.
+  does, with the short wait of [a game that keeps drawing](#a-game-that-keeps-drawing),
+  and returns what changed. Events that take longer than `deadline_ms` leaves
+  are refused before anything is sent.
 - **`detach` true returns as the events start**, with the shot of that
-  moment and without the wait for the window, which a game that never stops
-  drawing would stretch to more than a second. `screenshot` shows the window
+  moment and without a wait for the window. `screenshot` shows the window
   while they run.
 - **A further call adds events** to the macro that runs, and a call without
   events waits for its last event.

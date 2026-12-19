@@ -289,7 +289,8 @@ func (s *Server) forgetDrawing(windows []hypr.Window) {
 // menu that the input opened, which then gets the time to draw. A window that closed and a call that was cancelled meanwhile end the wait
 // as they end the usual one, and so does an error of the plugin.
 func (s *Server) steadyWait(ctx context.Context, r *actRequest, st hypr.State, sendBy time.Time) (*waitOut, error) {
-	if r.waitGiven || lastKind(r.batch) == "" || !st.PointerLocked() || time.Until(sendBy) < steadySettle {
+	// A macro call has its events, or those of the macro that it waited for, in place of a batch.
+	if r.waitGiven || lastKind(r.batch) == "" && r.macro == nil || !st.PointerLocked() || time.Until(sendBy) < steadySettle {
 		return nil, nil
 	}
 	s.drawingMu.Lock()
