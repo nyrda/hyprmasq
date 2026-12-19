@@ -356,6 +356,9 @@ type macroOut struct {
 	RemainingMs int `json:"remaining_ms,omitempty"`
 	// What the events leave down once the last of them has gone out, which the macro then holds.
 	Holds []string `json:"holds,omitempty"`
+	// For a macro that only holds something, in a result that names it: the seconds it goes on holding without a
+	// further call on the window. Every such result starts them again.
+	HoldS int `json:"hold_s,omitempty"`
 	// For an ended macro: done, released, expired, session_end, or what ended its input, such as input_paused,
 	// device_replaced or disconnected.
 	Ended string `json:"ended,omitempty"`
@@ -383,6 +386,10 @@ func (m *macroOut) text() string {
 		}
 	case "holding":
 		text = "macro holds" + holds
+		// The time tells that the hold ends by itself, and that it is counted from the call and not from the press.
+		if m.HoldS > 0 {
+			text += fmt.Sprintf(" for %d s after this call", m.HoldS)
+		}
 	default:
 		text = "macro ended: " + map[string]string{"done": "all events sent", "released": "released", "expired": "its hold ran out and was released", "session_end": "the session ended",
 			"input_paused": "the plugin paused input to the window", "device_replaced": "the window was resized as a press or a release was on its way",
@@ -840,6 +847,9 @@ func (s *Server) macroStatus(window, stableID string) *macroOut {
 		}
 		if out != nil {
 			out.Skipped = skipped
+			if out.State == "holding" {
+				out.HoldS = s.cfg.LeaseMs / 1000
+			}
 		}
 		return out
 	}

@@ -660,8 +660,10 @@ none of the call's.
 
 - **The call returns after its last event**, waits for the window as `act`
   does, with the short wait of [a game that keeps drawing](#a-game-that-keeps-drawing),
-  and returns what changed. Events that take longer than `deadline_ms` leaves
-  are refused before anything is sent.
+  and returns what changed. The summary counts that wait's time from the
+  last event, as in `quiet 200 ms · 415 ms after the last event`: the call
+  itself took the events' time before it. Events that take longer than
+  `deadline_ms` leaves are refused before anything is sent.
 - **`detach` true returns as the events start**, with the shot of that
   moment and without a wait for the window. `screenshot` shows the window
   while they run.
@@ -669,7 +671,10 @@ none of the call's.
   events waits for its last event.
 - **What the events leave down stays down** after the call. The macro then
   holds it until an event of a later call releases it, until `release`, or
-  until `lease-ms` have passed since this session's last call on the window.
+  until `lease-ms` have passed since this session's last `act`, `macro` or
+  `screenshot` on the window. Each of their results starts that time again
+  and names it, as `macro holds right for 60 s after this call` and in
+  `macro.hold_s`.
   So an agent can look in the middle of a drag: press and move in one call,
   take a `screenshot`, and move on and release in another.
 - **`act` works beside a macro** on the same window, through the macro's
@@ -696,7 +701,7 @@ opens on a tiling layout, keeps its size and loses nothing.
 Every result of the window names its macro, in `macro` and in the summary:
 `macro running, 2.4 s left` while events are still to come, with
 `then holds left button` when they leave something down, and
-`macro holds left button` once only that is left. A macro whose last
+`macro holds left button for 60 s after this call` once only that is left. A macro whose last
 event has gone out and that holds nothing is gone without a word. One that
 ended otherwise is named once, in the next result of the window:
 

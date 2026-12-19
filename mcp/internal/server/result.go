@@ -163,6 +163,9 @@ type waitOut struct {
 	expectMs int
 	// The deadline left no time for the wait, so it did not run.
 	skipped bool
+	// The wait followed the events of a macro call, which took time of their own before it: the summary says what
+	// the wait's time is counted from.
+	afterEvents bool
 	// The window's commit counter when the wait ended, and the socket it counts for, or "" when the plugin named none.
 	counter int64
 	socket  string

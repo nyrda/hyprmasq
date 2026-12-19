@@ -505,6 +505,9 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		res := s.finish(ctx, r, out, st, end, region, applied, before)
 		return withError(res, te, out, r.batch)
 	}
+	if wait != nil && r.macro != nil && (len(r.macro.events) > 0 || joined) {
+		wait.afterEvents = true
+	}
 	out.Wait = wait
 	p.set("capturing")
 	return s.finish(ctx, r, out, st, end, region, applied, before)
