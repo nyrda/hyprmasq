@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 )
 
 func (e *testEnv) macro(args string) *mcp.CallToolResult {
@@ -296,6 +298,43 @@ func TestMacroSenderFailures(t *testing.T) {
 	// The call that failed gave the window's lock back.
 	e.server.cfg.Input = os.Args[0]
 	if res := e.act(`{"window":"0xa1","actions":[["key","a"]]}`); res.IsError {
+		t.Fatal(text(res))
+	}
+}
+
+func TestMacroShortWaitForAGame(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	whole := []hypr.IntRect{{X: 0, Y: 0, Width: 640, Height: 400}}
+	e.window("0xa1", "1a", 640, 400, func(w *fakeWindow) { w.Socket, w.Commits, w.PointerLock, w.Animated = true, 10, "locked", whole })
+	// The plugin's answer to the short wait, whose quiet is longer than its deadline: the window drew five frames.
+	e.fake.with(func() {
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			quiet, _ := strconv.Atoi(args["quiet"])
+			deadline, _ := strconv.Atoi(args["deadline"])
+			if quiet <= deadline {
+				return ""
+			}
+			e.fake.mu.Lock()
+			defer e.fake.mu.Unlock()
+			w.Commits += 5
+			return jsonReply(map[string]any{"ok": true, "ended": "timeout", "commits": w.Commits, "socketId": w.socketID(), "redrawObserved": true, "commitsSince": 5,
+				"quietMs": 0, "elapsedMs": deadline, "resizing": false, "animated": []hypr.IntRect{}})
+		}
+	})
+	// The usual wait of the first call tells that the window redraws whole.
+	if res := e.macro(`{"window":"0xa1","events":[[0,"key_down","w"],[50,"key_up","w"]]}`); res.IsError || get(t, res, "wait.ended") != "quiet" {
+		t.Fatal(text(res))
+	}
+	// A macro's events are input as a batch's are, so the call that sends them gets the short wait after the last of
+	// them, and so does the call that waits for the last event of a macro that runs.
+	if res := e.macro(`{"window":"0xa1","events":[[0,"key_down","w"],[50,"key_up","w"]]}`); res.IsError || get(t, res, "wait.ended") != "steady" {
+		t.Fatal(text(res))
+	}
+	if res := e.macro(`{"window":"0xa1","detach":true,"events":[[0,"key_down","w"],[300,"key_up","w"]]}`); res.IsError || get(t, res, "macro.state") != "running" {
+		t.Fatal(text(res))
+	}
+	if res := e.macro(`{"window":"0xa1"}`); res.IsError || get(t, res, "wait.ended") != "steady" {
 		t.Fatal(text(res))
 	}
 }

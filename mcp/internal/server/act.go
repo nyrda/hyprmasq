@@ -388,6 +388,8 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	var base baseline
 	drags := dragBaseline(st)
 	applied := false
+	// The call waited for the last event of a macro that runs.
+	joined := false
 	if len(r.batch) > 0 {
 		var locale targetLocale
 		if batchTypes(r.batch) {
@@ -439,6 +441,8 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 			st, applied = cur, true
 			r.running = s.macroOn(r.window, st.StableID)
 		} else {
+			// The window has just got the last of the macro's events, as from a call that sent them.
+			joined = true
 			p.set("waiting for the macro's last event")
 			r.running.waitIdle(sendCtx)
 			r.running.finished(context.WithoutCancel(sendCtx))
@@ -447,9 +451,9 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 				return s.finish(ctx, r, out, st, end, region, false, before)
 			}
 		}
-		// A call that detaches returns what the window shows as the events start, without a wait for the window: a
-		// game, which never stops drawing, would hold the call for the second that the plugin gives a window to
-		// answer input before it takes its frames for animation.
+		// A call that detaches returns what the window shows as the events start, without a wait for the window,
+		// which the first one on a game would hold for the second that the plugin gives a window to answer input
+		// before it takes its frames for animation.
 		if r.macro.detach {
 			r.expectChange = false
 			if len(r.macro.events) > 0 {
@@ -482,7 +486,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	var wait *waitOut
 	var waitErr error
 	began := time.Now()
-	if applied {
+	if applied || joined {
 		wait, waitErr = s.steadyWait(ctx, r, st, sendBy)
 	}
 	if wait == nil && waitErr == nil {
