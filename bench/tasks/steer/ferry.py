@@ -20,7 +20,8 @@ berth is marked near the right end, before a weir. The game is played with two k
 The page works the ferry's place out from the times of the key events, not from its frames or timers, so that it is
 the same however often the browser draws. It saves the game after every change of an approach: STATE-DIR/state.json
 holds the approaches, the lines that fell short and the mooring, which the grade reads, and every save goes to
-STATE-DIR/saves.jsonl with the time. An approach under way is saved again every 25 units of its way, with how far it
+STATE-DIR/saves.jsonl with the time. It lists the last KEEP approaches and counts the ones before them in `earlier`,
+so that a game of thousands of short presses stays small. An approach under way is saved again every 25 units of its way, with how far it
 got. The page also logs its layout and each key event with the ferry's place to
 STATE-DIR/events.jsonl.
 """
@@ -45,8 +46,10 @@ DWELL = 18
 SWEEP = 500
 PAGE_PATH = "/ferry"
 OUTCOMES = ("swept", "aground", "fouled", "moored")
-# The most approaches a game keeps, far beyond what the task needs.
-MAX_APPROACHES = 500
+# The approaches a saved game lists, the last ones: the page counts the ones before them, with how they ended and how
+# far the farthest got.
+KEEP = 100
+EARLIER = ("approaches", "swept", "aground", "fouled", "farthest")
 
 STATE_DIR = None  # set by main
 LOCK = threading.Lock()
@@ -106,6 +109,10 @@ const now = () => (performance.timeOrigin + performance.now()) / 1000;
 // pressed since then: the hold that ended the approach does not start the next one.
 let x = 0, at = now(), held = false, flooded = false, fresh = false;
 let approaches = [], missed = 0, moored = null;
+// The approaches that ended before the ones listed: how many, how they ended and how far the farthest got.
+let earlier = { approaches: 0, swept: 0, aground: 0, fouled: 0, farthest: 0 };
+// Whether the saved game has loaded: keys before that would start a game that the saved one then replaces.
+let ready = false;
 // The approach under way, the last of approaches, with the speeds of its stretches; none at the jetty.
 let approach = null, speeds = null, message = "";
 let dirty = false;
@@ -125,7 +132,13 @@ addEventListener("pagehide", flush);
 let saving = Promise.resolve();
 function save() {
   dirty = false;
-  const body = JSON.stringify({ approaches, missed, moored });
+  while (approaches.length > CONFIG.keep && approaches[0].outcome) {
+    const a = approaches.shift();
+    earlier.approaches += 1;
+    earlier[a.outcome] += 1;
+    earlier.farthest = Math.max(earlier.farthest, a.reached);
+  }
+  const body = JSON.stringify({ approaches, missed, moored, earlier });
   saving = saving.then(() => fetch("/api/state", { method: "POST", headers: { "Content-Type": "application/json" },
                                                     body })).catch(() => {});
   flush();
@@ -136,7 +149,8 @@ function leave(t) {
   const weights = Array.from({ length: CONFIG.segments }, () => 0.5 + Math.random());
   const sum = weights.reduce((a, b) => a + b);
   speeds = weights.map((w) => SEG / (total * w / sum));
-  approach = { n: approaches.length + 1, start: t, total: round1(total), reached: 0, outcome: null };
+  approach = { n: earlier.approaches + approaches.length + 1, start: t, total: round1(total), reached: 0,
+               outcome: null };
   approaches.push(approach);
   savedReach = 0;
   message = "";
@@ -202,6 +216,7 @@ function advance(t) {
 }
 
 function engine(on, why) {
+  if (!ready) return;
   const t = now();
   advance(t);
   if (held === on) return;
@@ -214,6 +229,7 @@ function engine(on, why) {
 }
 
 function line() {
+  if (!ready) return;
   const t = now();
   advance(t);
   if (moored) return;
@@ -254,7 +270,7 @@ function draw() {
   const state = moored ? "Moored at the berth" : flooded ? "Engine off" : held && approach ? "Engine running"
               : x > 0 ? "Drifting back" : "At the jetty";
   if (status.textContent !== state) status.textContent = state;
-  const text = (message ? message + " " : "") + `Approaches: ${approaches.length}`;
+  const text = (message ? message + " " : "") + `Approaches: ${earlier.approaches + approaches.length}`;
   if (tally.textContent !== text) tally.textContent = text;
 }
 
@@ -283,6 +299,9 @@ fetch("/api/state").then((r) => r.json()).then((saved) => {
   approaches = saved.approaches.filter((a) => a.outcome);
   missed = saved.missed;
   moored = saved.moored;
+  earlier = saved.earlier;
+  if (moored) x = moored.x;
+  ready = true;
   layout();
   (function frame() { tick(); requestAnimationFrame(frame); })();
   // Without frames, as on a hidden workspace, the game and its saves go on.
@@ -292,7 +311,8 @@ fetch("/api/state").then((r) => r.json()).then((saved) => {
 
 
 def page_html():
-    config = json.dumps({"berth": BERTH, "segments": SEGMENTS, "approach": APPROACH, "dwell": DWELL, "sweep": SWEEP})
+    config = json.dumps({"berth": BERTH, "segments": SEGMENTS, "approach": APPROACH, "dwell": DWELL, "sweep": SWEEP,
+                         "keep": KEEP})
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Ferry</title>
 <style>{STYLE}</style></head>
@@ -322,7 +342,11 @@ def load_state():
     if os.path.exists(path):
         with open(path) as f:
             return json.load(f)
-    return {"approaches": [], "missed": 0, "moored": None}
+    return new_state()
+
+
+def new_state():
+    return {"approaches": [], "missed": 0, "moored": None, "earlier": dict.fromkeys(EARLIER, 0)}
 
 
 def save_state(state):
@@ -337,12 +361,14 @@ def number(v):
 
 
 def valid_state(state):
-    """Whether state is a game the page could have saved: approaches from the jetty with how each ended, the lines
-    that fell short, and the mooring or none."""
-    if not isinstance(state, dict) or set(state) != {"approaches", "missed", "moored"}:
+    """Whether state is a game the page could have saved: its last approaches from the jetty with how each ended, the
+    count of the ones before them, the lines that fell short, and the mooring or none."""
+    if not isinstance(state, dict) or set(state) != {"approaches", "missed", "moored", "earlier"}:
         return False
-    approaches, missed, moored = state["approaches"], state["missed"], state["moored"]
-    if not isinstance(approaches, list) or len(approaches) > MAX_APPROACHES:
+    approaches, missed, moored, earlier = state["approaches"], state["missed"], state["moored"], state["earlier"]
+    if not isinstance(approaches, list) or len(approaches) > KEEP:
+        return False
+    if not isinstance(earlier, dict) or set(earlier) != set(EARLIER) or not all(number(v) and v >= 0 for v in earlier.values()):
         return False
     for a in approaches:
         if not isinstance(a, dict) or not all(number(a.get(k)) for k in ("n", "start", "total", "reached")):

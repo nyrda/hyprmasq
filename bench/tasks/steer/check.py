@@ -22,20 +22,21 @@ SLACK = 0.5
 
 
 def grade(state):
-    approaches, moored = state["approaches"], state["moored"]
+    # The state lists its last approaches, and counts the ones before them.
+    approaches, moored, earlier = state["approaches"], state["moored"], state["earlier"]
     ended = [a["outcome"] for a in approaches]
     checks = {
-        "approaches": len(approaches),
-        "swept": ended.count("swept"),
-        "aground": ended.count("aground"),
-        "fouled": ended.count("fouled"),
+        "approaches": len(approaches) + earlier["approaches"],
+        "swept": ended.count("swept") + earlier["swept"],
+        "aground": ended.count("aground") + earlier["aground"],
+        "fouled": ended.count("fouled") + earlier["fouled"],
         "missed_lines": state["missed"],
-        "farthest": max((a["reached"] for a in approaches), default=0),
+        "farthest": max([a["reached"] for a in approaches] + [earlier["farthest"]]),
     }
     failures = []
     if moored is None:
-        how = "it never left the jetty" if not approaches else (
-            f"{len(approaches)} approach{'es' if len(approaches) != 1 else ''}: {checks['swept']} swept back, "
+        how = "it never left the jetty" if not checks["approaches"] else (
+            f"{checks['approaches']} approach{'es' if checks['approaches'] != 1 else ''}: {checks['swept']} swept back, "
             f"{checks['aground']} aground, {checks['fouled']} fouled, the farthest to {checks['farthest']:.0f} of {ferry.BERTH[0]}")
         failures.append(f"the ferry is not moored at the berth; {how}")
         return {"passed": False, "failures": failures, "checks": checks}
@@ -81,7 +82,7 @@ def main():
     parser.add_argument("--since", type=float, default=0, help="VM time of the agent's start")
     args = parser.parse_args()
     path = os.path.join(args.state, "state.json")
-    state = json.load(open(path)) if os.path.exists(path) else {"approaches": [], "missed": 0, "moored": None}
+    state = json.load(open(path)) if os.path.exists(path) else ferry.new_state()
     result = grade(state)
     result["events"] = events(load_jsonl(os.path.join(args.state, "saves.jsonl")), args.since)
     print(json.dumps(result, indent=2))

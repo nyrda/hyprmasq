@@ -19,8 +19,10 @@ def approach(n, start, total, outcome, reached, seconds):
     return a
 
 
-def game(*approaches, missed=0, moored=None):
-    return {"approaches": list(approaches), "missed": missed, "moored": moored}
+def game(*approaches, missed=0, moored=None, **earlier):
+    """A game as the page saves it, with the approaches it lists and the count of the ones before them."""
+    return {"approaches": list(approaches), "missed": missed, "moored": moored,
+            "earlier": {**dict.fromkeys(ferry.EARLIER, 0), **earlier}}
 
 
 # A game as the page saves it: one approach of 51.6 s to the berth, and the line 8.3 s into it.
@@ -45,6 +47,20 @@ class Grade(unittest.TestCase):
         self.assertEqual({k: result["checks"][k] for k in ("approaches", "swept", "aground", "missed_lines")},
                          {"approaches": 4, "swept": 1, "aground": 1, "missed_lines": 1})
         self.assertEqual(result["checks"]["fouled"], 1)
+
+    def test_the_approaches_before_the_listed_ones_count(self):
+        # After 340 presses that got nowhere, the game lists its last approaches and counts the others: the mooring
+        # still ends the approach it names, and the checks count them all.
+        state = game(approach(340, T, 41.5, "swept", 3.1, 0.2), approach(341, T + 30, 51.6, "moored", 834.4, 59.9),
+                     moored={"t": T + 89.9, "x": 834.4, "approach": 341, "engine": True},
+                     approaches=339, swept=337, fouled=2, farthest=212.5)
+        result = check.grade(state)
+        self.assertTrue(result["passed"], result["failures"])
+        self.assertEqual({k: result["checks"][k] for k in ("approaches", "swept", "fouled", "farthest")},
+                         {"approaches": 341, "swept": 338, "fouled": 2, "farthest": 834.4})
+        unmoored = check.grade(game(approaches=339, swept=337, fouled=2, farthest=212.5))
+        self.assertEqual(unmoored["failures"], ["the ferry is not moored at the berth; 339 approaches: 337 swept back, "
+                                                "0 aground, 2 fouled, the farthest to 212 of 800"])
 
     def test_a_ferry_that_never_left_the_jetty_fails(self):
         result = check.grade(game())
@@ -83,10 +99,13 @@ class Milestones(unittest.TestCase):
 class Server(unittest.TestCase):
     def test_it_takes_the_games_the_page_saves_and_no_others(self):
         under_way = game({"n": 1, "start": T, "total": 51.6, "reached": 0, "outcome": None})
-        for state in (game(), under_way, MOORED):
+        full = game(*[approach(n, T + n, 41.5, "swept", 3.1, 0.2) for n in range(240, 240 + ferry.KEEP)], approaches=239, swept=239)
+        for state in (game(), under_way, MOORED, full, ferry.new_state()):
             self.assertTrue(ferry.valid_state(state), state)
+        longer = game(*full["approaches"], approach(340, T + 340, 41.5, "swept", 3.1, 0.2))
         for state in ({"moored": MOORED["moored"]}, game(missed=-1), game({"n": 1, "outcome": "moored"}),
-                      game(approach(1, T, 51.6, "docked", 834.4, 59.9)), game(moored={"x": 850}), None):
+                      game(approach(1, T, 51.6, "docked", 834.4, 59.9)), game(moored={"x": 850}), None, longer,
+                      game(swept=-1), {k: v for k, v in MOORED.items() if k != "earlier"}):
             self.assertFalse(ferry.valid_state(state), state)
 
 
