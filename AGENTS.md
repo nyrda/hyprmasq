@@ -62,6 +62,7 @@ plugins too.
   `python3 bench/tasks/form/check_test.py`,
   `python3 bench/tasks/inkscape/check_test.py`,
   `python3 bench/tasks/pano/check_test.py`,
+  `python3 bench/tasks/steer/check_test.py`,
   `python3 bench/tasks/stock/check_test.py` and
   `python3 bench/tasks/trace/check_test.py`. The Calc checker needs LibreOffice:
   `nix-build bench/tasks/calc/check-test.nix`.
