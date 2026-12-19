@@ -349,8 +349,8 @@ page.
 | `type` | `text`, typed literally with the active keymap. A line break presses Enter. At most 65536 bytes per batch, with the text of pastes. |
 | `paste` | `text`, inserted at once through the agent clipboard with Shift+Insert. Line breaks and tabs stay text. See [Pasting](#pasting). |
 | `key` | `keys`, such as `["ctrl", "l"]` or `["ctrl+l"]`, pressed together, and `repeat` (1 to 500). A single plain key presses as a typed key does; repeated plain keys have 1 ms gaps between distinct press/release frames, and chords with modifiers take 40 ms. |
-| `hold` | `keys`, as for `key`, and `ms` (0 to 5000), how long they stay pressed. See [Holding keys](#holding-keys). |
-| `pause` | `ms` (0 to 5000) |
+| `hold` | `keys`, as for `key`, and `ms`, how long they stay pressed, as long as `deadline_ms` leaves time for. See [Holding keys](#holding-keys). |
+| `pause` | `ms`, as long as `deadline_ms` leaves time for: 10000 fits the default deadline, and 24000, the most, needs `deadline_ms` 30000. |
 
 `act` also takes the click actions of Anthropic's computer use tool, which
 Claude models reach for: `left_click`, `double_click`, `triple_click`,
@@ -509,9 +509,10 @@ The app sees the key down for the time asked within a few milliseconds: over
 and Chromium, the page's press and release were at most 11 ms nearer or
 farther apart than asked, and 1 ms in the median.
 
-A hold lasts at most 5000 ms, and its time counts toward `deadline_ms` like
-any other input: a batch whose holds the deadline cannot fit is refused before
-anything is sent. Several holds in one batch release between them. Nothing
+A hold's time counts toward `deadline_ms` like any other input: a hold of
+10000 ms fits the default deadline, and one of 24000 ms, the most, needs
+`deadline_ms` 30000. A batch whose holds the deadline cannot fit is
+refused before anything is sent, with the `deadline_ms` that fits it. Several holds in one batch release between them. Nothing
 stays pressed after a call, also when it fails or is cancelled.
 
 Every hold needs the window's `hold` capability, also a hold of modifiers
@@ -689,7 +690,8 @@ quit such an app from within it. See [X11 windows](automation.md#x11-windows).
 Set `"record":"video"` on the first `act` you want to show. The server
 samples the window during input, including [key holds](#holding-keys) and
 pauses, and while `act` waits for a redraw. It skips gaps between calls.
-To keep recording for a set time, put a `pause` in the call (up to 5000 ms).
+To keep recording for a set time, put a `pause` in the call, as long as
+`deadline_ms` leaves time for.
 Recording needs `ffmpeg` with libx264, which the Nix package supplies.
 
 Try these MCP calls in one session with `foot` installed. `launch` opens a

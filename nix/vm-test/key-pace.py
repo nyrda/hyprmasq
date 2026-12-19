@@ -75,6 +75,17 @@ with subtest("a held key repeats in a Qt 6, GTK 3 and Tk slider until it is let 
         # Nothing repeats once the key is up.
         time.sleep(1)
         assert pace_steps(pace_title, pace_start, 500) == pace_moves, (pace_kit, pace_moves)
+        # A hold lasts as long as the call's deadline leaves time for: 6500 ms fit the default one, and the slider
+        # goes on stepping until the release.
+        if pace_kit == "qt":
+            pace_start = len(probe_events(pace_title))
+            pace_value = pace_moves[-1][1]
+            pace_acted = pace_agent.call("act", {"window": pace_window, "actions": [["hold", "left", 6500]], "capture": "none"})
+            assert pace_acted.data["actions"]["delivery"] == "complete" and "hold_disturbed" not in pace_acted.data["actions"], pace_acted
+            time.sleep(1)
+            pace_moves = pace_steps(pace_title, pace_start, pace_value)
+            assert [value for _, value in pace_moves] == list(range(pace_value - 1, pace_value - 1 - len(pace_moves), -1)), pace_moves
+            assert 6000 <= pace_moves[-1][0] - pace_moves[0][0] <= 6700, pace_moves
         # A hold of no time is one press.
         if pace_kit == "qt":
             pace_start = len(probe_events(pace_title))

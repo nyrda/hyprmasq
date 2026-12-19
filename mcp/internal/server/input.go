@@ -197,6 +197,15 @@ func inputTime(deadline time.Duration) time.Duration {
 	return deadline - captureReserve - senderStop
 }
 
+// defaultPauseMs is the longest pause or hold that the default deadline has time for with sendMargin to spare, in whole
+// seconds, which act's description names.
+const defaultPauseMs = 10000
+
+// sendMargin is the time a call needs before its input starts, beyond the input's own: the requests to the plugin, the
+// locks, the sender's start and, with a recording, its first frame. A deadline is only suggested for a batch, and a
+// pause only named as possible, where the deadline leaves this much besides. It is the least that deadlineFor leaves.
+const sendMargin = time.Second
+
 // deadlineFor is the deadline_ms to suggest for a batch that takes at least minimum to send: with time for the round
 // trips and a short wait, as typedWithin counts, in whole seconds.
 func deadlineFor(minimum time.Duration) time.Duration {

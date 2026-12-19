@@ -184,7 +184,10 @@ func holdKeyFields(fields map[string]json.RawMessage) map[string]json.RawMessage
 
 // Limits within those of hyprmasq-input, which gets every action on its command line.
 const (
-	maxPauseMs = 5000
+	// The longest pause that the longest deadline has time for, in whole seconds, with sendMargin to spare
+	// (TestSuggestedDeadlinesFit). A shorter one is as long as the call's deadline leaves time for, which fitsDeadline
+	// checks for the whole batch.
+	maxPauseMs = 24000
 	// A hold shares the ms of a pause, and its limit.
 	maxHoldMs = maxPauseMs
 	// The sender's MAX_REPEAT: 500 repeated plain keys take about half a second and fit the default deadline, and those of a
@@ -418,11 +421,11 @@ func parseNamedAction(raw json.RawMessage, path string) (action, error) {
 			return a, invalidf("%s.repeat must be 1 to %d, not %d", path, maxRepeat, a.Repeat)
 		}
 		if a.Kind == "hold" && (a.Ms < 0 || a.Ms > maxHoldMs) {
-			return a, invalidf("%s.ms must be 0 to %d, not %d", path, maxHoldMs, a.Ms)
+			return a, invalidf("%s.ms must be 0 to %d, the longest that one call has time for, not %d", path, maxHoldMs, a.Ms)
 		}
 	case "pause":
 		if a.Ms < 0 || a.Ms > maxPauseMs {
-			return a, invalidf("%s.ms must be 0 to %d, not %d", path, maxPauseMs, a.Ms)
+			return a, invalidf("%s.ms must be 0 to %d, the longest that one call has time for, not %d", path, maxPauseMs, a.Ms)
 		}
 	}
 	return a, nil

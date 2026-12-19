@@ -64,12 +64,12 @@ func TestValidationSendsNothing(t *testing.T) {
 		{"modifier", `[{"action":"click","x":1,"y":1,"modifiers":["hyper"]}]`, "invalid_arguments", "hyper", false},
 		{"repeat", `[{"action":"key","keys":["a"],"repeat":501}]`, "invalid_arguments", "actions[0].repeat", false},
 		{"empty key", `[{"action":"key","keys":["ctrl+"]}]`, "invalid_arguments", "plus", false},
-		{"pause", `[{"action":"pause","ms":5001}]`, "invalid_arguments", "actions[0].ms", false},
-		{"hold too long", `[{"action":"hold","keys":["a"],"ms":5001}]`, "invalid_arguments", "actions[0].ms must be 0 to 5000", false},
+		{"pause too long", `[{"action":"pause","ms":24001}]`, "invalid_arguments", "actions[0].ms must be 0 to 24000, the longest that one call has time for, not 24001", false},
+		{"hold too long", `[{"action":"hold","keys":["a"],"ms":24001}]`, "invalid_arguments", "actions[0].ms must be 0 to 24000", false},
 		{"hold without a time", `[{"action":"hold","keys":["a"]}]`, "invalid_arguments", "actions[0].ms is missing", false},
 		{"hold without keys", `[{"action":"hold","ms":100}]`, "invalid_arguments", "actions[0].keys is missing", false},
 		{"repeat of a hold", `[{"action":"hold","keys":["a"],"ms":100,"repeat":2}]`, "invalid_arguments", "actions[0].repeat is not a field of hold", false},
-		{"hold_key too long", `[{"action":"hold_key","text":"a","duration":5.5}]`, "invalid_arguments", "actions[0].ms must be 0 to 5000, not 5500", false},
+		{"hold_key too long", `[{"action":"hold_key","text":"a","duration":24.5}]`, "invalid_arguments", "actions[0].ms must be 0 to 24000, the longest that one call has time for, not 24500", false},
 		{"hold_key without a duration", `[{"action":"hold_key","text":"a"}]`, "invalid_arguments", "actions[0].ms is missing", false},
 		{"hold_key with a duration that is no number", `[{"action":"hold_key","text":"a","duration":"one"}]`, "invalid_arguments", "actions[0].duration is not a field of hold", false},
 		{"hold_key with a null duration", `[{"action":"hold_key","text":"enter","duration":null}]`, "invalid_arguments", "actions[0].duration is not a field of hold", false},
@@ -367,14 +367,24 @@ func TestBatchesThatTheDeadlineCannotFit(t *testing.T) {
 		{`"actions":[{"action":"key","keys":["ctrl","right"],"repeat":500}]`, "at least 19985 ms to send, about 21983 ms with round trips; deadline_ms 15000 leaves 12750 ms for it",
 			"Give a deadline_ms of at least 29000"},
 		{`"actions":[` + strings.Repeat(`{"action":"key","keys":["right"],"repeat":500},`, 54) + `{"action":"key","keys":["left"],"repeat":500}],"deadline_ms":30000`,
-			"at least 30145 ms to send", "Split it over several calls: repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms."},
+			"at least 30145 ms to send", "Split it over several calls: one call has time for about 24000 ms of input. Repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms."},
 		// Input ends early enough for a sender that the deadline stops to report before the capture.
 		{`"actions":[{"action":"key","keys":["a"]}],"deadline_ms":2000`, "deadline_ms 2000 leaves 0 ms for it", "Give a deadline_ms of at least 4000"},
-		// Three holds of the longest time, with the gaps between them.
+		// Three holds of five seconds, with the gaps between them.
 		{`"actions":[["hold","right",5000],["hold","right",5000],["hold","right",5000]]`, "at least 15100 ms to send, about 16610 ms with round trips; deadline_ms 15000 leaves 12750 ms for it",
 			"Give a deadline_ms of at least 23000"},
 		{`"actions":[{"action":"type","text":"` + strings.Repeat("x", 1000) + `"}]`, "at least 14990 ms to send, about 16489 ms with round trips; deadline_ms 15000 leaves 12750 ms for it",
 			"Give a deadline_ms of at least 22000"},
+		// A pause is as long as the deadline leaves time for: one that the default does not fit names the deadline that
+		// does, the longest pause the longest deadline, and two of them fit no call.
+		{`"actions":[["pause",12000]]`, "at least 12000 ms to send, about 13200 ms with round trips; deadline_ms 15000 leaves 12750 ms for it", "Give a deadline_ms of at least 19000"},
+		{`"actions":[["pause",24000]]`, "at least 24000 ms to send", "Give deadline_ms 30000, the longest, or split the batch over several calls."},
+		{`"actions":[["hold","right",24000]]`, "deadline_ms 15000 leaves 12750 ms for it", "Give deadline_ms 30000, the longest"},
+		{`"actions":[["pause",24000],["pause",24000]],"deadline_ms":30000`, "at least 48", "Split it over several calls: one call has time for about 24000 ms of input."},
+		// The longest deadline is named only where it leaves a second before the input starts: keys that would leave
+		// 8 ms are to be split, and so is text beyond what the description says one call types.
+		{`"actions":[["key",["ctrl","right"],500],["key",["ctrl","right"],130]]`, "at least 25", "Split it over several calls: one call has time for about 24000 ms of input."},
+		{`"actions":[{"action":"type","text":"` + strings.Repeat("x", 1682) + `"}]`, "at least 25", "one call types up to about 1400 characters"},
 		// Text that fits at 15 ms a character, but not with the round trips, which took about 15.5 ms a character in the VM.
 		{`"actions":[{"action":"type","text":"` + strings.Repeat("x", 800) + `"}]`, "at least 11990 ms to send, about 13189 ms with round trips; deadline_ms 15000 leaves 12750 ms for it",
 			"Give a deadline_ms of at least 19000"},
@@ -415,6 +425,28 @@ func TestSuggestedDeadlinesFit(t *testing.T) {
 	for _, steps := range [][]inputStep{{{Argv: []string{"keys", "a", "1"}}}, typing(1000), typing(1300), {{Argv: []string{"sleep", "5000"}}}} {
 		if enough := deadlineFor(minSendTime(steps)); fitsDeadline(steps, enough) != nil {
 			t.Errorf("%v does not fit in the deadline_ms %d suggested for it", steps[0].Argv[0], enough.Milliseconds())
+		}
+	}
+	// The longest pause and hold that the description names for each deadline fit it with the margin for what comes
+	// before the input, and a second more does not.
+	for _, c := range []struct {
+		ms       int
+		deadline time.Duration
+	}{{defaultPauseMs, defaultDeadline}, {maxPauseMs, maxDeadline}} {
+		for _, kind := range []string{"pause", "hold"} {
+			batch := func(ms int) []inputStep {
+				a := action{Kind: kind, Ms: ms}
+				if kind == "hold" {
+					a.Keys = []string{"ctrl", "right"}
+				}
+				return translate(0, a, func(x, y float64) (float64, float64) { return x, y })
+			}
+			if need := sendTime(batch(c.ms)) + sendMargin; need > inputTime(c.deadline) {
+				t.Errorf("a %s of %d ms and the margin take %v, which %v does not leave", kind, c.ms, need, c.deadline)
+			}
+			if need := sendTime(batch(c.ms+1000)) + sendMargin; need <= inputTime(c.deadline) {
+				t.Errorf("a %s of %d ms fits in %v with the margin, so the description could name a longer one", kind, c.ms+1000, c.deadline)
+			}
 		}
 	}
 }
