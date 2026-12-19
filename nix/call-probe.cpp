@@ -55,6 +55,16 @@ namespace {
     constexpr const char* SET_KEYBOARD_FOCUS = "_ZN12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE";
 #endif
 
+    // The seat manager's focus state, which Hyprland main keeps private behind state(). A template, so that only the
+    // branch that the seat manager at hand has is compiled.
+    template <typename Seat>
+    const auto& seatStateOf(const Seat& seat) {
+        if constexpr (requires { seat.state(); })
+            return seat.state();
+        else
+            return seat.m_state;
+    }
+
     // The function's address in Hyprland's executable, where a hook of it jumps to the plugin that hooks it.
     void* function(const char* symbol) {
         void* program = dlopen(nullptr, RTLD_LAZY);
@@ -133,7 +143,7 @@ namespace {
             return "error: no such window";
         }
         if (request == "hmprobe focus") {
-            const auto surface = seatManager()->m_state.keyboardFocus.lock();
+            const auto surface = seatStateOf(*seatManager()).keyboardFocus.lock();
             if (!surface)
                 return "error: no keyboard focus";
             return call(function(SET_KEYBOARD_FOCUS), seatManager().get(), surface);
