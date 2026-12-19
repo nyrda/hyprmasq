@@ -2,6 +2,7 @@
 #include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
 #include "Windows.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
@@ -34,7 +35,7 @@ namespace hyprmasq::user {
 
         void pointed(eInput input) {
             lastPoint = Time::steadyNow();
-            if (const auto focused = hl::seat()->m_state.pointerFocus.lock())
+            if (const auto focused = hl::seatState().pointerFocus.lock())
                 handle(focused->client(), input);
         }
     }
@@ -51,7 +52,7 @@ namespace hyprmasq::user {
         auto& input                     = Event::bus()->m_events.input;
         listeners.push_back(input.keyboard.key.listen([](const IKeyboard::SKeyEvent&, Event::SCallbackInfo&) {
             lastKey = Time::steadyNow();
-            if (const auto seat = hl::seat()->m_state.keyboardFocusResource.lock())
+            if (const auto seat = hl::seatState().keyboardFocusResource.lock())
                 handle(seat->client(), eInput::KEY);
         }));
         // Hyprland also emits this without a motion of the user's, as when a window or a popup opens or closes, to find what
@@ -85,10 +86,10 @@ namespace hyprmasq::user {
     }
 
     std::optional<std::string_view> blocksHolds(const PHLWINDOW& window) {
-        const bool keyboard = sharesConnection(window, hl::seat()->m_state.keyboardFocus), pointer = sharesConnection(window, hl::seat()->m_state.pointerFocus);
+        const bool keyboard = sharesConnection(window, hl::seatState().keyboardFocus), pointer = sharesConnection(window, hl::seatState().pointerFocus);
         if (!keyboard && !pointer)
             return std::nullopt;
-        const bool touch = sharesConnection(window, hl::seat()->m_state.touchFocus);
+        const bool touch = sharesConnection(window, hl::seatState().touchFocus);
         const auto idle  = idleMs->value();
         if (idle < 0)
             return "disabled";

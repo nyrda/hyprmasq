@@ -7,6 +7,7 @@
 #include "UserInput.hpp"
 #include "Wait.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
@@ -247,9 +248,12 @@ namespace hyprmasq::input {
 
     SP<CPointerConstraint> constraintOf(const PHLWINDOW& window) {
         SP<CPointerConstraint> found;
-        // Hyprland's input manager lists the constraints that have not ended.
+#if HYPRMASQ_HYPRLAND < 58
+        // Hyprland's input manager lists the constraints that have not ended. Hyprland main dropped that list, and the
+        // surfaces below are asked instead.
         if (hl::input()->m_constraints.empty())
             return found;
+#endif
         forEachSurface(window, [&](SP<CWLSurfaceResource> surface) {
             if (found && found->isLocked())
                 return;
@@ -426,7 +430,7 @@ namespace hyprmasq::input {
     void SSession::yieldPointer() {
         // The window may be gone, and the user's still there.
         auto       s    = wlSeat() ? wlSeat() : borrowedPointer.lock();
-        const auto real = hl::seat()->m_state.pointerFocus.lock();
+        const auto real = hl::seatState().pointerFocus.lock();
         if (s && real && real->client() == s->client() && (enteredPointer || !buttons.empty() || borrowedPointer))
             restorePointer(s, real);
         else
@@ -555,7 +559,7 @@ namespace hyprmasq::input {
         // The user's input to the connection would reach the drag's client in the middle of it: their keys, their
         // pointer, or a finger they hold down. A button that is held there all the same is let go before that input, and
         // the drag ends with it, see userTakesPointer.
-        if (((sharesKeyboardFocus() || sharesPointerFocus()) && buttons.empty()) || sharesConnection(w, hl::seat()->m_state.touchFocus))
+        if (((sharesKeyboardFocus() || sharesPointerFocus()) && buttons.empty()) || sharesConnection(w, hl::seatState().touchFocus))
             return "shared_focus";
         if (PROTO::data->dndActive())
             return "user_drag";
@@ -671,12 +675,12 @@ namespace hyprmasq::input {
 
     bool SSession::sharesKeyboardFocus() {
         auto w = window.lock();
-        return w && sharesConnection(w, hl::seat()->m_state.keyboardFocus);
+        return w && sharesConnection(w, hl::seatState().keyboardFocus);
     }
 
     bool SSession::sharesPointerFocus() {
         auto w = window.lock();
-        return w && sharesConnection(w, hl::seat()->m_state.pointerFocus);
+        return w && sharesConnection(w, hl::seatState().pointerFocus);
     }
 
     void SSession::syncLock() {
@@ -819,7 +823,7 @@ namespace hyprmasq::input {
             return false;
         if (active && active->resource() && active->resource()->client() == x)
             return true;
-        auto focused = hl::seat()->m_state.keyboardFocus.lock();
+        auto focused = hl::seatState().keyboardFocus.lock();
         return focused && focused->client() == x;
     }
 
@@ -895,7 +899,7 @@ namespace hyprmasq::input {
         } else if (restoreDue) {
             restoreDue = false;
             auto s     = wlSeat();
-            auto real  = hl::seat()->m_state.keyboardFocus.lock();
+            auto real  = hl::seatState().keyboardFocus.lock();
             if (s && enteredKeyboard && real && real->client() == s->client())
                 restoreKeyboard(s, real);
         }
@@ -953,7 +957,7 @@ namespace hyprmasq::input {
         if (!std::exchange(keyboardKept, false))
             return;
         const auto s    = keptSeat.lock();
-        const auto real = hl::seat()->m_state.keyboardFocus.lock();
+        const auto real = hl::seatState().keyboardFocus.lock();
         keptSeat.reset();
         // Only input to another window of the connection takes the keyboard from the window, not the user's own input
         // to it while it kept the keyboard for its keys to settle.
@@ -1040,14 +1044,14 @@ namespace hyprmasq::input {
     const char* SSession::userHolds(eis_device* device, const SP<CWLSeatResource>& s) {
         if (device == keyboard) {
             // A keyboard that the window already has sends the user's window nothing.
-            const auto real = hl::seat()->m_state.keyboardFocus.lock();
+            const auto real = hl::seatState().keyboardFocus.lock();
             if (enteredKeyboard || !real || real->client() != s->client() ||
                 std::ranges::none_of(hl::input()->m_keyboards, [](const SP<IKeyboard>& k) { return k && k->m_enabled && k->m_allowed && !keysOf(*k).empty(); }))
                 return nullptr;
             return "user_key";
         }
         // The button that is down on a borrowed pointer is the sender's.
-        const auto real = hl::seat()->m_state.pointerFocus.lock();
+        const auto real = hl::seatState().pointerFocus.lock();
         if (borrowedPointer || !real || real->client() != s->client())
             return nullptr;
         for (auto& p : s->m_pointers)
@@ -1113,7 +1117,7 @@ namespace hyprmasq::input {
             pause("x11_unresponsive");
             return;
         }
-        auto       real    = (isKeyboard ? hl::seat()->m_state.keyboardFocus : hl::seat()->m_state.pointerFocus).lock();
+        auto       real    = (isKeyboard ? hl::seatState().keyboardFocus : hl::seatState().pointerFocus).lock();
         const bool restore = real && real->client() == s->client();
         // xwayland-satellite moves X focus once it has handled the whole batch of Wayland events that entered the
         // window, but forwards keys at once. Keys and the return of focus to the user's window each wait for a
@@ -1192,7 +1196,7 @@ namespace hyprmasq::input {
             hold();
         // X focus goes back at once when the user's keyboard is on the same Wayland client, otherwise once input
         // pauses.
-        auto realKeyboard = hl::seat()->m_state.keyboardFocus.lock();
+        auto realKeyboard = hl::seatState().keyboardFocus.lock();
         if (takesFocus && realKeyboard && realKeyboard->client() == s->client())
             x11::release(w);
         lastInput          = Time::steadyNow();
