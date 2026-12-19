@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"slices"
 	"time"
 
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
@@ -223,4 +224,138 @@ func (s *Server) wait(ctx context.Context, window string, a hypr.WaitArgs) (hypr
 		return reply, ctx.Err()
 	}
 	return reply, &toolError{Code: "internal", Message: fmt.Sprintf("the plugin did not answer a wait within %d ms of its deadline", waitSlack.Milliseconds())}
+}
+
+const (
+	// How long a window that keeps drawing gets to show what the input did: a game draws the turn of a look or the
+	// step of a key within two or three frames.
+	steadySettle = 150 * time.Millisecond
+	// The commits that such a window makes at least within steadySettle, as at 20 frames a second. One that makes
+	// fewer has stopped drawing, or is too slow for that time to show its answer.
+	steadyCommits = 3
+)
+
+// steadyDraw is a window that a wait found redrawing whole, as a game or a 3D view does: the animations of that wait
+// that cover more than maxChangedArea of it, in window-local logical pixels, and the size that it had.
+type steadyDraw struct {
+	stableID string
+	size     hypr.Size
+	boxes    []hypr.IntRect
+}
+
+// noteDrawing remembers a window that the wait found redrawing whole, and forgets one that a wait of the usual length
+// found drawing nothing else by its end. A wait that the deadline ended tells neither. The size is the one from
+// before the input, so after input that resized the window, the next wait is a usual one too.
+func (s *Server) noteDrawing(r *actRequest, st hypr.State, w *waitOut) {
+	var large []hypr.IntRect
+	for _, a := range w.animatedBoxes() {
+		if float64(a.Width)*float64(a.Height) > maxChangedArea*st.Size.Width*st.Size.Height {
+			large = append(large, a)
+		}
+	}
+	s.drawingMu.Lock()
+	defer s.drawingMu.Unlock()
+	switch {
+	case len(large) > 0:
+		if s.drawing == nil {
+			s.drawing = map[string]steadyDraw{}
+		}
+		s.drawing[r.window] = steadyDraw{st.StableID, st.Size, large}
+	case !r.waitGiven && (w.Ended == "quiet" || w.Ended == "no_redraw"):
+		delete(s.drawing, r.window)
+	}
+}
+
+// forgetDrawing forgets the windows that are not in the list.
+func (s *Server) forgetDrawing(windows []hypr.Window) {
+	s.drawingMu.Lock()
+	defer s.drawingMu.Unlock()
+	for address, known := range s.drawing {
+		if !slices.ContainsFunc(windows, func(w hypr.Window) bool { return w.Address == address && w.StableID == known.stableID }) {
+			delete(s.drawing, address)
+		}
+	}
+}
+
+// steadyWait is the wait after input to a window that never settles: one whose app has the pointer locked, as a game
+// has while it is played, and that an earlier wait found redrawing whole, at the size it has now. The plugin takes
+// such a window's frames for animation only once a second has passed since the input, since it cannot tell them from
+// the window's answer, which makes every step in a game take that second. A game answers within a few frames, so the
+// window gets steadySettle here, and the capture follows.
+//
+// It returns nil, for which the usual wait runs, when the call says how to wait or sent nothing but pauses, when the
+// window committed fewer than steadyCommits times in that time, which counts the commits of all its surfaces, when it
+// has another size by then or has not caught up with one, and when its app let the pointer go, as a game does for a
+// menu that the input opened, which then gets the time to draw. A window that closed and a call that was cancelled meanwhile end the wait
+// as they end the usual one, and so does an error of the plugin.
+func (s *Server) steadyWait(ctx context.Context, r *actRequest, st hypr.State, sendBy time.Time) (*waitOut, error) {
+	if r.waitGiven || lastKind(r.batch) == "" || !st.PointerLocked() || time.Until(sendBy) < steadySettle {
+		return nil, nil
+	}
+	s.drawingMu.Lock()
+	known, ok := s.drawing[r.window]
+	s.drawingMu.Unlock()
+	if !ok || known.stableID != st.StableID || known.size != st.Size {
+		return nil, nil
+	}
+	// The window's state is read within the time that the wait has, as the wait is.
+	readCtx, done := context.WithDeadline(ctx, sendBy)
+	defer done()
+	// ended is the end of the wait when the call was cancelled or the window is gone, also when another has its address.
+	ended := func(cur hypr.State, err error) *waitOut {
+		var pe *hypr.Error
+		switch {
+		case ctx.Err() != nil:
+			return &waitOut{Ended: "cancelled"}
+		case errors.As(err, &pe) && pe.Code == "window_gone", err == nil && cur.StableID != st.StableID:
+			return &waitOut{Ended: "window_closed"}
+		}
+		return nil
+	}
+	// The commits count from here, after the input, and not from the baseline, which was read before it. A game that
+	// has let the pointer go by now, or that the input resized, gets the usual wait at once.
+	pre, err := s.hypr.State(readCtx, r.window)
+	if out := ended(pre, err); out != nil {
+		return out, nil
+	}
+	if err != nil || pre.Commits == nil || !pre.PointerLocked() || pre.Resizing || pre.Size != known.size || time.Until(sendBy) < steadySettle {
+		return nil, nil
+	}
+	// A quiet longer than the deadline, so that the wait takes this long whatever the window draws. It also sends a
+	// hidden window the frame callbacks that it draws by.
+	ms := int(steadySettle.Milliseconds())
+	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: *pre.Commits, QuietMs: ms + 1, DeadlineMs: ms, ID: s.waitID()})
+	if out := ended(pre, err); out != nil {
+		return out, nil
+	}
+	switch {
+	case err == nil && reply.Ended == "window_closed":
+		return &waitOut{Ended: "window_closed"}, nil
+	case socketReplaced(currentBaseline(pre), reply, err):
+		// The usual wait counts for the new socket.
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	// What the window did in that time does not show that it keeps drawing. Without time left for the usual wait, the
+	// time it had is the wait.
+	unsure := func() (*waitOut, error) {
+		if time.Until(sendBy) >= time.Millisecond {
+			return nil, nil
+		}
+		return waitResult(reply), nil
+	}
+	if reply.Ended != "timeout" || reply.Resizing || reply.CommitsSince < steadyCommits {
+		return unsure()
+	}
+	post, err := s.hypr.State(readCtx, r.window)
+	if out := ended(post, err); out != nil {
+		return out, nil
+	}
+	if err != nil || !post.PointerLocked() || post.Resizing || post.Size != known.size {
+		return unsure()
+	}
+	// The window draws as it did when the plugin told its animation, which the capture takes for one as after any wait.
+	return &waitOut{Ended: "steady", Summary: waitSummary("steady", true, false), RedrawObserved: true, Commits: reply.CommitsSince, ElapsedMs: reply.ElapsedMs,
+		animated: known.boxes, counter: reply.Commits, socket: deref(reply.SocketID)}, nil
 }

@@ -41,12 +41,14 @@ type waitArgs struct {
 
 // actRequest is a checked act call.
 type actRequest struct {
-	window        string
-	shotID        string
-	batch         []action
-	expectChange  bool
-	expectMs      int
-	quietMs       int
+	window       string
+	shotID       string
+	batch        []action
+	expectChange bool
+	expectMs     int
+	quietMs      int
+	// The call says how to wait, so the wait is the one it asks for, see steadyWait.
+	waitGiven     bool
 	deadline      time.Duration
 	captureMode   string
 	captureRegion *regionArgs
@@ -169,6 +171,7 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 	if w.ExpectChange != nil {
 		r.expectChange = *w.ExpectChange
 	}
+	r.waitGiven = w.ExpectChange != nil || w.ExpectMs != nil || w.QuietMs != nil
 	if r.expectMs, err = intArg(w.ExpectMs, 1000, 1, int((maxDeadline-captureReserve)/time.Millisecond), "wait.expect_ms"); err != nil {
 		return nil, total, err
 	}
@@ -408,9 +411,22 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	}
 
 	p.set("waiting for the window to settle")
-	wait, err := s.waitForWindow(ctx, r, base, drags, sendBy)
-	if err != nil {
-		te := asToolError(err)
+	var wait *waitOut
+	var waitErr error
+	began := time.Now()
+	if applied {
+		wait, waitErr = s.steadyWait(ctx, r, st, sendBy)
+	}
+	if wait == nil && waitErr == nil {
+		// The time that a short wait took before the usual one counts as waited.
+		tried := time.Since(began)
+		if wait, waitErr = s.waitForWindow(ctx, r, base, drags, sendBy); waitErr == nil {
+			wait.ElapsedMs += int(tried.Milliseconds())
+			s.noteDrawing(r, st, wait)
+		}
+	}
+	if waitErr != nil {
+		te := asToolError(waitErr)
 		if !applied {
 			return failShot(te)
 		}
@@ -562,7 +578,9 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	}
 	// An app may open a window a moment after the window that got the input has settled, so input that was delivered
 	// is followed by a grace period, which the capture and the lease use too: input that can open a window.
-	if applied && !cancelled && opensWindows(r.batch) {
+	// A game that keeps drawing got a short wait so that its steps are quick, and has the pointer still: a window that
+	// it opens later comes with the next result.
+	if applied && !cancelled && opensWindows(r.batch) && (out.Wait == nil || out.Wait.Ended != "steady") {
 		s.newWindowGrace(ctx, waited.Add(s.cfg.NewWindowGrace), end.Add(-newWindowListing))
 	}
 	after, err := s.listWindows(capCtx)

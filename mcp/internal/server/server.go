@@ -76,6 +76,9 @@ type Server struct {
 	cfg   Config
 	hypr  *hypr.Client
 	shots *shotStore
+	// The windows that a wait found redrawing whole, by address, see steadyWait.
+	drawingMu sync.Mutex
+	drawing   map[string]steadyDraw
 	// StateDir, and the directory of this server's shots in it, StateDir/mcp/<pid>.
 	stateDir  privatePath
 	shotDir   string

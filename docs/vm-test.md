@@ -384,7 +384,8 @@ and the code drift apart.
 lock, and asks for a lock never, while a button is held, after a click, in
 which case it listens for relative motion only once the lock is granted, as
 Chromium does, or as it starts, as a game does, also with a second toplevel
-of the same connection. The user's pointer motion comes from
+of the same connection, or while it draws a new frame at every frame
+callback. The user's pointer motion comes from
 `hyprmasq-user-input motion`, whose virtual pointer stays while the test reads
 the cursor, since Hyprland ends the lock of your pointer when a pointer device
 goes away.
@@ -400,6 +401,7 @@ goes away.
 | the user's focus on another window of the connection ends a lock that hyprmasq granted | With the lock that hyprmasq granted under a lease, you switch to the probe's second toplevel. The lock ends, your pointer moves, the lease ends, and hyprmasq grants the lock no more while you are on that connection. |
 | a window whose connection has the user's pointer gets no lock, and its pointer holds still for a look | Your pointer is on the probe's second toplevel beside your window, with `follow_mouse = 2`, and your keyboard on your window. The probe, which asked for a lock as it started, lacks the `hold` capability. A `move 50 60` and a `look 30 0 none` grant no lock: the move goes nowhere, the look arrives as relative motion alone, and the pointer goes back to the second toplevel. Your cursor and focus stay. |
 | act's look holds the left button from the window's centre, or the button it names | Through `hyprmasq-mcp`, `["look", 200, -40]` to a probe that locks while the left button is down moves to the window's centre, presses, turns by 200,-40 and releases, and the result has `actions.look` with `held` and `pointer locked during the look`. With `right`, which locks nothing, the result says `free` and `look without a pointer lock`, and its hint names the drag and what to try. With `none` only the pointer moves. |
+| act gives a game that keeps drawing a short time to answer, and its menu the usual wait | look-probe's game mode has the pointer locked from its start and draws all of itself anew at every frame callback. The first key gets the usual wait, which ends `quiet` after at least a second with the whole window in `wait.animated`. A key after it gets 150 ms, with `wait.ended` `steady`, `wait.summary` `drawing`, at least 3 frames in `wait.commits` and `keeps drawing` in the summary, in one of three tries, since a loaded machine can leave the window too few frames. Escape, at which the probe lets the pointer go, gets the usual wait again. |
 | act's look turns without a button once a click of the same batch has locked the pointer | `[[x, y], ["look", 250, 100]]` to the probe that locks after a click: the click's release asks for the lock, and the look turns by 250,100 without a button. The result has `pointer` `locked`, says `pointer locked` and explains it, and `windows` lists the window as `pointer locked`. The next call clicks at a point and looks: the click presses in place, without pointer motion, and the hint does not explain the lock again. Escape frees the pointer, and the result no longer names a lock. |
 | relative motion reaches an X11 app as raw motion | With `xinput test-xi2 --root` listening on Hyprland's XWayland, a `look` of 60,-20 to a hidden xterm arrives as raw motion of XWayland's relative pointer that adds up to 60,-20. |
 

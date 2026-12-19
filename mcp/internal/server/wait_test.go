@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 )
 
@@ -529,5 +530,110 @@ func TestRedrawAfterSettling(t *testing.T) {
 				t.Errorf("captured before the second wait: %q", requests)
 			}
 		})
+	}
+}
+
+func TestShortWaitForAWindowThatKeepsDrawing(t *testing.T) {
+	e := newTestEnv(t)
+	whole := []hypr.IntRect{{X: 0, Y: 0, Width: 640, Height: 400}}
+	game := e.window("0xa1", "1a", 640, 400, func(w *fakeWindow) { w.Socket, w.Commits, w.PointerLock, w.Animated = true, 10, "locked", whole })
+	// The plugin's answer to a wait whose quiet is longer than its deadline, which is how the server gives the window
+	// a fixed time: the window drew this many frames in it, after during ran.
+	frames, settles, closes := 5, 0, false
+	var during func()
+	e.fake.with(func() {
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			quiet, _ := strconv.Atoi(args["quiet"])
+			deadline, _ := strconv.Atoi(args["deadline"])
+			if quiet <= deadline {
+				return ""
+			}
+			e.fake.mu.Lock()
+			defer e.fake.mu.Unlock()
+			settles++
+			if during != nil {
+				during()
+			}
+			if closes {
+				return jsonReply(map[string]any{"ok": true, "ended": "window_closed", "commits": w.Commits, "socketId": w.socketID(), "redrawObserved": false, "commitsSince": 0,
+					"quietMs": 0, "elapsedMs": 40, "resizing": false, "animated": []hypr.IntRect{}})
+			}
+			w.Commits += int64(frames)
+			return jsonReply(map[string]any{"ok": true, "ended": "timeout", "commits": w.Commits, "socketId": w.socketID(), "redrawObserved": frames > 0, "commitsSince": frames,
+				"quietMs": 0, "elapsedMs": deadline, "resizing": false, "animated": []hypr.IntRect{}})
+		}
+	})
+	const key = `{"window":"0xa1","actions":[["key","w"]]}`
+	step := func(args, ended string, asked int) *mcp.CallToolResult {
+		t.Helper()
+		res := e.act(args)
+		var got int
+		e.fake.with(func() { got = settles })
+		if res.IsError || get(t, res, "wait.ended") != ended || got != asked {
+			t.Fatalf("%s: wait ended %v, not %s, after %d short waits, not %d: %s", args, get(t, res, "wait.ended"), ended, got, asked, text(res))
+		}
+		return res
+	}
+	// The first wait is the usual one, in which the plugin tells that the window redraws whole.
+	step(key, "quiet", 0)
+	// From then on input to it gets the short time, and the capture takes the window for one that keeps changing.
+	res := step(key, "steady", 1)
+	if get(t, res, "wait.summary") != "drawing" || !strings.Contains(summaryOf(t, res), " · keeps drawing · 150 ms · ") || get(t, res, "shot.full_shot") != "100% of the window keeps changing" {
+		t.Fatal(text(res))
+	}
+	// A call that says how to wait gets that wait, and one without input has nothing to give the window time for, as
+	// one that only pauses.
+	step(`{"window":"0xa1","actions":[["key","w"]],"wait":{"quiet_ms":200}}`, "quiet", 1)
+	step(`{"window":"0xa1"}`, "quiet", 1)
+	step(`{"window":"0xa1","actions":[["pause",10]]}`, "quiet", 1)
+	// A window that drew too few frames in the short time gets the usual wait after it.
+	frames = 2
+	step(key, "quiet", 2)
+	frames = 5
+	// So does one whose app let the pointer go meanwhile, as a game does for the menu that the input opened.
+	during = func() { game.PointerLock = "" }
+	step(key, "quiet", 3)
+	during = nil
+	e.fake.with(func() { game.PointerLock = "locked" })
+	step(key, "steady", 4)
+	// A usual wait that finds the window no longer redrawing whole ends the short waits, until one finds it again.
+	e.fake.with(func() { game.Animated = nil })
+	frames = 0
+	step(key, "quiet", 5)
+	frames = 5
+	step(key, "quiet", 5)
+	e.fake.with(func() { game.Animated = whole })
+	step(key, "quiet", 5)
+	step(key, "steady", 6)
+	// The boxes that the plugin told are of the window's size then, so a window of another size gets the usual wait
+	// once, also one that the input resizes, as a key that makes a game fill the screen.
+	e.fake.with(func() { game.Width = 800 })
+	step(key, "quiet", 6)
+	during = func() { game.Width = 960 }
+	step(key, "quiet", 7)
+	during = nil
+	// That wait's boxes are kept with the size from before the input, so the next input gets the usual wait too.
+	step(key, "quiet", 7)
+	// The short wait is not followed by the time that input which can open a window gets for one to map.
+	e.server.cfg.NewWindowGrace = 5 * time.Second
+	began := time.Now()
+	step(key, "steady", 8)
+	if took := time.Since(began); took > 4*time.Second {
+		t.Fatalf("the step took %v", took)
+	}
+	e.server.cfg.NewWindowGrace = 0
+	// A call that is cancelled during the short wait ends cancelled, and a window that closes during it ends the
+	// wait as closed: neither gets the usual wait after it.
+	waits := func() int { return len(e.fake.requestsMatching("j/hyprmasq wait 0xa1")) }
+	ctx, cancel := context.WithCancel(context.Background())
+	during = cancel
+	asked := waits()
+	if res := mirrored(t, callTool(e.server, ctx, actOn, key)); get(t, res, "wait.ended") != "cancelled" || waits() != asked+1 {
+		t.Fatalf("%d waits: %s", waits()-asked, text(res))
+	}
+	during, closes = nil, true
+	asked = waits()
+	if res := e.act(key); get(t, res, "wait.ended") != "window_closed" || get(t, res, "window_closed") != true || waits() != asked+1 {
+		t.Fatalf("%d waits: %s", waits()-asked, text(res))
 	}
 }

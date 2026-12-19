@@ -182,13 +182,15 @@ type waitAgainOut struct {
 	ElapsedMs int `json:"elapsed_ms"`
 }
 
-// waitSummary sums up how a wait ended: settled, resizing when it timed out while the window had not caught up with a
-// resize, no_change when the window drew nothing, also when the deadline ended the change phase or left no time to
+// waitSummary sums up how a wait ended: settled, drawing when the window keeps drawing and got only a short time to
+// answer, see steadyWait, resizing when it timed out while the window had not caught up with a resize, no_change when the window drew nothing, also when the deadline ended the change phase or left no time to
 // wait, and busy when it was still drawing at the deadline.
 func waitSummary(ended string, redrawObserved, resizing bool) string {
 	switch {
 	case ended == "quiet":
 		return "settled"
+	case ended == "steady":
+		return "drawing"
 	case ended == "timeout" && resizing:
 		return "resizing"
 	case ended == "no_redraw", ended == "timeout" && !redrawObserved:

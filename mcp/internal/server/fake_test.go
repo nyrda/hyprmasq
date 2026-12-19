@@ -325,7 +325,7 @@ type fakeHyprland struct {
 	// The plugin is one from before the drawn command.
 	noDrawn bool
 	waits   map[string]chan struct{}
-	// Called for every wait with its arguments; returns the reply. Nil answers quiet at once.
+	// Called for every wait with its arguments; returns the reply. Nil, and a reply of "", answer quiet at once.
 	onWait func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string
 	// Called for every state request before it is answered, with the lock held.
 	onState func(w *fakeWindow)
@@ -781,7 +781,9 @@ func (f *fakeHyprland) plugin(words []string) string {
 			f.mu.Unlock()
 		}()
 		if onWait != nil {
-			return onWait(w, args, cancel)
+			if reply := onWait(w, args, cancel); reply != "" {
+				return reply
+			}
 		}
 		// The window draws three frames, the first one at its size, and goes quiet. A wait for a change after that, in
 		// the same call and from the counter it ended at, sees none.

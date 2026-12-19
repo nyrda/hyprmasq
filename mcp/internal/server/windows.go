@@ -73,6 +73,7 @@ func (s *Server) listWindows(ctx context.Context) ([]hypr.Window, error) {
 	windows, err := s.hypr.Clients(ctx)
 	if err == nil {
 		s.shots.dropClosed(windows, mark)
+		s.forgetDrawing(windows)
 	}
 	return windows, err
 }

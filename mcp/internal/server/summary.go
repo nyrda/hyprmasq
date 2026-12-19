@@ -187,6 +187,8 @@ func waitText(w *waitOut) string {
 			observed = "no redraw"
 		}
 		return fmt.Sprintf("%s · quiet %d ms%s · %d ms%s", observed, w.QuietMs, animationText(w), w.ElapsedMs, againText(w.Again))
+	case "steady":
+		return fmt.Sprintf("keeps drawing · %d ms", w.ElapsedMs)
 	case "no_redraw":
 		return fmt.Sprintf("no redraw within %d ms", w.expectMs)
 	case "timeout":
