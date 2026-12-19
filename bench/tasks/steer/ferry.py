@@ -295,8 +295,12 @@ function layout() {
 
 addEventListener("resize", layout);
 fetch("/api/state").then((r) => r.json()).then((saved) => {
-  // A reload finds the game as it was saved: an approach under way then ends at the jetty.
-  approaches = saved.approaches.filter((a) => a.outcome);
+  // A reload finds the game as it was saved. An approach that was under way has ended at the jetty by now, as swept
+  // back, with how far it had got.
+  approaches = saved.approaches;
+  for (const a of approaches) {
+    if (!a.outcome) { a.outcome = "swept"; a.end = now(); dirty = true; }
+  }
   missed = saved.missed;
   moored = saved.moored;
   earlier = saved.earlier;
