@@ -1,7 +1,12 @@
 #include "Activation.hpp"
+#include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
 
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/XDGActivation.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 
@@ -44,7 +49,7 @@ namespace hyprmasq::activation {
             commit = [original = commit, token = WP<CXDGActivationToken>(token)](CXdgActivationTokenV1* r) {
                 const uint32_t serial = token ? serialOf(*token.get()) : 0;
                 // As Hyprland's commit tests it, which then spends the serial.
-                const bool input  = serial && g_pSeatManager->serialValid(g_pSeatManager->seatResourceForClient(r->client()), serial, false);
+                const bool input  = serial && hl::seat()->serialValid(hl::seat()->seatResourceForClient(r->client()), serial, false);
                 const auto before = newestSentToken(*PROTO::activation);
                 original(r);
                 const auto after = newestSentToken(*PROTO::activation);

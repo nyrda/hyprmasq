@@ -238,7 +238,7 @@ namespace hyprmasq::input {
     SP<CPointerConstraint> constraintOf(const PHLWINDOW& window) {
         SP<CPointerConstraint> found;
         // Hyprland's input manager lists the constraints that have not ended.
-        if (g_pInputManager->m_constraints.empty())
+        if (hl::input()->m_constraints.empty())
             return found;
         forEachSurface(window, [&](SP<CWLSurfaceResource> surface) {
             if (found && found->isLocked())
@@ -552,7 +552,7 @@ namespace hyprmasq::input {
 
     bool SSession::sharesPointerFocus() {
         auto w = window.lock();
-        return w && sharesConnection(w, g_pSeatManager->m_state.pointerFocus);
+        return w && sharesConnection(w, hl::seat()->m_state.pointerFocus);
     }
 
     void SSession::syncLock() {
@@ -583,7 +583,7 @@ namespace hyprmasq::input {
         lock.reset();
         if (!held || !held->isActive())
             return;
-        if (nativeOf(g_pInputManager->pointerConstraints()).lock() == held)
+        if (nativeOf(hl::input()->pointerConstraints()).lock() == held)
             return;
         held->deactivate();
     }
@@ -962,7 +962,7 @@ namespace hyprmasq::input {
         // activation token, see Placement.hpp: not those of the focus that another window of the connection gave back,
         // nor of the modifiers lent to the user's window. Events go out only from the main thread, so no real input
         // comes between.
-        const uint32_t sentBefore = wl_display_get_serial(g_pCompositor->m_wlDisplay);
+        const uint32_t sentBefore = wl_display_get_serial(hl::compositor()->m_wlDisplay);
         if (!isKeyboard) {
             syncLock();
             frame.locked = pointerLocked();
@@ -980,7 +980,7 @@ namespace hyprmasq::input {
             for (auto& p : s->m_pointers)
                 if (p)
                     p->sendFrame();
-        const uint32_t sentLast = wl_display_get_serial(g_pCompositor->m_wlDisplay);
+        const uint32_t sentLast = wl_display_get_serial(hl::compositor()->m_wlDisplay);
         if (restore) {
             // Queued frames go to the target first, and the focus goes back once they run out.
             if (isKeyboard && satellite)
