@@ -30,7 +30,7 @@ func TestCompactActionsSendTheSameEvents(t *testing.T) {
 }
 
 func TestInvalidCompactActionsSendNothing(t *testing.T) {
-	for _, action := range []string{`[]`, `["missing",10,20]`, `["click",10]`, `["click",null,20]`, `["type",10]`, `["key",[]]`, `["key","right",501]`, `["hold","right"]`, `["hold","right",5001]`, `["hold",[],10]`, `["hold","right",10,2]`, `["move",10,20,30]`, `[10]`, `[null,20]`, `[10,null]`, `[true,20]`, `[10,"twenty"]`, `[10,"20px"]`, `["412"]`, `["click","1e400",20]`, `[10,20,30]`, `[-1,20]`} {
+	for _, action := range []string{`[]`, `["missing",10,20]`, `["click",10]`, `["click",null,20]`, `["type",10]`, `["key",[]]`, `["key","right",501]`, `["hold","right"]`, `["hold","right",25001]`, `["hold",[],10]`, `["hold","right",10,2]`, `["move",10,20,30]`, `[10]`, `[null,20]`, `[10,null]`, `[true,20]`, `[10,"twenty"]`, `[10,"20px"]`, `["412"]`, `["click","1e400",20]`, `[10,20,30]`, `[-1,20]`} {
 		e := newTestEnv(t)
 		e.window("0xa1", "1a", 320, 200)
 		e.screenshot(`{"window":"0xa1"}`)

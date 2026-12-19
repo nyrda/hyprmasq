@@ -197,6 +197,10 @@ func inputTime(deadline time.Duration) time.Duration {
 	return deadline - captureReserve - senderStop
 }
 
+// defaultPauseMs is the longest pause or hold that the default deadline leaves time for, in whole seconds, which act's
+// description names.
+const defaultPauseMs = 11000
+
 // deadlineFor is the deadline_ms to suggest for a batch that takes at least minimum to send: with time for the round
 // trips and a short wait, as typedWithin counts, in whole seconds.
 func deadlineFor(minimum time.Duration) time.Duration {

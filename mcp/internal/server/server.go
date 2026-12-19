@@ -362,7 +362,8 @@ var actionsDescription = "Run in order. An empty list waits for a change since t
 	"keys: a string or an array of strings, pressed together in order and released in reverse, such as \"right\", [\"ctrl\",\"shift\",\"t\"] or \"ctrl+l\", which is split at +. " +
 	"Names: XKB keysyms, single characters and ctrl, alt, shift, super, enter, esc, backspace, delete, tab, space, up, down, left, right, home, end, pageup, pagedown, f1 to f24, plus. " +
 	fmt.Sprintf("repeat: 1 to %d presses of the chord.\n", maxRepeat) +
-	fmt.Sprintf("ms: 0 to %d, for pause and hold. ", maxPauseMs) +
+	fmt.Sprintf("ms: for pause and hold, as long as deadline_ms leaves for the input: up to %d by default and %d with deadline_ms %d. ",
+		defaultPauseMs, maxPauseMs, maxDeadline.Milliseconds()) +
 	"Actions after a click or path with a button already wait until the window has drawn its answer, and keys and text until 300 ms have passed since it, while the application moves the focus."
 
 // actSchema is the act tool's input schema for a server that watches for new windows for grace after a wait.
