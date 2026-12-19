@@ -156,15 +156,17 @@ function advance(t) {
   if (moored || dt <= 0) return;
   for (let i = 0; i < 64 && dt > 1e-9; i++) {
     if (held && !flooded && approach) {
-      const inBerth = x >= CONFIG.berth[0];
-      const v = inBerth ? (CONFIG.berth[1] - CONFIG.berth[0]) / CONFIG.dwell
-                        : speeds[Math.min(CONFIG.segments - 1, Math.floor(x / SEG + 1e-9))];
-      const edge = inBerth ? CONFIG.berth[1] : (Math.floor(x / SEG + 1e-9) + 1) * SEG;
+      // The stretch the ferry is in, with a place a rounding short of a stretch's end counted as in the next one,
+      // also at the berth: its speed and its end are the same stretch's, however the steps to it added up.
+      const stretch = Math.floor(x / SEG + 1e-9);
+      const inBerth = stretch >= CONFIG.segments;
+      if (inBerth && approach.entered === undefined) approach.entered = t - dt;
+      const v = inBerth ? (CONFIG.berth[1] - CONFIG.berth[0]) / CONFIG.dwell : speeds[stretch];
+      const edge = inBerth ? CONFIG.berth[1] : (stretch + 1) * SEG;
       const need = (edge - x) / v;
       if (need > dt) { x += v * dt; dt = 0; break; }
       x = edge;
       dt -= need;
-      if (x >= CONFIG.berth[0] && approach.entered === undefined) approach.entered = t - dt;
       if (x >= CONFIG.berth[1]) {
         flooded = true;
         fresh = false;
