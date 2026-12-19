@@ -4,8 +4,8 @@
 The task passes when the ferry is moored at the berth. The page saves the game on its server, so the grade comes
 from there and not from the screen. A mooring counts only if the game could have reached it: the mast in the berth,
 and the approach it ended no shorter than the fastest way to the berth. It also reports how the approaches went:
-how many left the jetty, how many the current swept back and how many ran aground on the weir, the lines that fell
-short, how long the last approach took and how long the ferry had been in the berth when the line was thrown. Its
+how many left the jetty, how many the current swept back, how many ran aground on the weir and how many a line
+that fell short ended, the lines that fell short, how long the last approach took and how long the ferry had been in the berth when the line was thrown. Its
 milestones are `first approach` and `moored`.
 """
 
@@ -28,6 +28,7 @@ def grade(state):
         "approaches": len(approaches),
         "swept": ended.count("swept"),
         "aground": ended.count("aground"),
+        "fouled": ended.count("fouled"),
         "missed_lines": state["missed"],
         "farthest": max((a["reached"] for a in approaches), default=0),
     }
@@ -35,7 +36,7 @@ def grade(state):
     if moored is None:
         how = "it never left the jetty" if not approaches else (
             f"{len(approaches)} approach{'es' if len(approaches) != 1 else ''}: {checks['swept']} swept back, "
-            f"{checks['aground']} aground, the farthest to {checks['farthest']:.0f} of {ferry.BERTH[0]}")
+            f"{checks['aground']} aground, {checks['fouled']} fouled, the farthest to {checks['farthest']:.0f} of {ferry.BERTH[0]}")
         failures.append(f"the ferry is not moored at the berth; {how}")
         return {"passed": False, "failures": failures, "checks": checks}
     last = next((a for a in approaches if a["n"] == moored["approach"]), None)

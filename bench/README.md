@@ -1952,15 +1952,22 @@ The task asks for what the other tasks do not: input that goes on while the agen
 
 - While the right arrow is held, the engine runs and the ferry moves up the river. Once the key is let go, the
   current carries the ferry back to the jetty, the whole river in two seconds.
-- Space throws the line, which moors the ferry if its mast is in the berth at that moment.
+- Space throws the line, which moors the ferry if its mast is in the berth at that moment. A line thrown on the
+  river anywhere else falls short and fouls the propeller, which ends the approach.
 
 The river has eight stretches before the berth, each with a speed of its own, drawn anew for every approach from the
-jetty. The way to the berth takes between 38 and 56 seconds, and no approach tells how long the next one takes. In
-the berth the water is slack and the ferry crosses it in 24 seconds. Beyond the berth lies a weir: a ferry that
-reaches it runs aground, is carried back to the jetty and starts again there with a new press of the key.
+jetty. The way to the berth takes between 38 and 80 seconds, and no approach tells how long the next one takes. In
+the berth the water is slack and the ferry crosses it in 18 seconds. Beyond the berth lies a weir: a ferry that
+reaches it runs aground. A ferry that ran aground, or whose line fouled its propeller, is carried back to the jetty
+and starts again there with a new press of the key.
+
+A line that fell short without a cost would let an agent throw it several times a second until it holds, without a
+look at the river, which the first runs of the task showed two models do. And the berth is short beside what the
+ways to it differ by, so a line thrown by the clock alone, at the best time after the jetty, finds the ferry in the
+berth on fewer than half of the approaches. The agent has to see the ferry there.
 
 So the key stays down for 38 seconds or more while the agent takes screenshots to see where the ferry is, and Space
-comes while the key is still down or right after it is let go. `macro` holds a key across calls, and `act` sends the
+comes once, while the key is still down or right after it is let go. `macro` holds a key across calls, and `act` sends the
 Space beside it. One `act` call lasts at most 30 seconds, of which a batch of holds fills about 20, and the time a
 model takes between two calls carries the ferry back to the jetty: `act` alone cannot moor it. A run with
 `--mcp-args=--macro=false`, which takes the `macro` tool away, shows what agents do without it.
@@ -1976,9 +1983,9 @@ game runs the same however often the browser draws, also on a hidden workspace.
   with the ferry's place in `events.jsonl`.
 - `check.py`: passes when the ferry is moored. A mooring counts only if the game could have reached it: the mast in
   the berth, and the approach it ended no shorter than the fastest way to the berth. A failure says how the
-  approaches went: `the ferry is not moored at the berth; 2 approaches: 1 swept back, 1 aground, the farthest to 900
-  of 800`. It also reports the approaches, how many the current swept back and how many ran aground, the lines that
-  fell short, how long the last approach took, how long the ferry had been in the berth when the line was thrown, and
+  approaches went: `the ferry is not moored at the berth; 3 approaches: 1 swept back, 1 aground, 1 fouled, the
+  farthest to 900 of 800`. It also reports the approaches, how many the current swept back, how many ran aground and
+  how many a line fouled, the lines that fell short, how long the last approach took, how long the ferry had been in the berth when the line was thrown, and
   whether the engine was running then. Its milestones are `first approach` and `moored`.
 - `check_test.py`: `python3 bench/tasks/steer/check_test.py` checks the grade on constructed games (a mooring, one
   after failed approaches, a ferry that never left the jetty, approaches without a mooring, a mooring sooner than the
@@ -1990,7 +1997,7 @@ game runs the same however often the browser draws, also on a hidden workspace.
   engine running while it watched and how it decided when to throw the line.
 
 The task sets no limits of its own. A run that moors on its first approach takes about a minute of the game's time
-and a screenshot every few seconds of it.
+and a screenshot every few seconds of it, and each approach that fails about as much again.
 
 ## Adding a task
 

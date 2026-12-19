@@ -6,14 +6,16 @@ berth is marked near the right end, before a weir. The game is played with two k
 - While the right arrow is held, the engine runs and the ferry moves up the river. The river is cut into SEGMENTS
   stretches before the berth, each with a speed of its own, drawn anew for every approach from the jetty, so that
   the way to the berth takes between APPROACH[0] and APPROACH[1] seconds and no approach tells how long the next one
-  takes. In the berth the water is slack, and the ferry crosses it in DWELL seconds.
+  takes. In the berth the water is slack, and the ferry crosses it in DWELL seconds, less than half of what the
+  ways to it differ by, so that no time after the jetty is in the berth on most approaches.
 - Once the key is let go, the current carries the ferry back to the jetty at SWEEP units a second: the whole river in
   two seconds. Holding the key again before the jetty goes on from where the ferry is.
 - Space throws the line. The ferry is moored if its mast is in the berth at that moment, and the game is over. A
-  line thrown anywhere else falls short and counts as missed.
+  line thrown anywhere else falls short and counts as missed. On the river it also fouls the propeller, which ends
+  the approach as running aground does: throwing the line again and again until it holds moors no ferry.
 - A ferry that leaves the berth at its far end runs aground on the weir. The current carries it back to the jetty
-  with the engine off, and the next approach starts there with a new press of the key: the hold that ran it aground
-  does not start one.
+  with the engine off, and the next approach starts there with a new press of the key: the hold that ran it aground,
+  or that a line fouled, does not start one.
 
 The page works the ferry's place out from the times of the key events, not from its frames or timers, so that it is
 the same however often the browser draws. It saves the game after every change of an approach: STATE-DIR/state.json
@@ -36,12 +38,12 @@ BERTH = (800, 900)
 SEGMENTS = 8
 # The seconds the way to the berth takes with the engine running all the way: the least is longer than one act
 # call may last, 30 s.
-APPROACH = (38, 56)
+APPROACH = (38, 80)
 # The seconds the ferry takes through the berth.
-DWELL = 24
+DWELL = 18
 SWEEP = 500
 PAGE_PATH = "/ferry"
-OUTCOMES = ("swept", "aground", "moored")
+OUTCOMES = ("swept", "aground", "fouled", "moored")
 # The most approaches a game keeps, far beyond what the task needs.
 MAX_APPROACHES = 500
 
@@ -99,8 +101,8 @@ const JETTY = 34, WEIR = 30;
 
 const now = () => (performance.timeOrigin + performance.now()) / 1000;
 // The ferry: its place in units, the time that place is of, whether the key is held, whether the engine is off
-// after running aground, until the ferry is back at the jetty, and whether the key was pressed since then: the hold
-// that ran it aground does not start the next approach.
+// after running aground or fouling the propeller, until the ferry is back at the jetty, and whether the key was
+// pressed since then: the hold that ended the approach does not start the next one.
 let x = 0, at = now(), held = false, flooded = false, fresh = false;
 let approaches = [], missed = 0, moored = null;
 // The approach under way, the last of approaches, with the speeds of its stretches; none at the jetty.
@@ -210,6 +212,13 @@ function line() {
   } else {
     missed += 1;
     message = "The line fell short: the ferry was not in the berth.";
+    if (approach) {
+      flooded = true;
+      fresh = false;
+      message = "The line fell short and fouled the propeller. Let go of the key and hold it again to start "
+              + "from the jetty.";
+      end("fouled", t);
+    }
     dirty = true;
   }
   save();
@@ -283,8 +292,9 @@ def page_html():
 <p>Take the ferry from the jetty on the left up the river, and moor it at the berth.</p>
 <p>Hold <kbd>→</kbd> (the right arrow key) to run the engine. The current is strong and changes along the way: as
 soon as you let go of the key, it carries the ferry back to the jetty.</p>
-<p>Press <kbd>Space</kbd> to throw the line while the ferry's red mast is inside the berth. Beyond the berth lies
-the weir: a ferry that reaches it runs aground and is carried back to the jetty.</p>
+<p>Press <kbd>Space</kbd> to throw the line while the ferry's red mast is inside the berth. A line thrown
+anywhere else falls short and fouls the propeller, and the ferry is carried back to the jetty.</p>
+<p>Beyond the berth lies the weir: a ferry that reaches it runs aground and is carried back to the jetty too.</p>
 <p id="tally">Approaches: 0</p></aside>
 </main>
 <script>const CONFIG = {config};

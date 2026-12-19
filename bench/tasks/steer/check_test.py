@@ -23,7 +23,7 @@ def game(*approaches, missed=0, moored=None):
     return {"approaches": list(approaches), "missed": missed, "moored": moored}
 
 
-# A game as the page saved it in a played run: one approach of 51.6 s to the berth, and the line 8.3 s into it.
+# A game as the page saves it: one approach of 51.6 s to the berth, and the line 8.3 s into it.
 MOORED = game(approach(1, T, 51.6, "moored", 834.4, 59.9),
               moored={"t": T + 59.9, "x": 834.4, "approach": 1, "engine": True})
 
@@ -36,13 +36,15 @@ class Grade(unittest.TestCase):
         self.assertEqual(result["checks"]["berth_seconds"], 8.3)
 
     def test_a_mooring_after_failed_approaches_passes_and_counts_them(self):
-        state = game(approach(1, T, 41.5, "swept", 380.1, 20.9), approach(2, T + 30, 49.9, "aground", 900, 73.9),
-                     approach(3, T + 120, 44.0, "moored", 850, 56.0), missed=1,
-                     moored={"t": T + 176, "x": 850, "approach": 3, "engine": False})
+        state = game(approach(1, T, 41.5, "swept", 380.1, 20.9), approach(2, T + 30, 49.9, "aground", 900, 67.9),
+                     approach(3, T + 110, 60.0, "fouled", 640.2, 50.1),
+                     approach(4, T + 170, 44.0, "moored", 850, 53.0), missed=1,
+                     moored={"t": T + 223, "x": 850, "approach": 4, "engine": False})
         result = check.grade(state)
         self.assertTrue(result["passed"], result["failures"])
         self.assertEqual({k: result["checks"][k] for k in ("approaches", "swept", "aground", "missed_lines")},
-                         {"approaches": 3, "swept": 1, "aground": 1, "missed_lines": 1})
+                         {"approaches": 4, "swept": 1, "aground": 1, "missed_lines": 1})
+        self.assertEqual(result["checks"]["fouled"], 1)
 
     def test_a_ferry_that_never_left_the_jetty_fails(self):
         result = check.grade(game())
@@ -50,9 +52,10 @@ class Grade(unittest.TestCase):
 
     def test_approaches_without_a_mooring_fail_and_say_how_they_went(self):
         result = check.grade(game(approach(1, T, 41.5, "swept", 380.1, 20.9),
-                                  approach(2, T + 30, 49.9, "aground", 900, 73.9), missed=1))
-        self.assertEqual(result["failures"], ["the ferry is not moored at the berth; 2 approaches: 1 swept back, "
-                                              "1 aground, the farthest to 900 of 800"])
+                                  approach(2, T + 30, 49.9, "aground", 900, 67.9),
+                                  approach(3, T + 110, 60.0, "fouled", 640.2, 50.1), missed=1))
+        self.assertEqual(result["failures"], ["the ferry is not moored at the berth; 3 approaches: 1 swept back, "
+                                              "1 aground, 1 fouled, the farthest to 900 of 800"])
 
     def test_a_mooring_sooner_than_the_river_allows_fails(self):
         # The fastest way to the berth takes APPROACH[0] seconds: a mooring 30 s after the jetty is not the game's.
