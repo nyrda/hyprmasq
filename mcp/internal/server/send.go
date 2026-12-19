@@ -30,16 +30,23 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	locale targetLocale) (*actionsOut, hypr.State, error) {
 	out := &actionsOut{Total: len(r.batch), Delivery: "none", composeNote: typedPasteNote(r.batch)}
 	// Locks are taken in one order: the window's, its app's send lock, then the clipboard's.
-	p.set("waiting for input to other windows of the same app")
-	sendLock, err := acquireLock(sendCtx, s.sendLockPath(r.pid, st.XWayland))
-	if err != nil {
-		what := "the send lock, held by a call on another window of the same app"
-		if st.XWayland {
-			what = "the send lock, held by a call on another X11 window"
+	// A macro of this session keeps its app's send lock: input to its own window goes through its sender, and input to
+	// another window of the app would take the keys and buttons that it holds from it.
+	if r.running == nil {
+		if other := s.macroOfApp(r.window, r.pid, st.XWayland); other != nil {
+			return out, st, macroHolds(r.window, other)
 		}
-		return out, st, lockError(clientCtx, err, start, what)
+		p.set("waiting for input to other windows of the same app")
+		sendLock, err := acquireLock(sendCtx, s.sendLockPath(r.pid, st.XWayland))
+		if err != nil {
+			what := "the send lock, held by a call on another window of the same app"
+			if st.XWayland {
+				what = "the send lock, held by a call on another X11 window"
+			}
+			return out, st, lockError(clientCtx, err, start, what)
+		}
+		defer sendLock.release()
 	}
-	defer sendLock.release()
 	if batchPastes(r.batch[r.from:]) {
 		p.set("waiting for a paste into another window")
 		clipboardLock, err := acquireLock(sendCtx, s.clipboardLockPath())
@@ -194,7 +201,19 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		return "", true
 	}
 	r.rec.inputStarted(time.Now(), steps)
-	reply, err := s.runSender(runCtx, *st.Socket, steps, paceBudget(left), locale.name, answer)
+	var reply senderReply
+	var err error
+	if r.running != nil {
+		// Beside a macro, the batch goes through the macro's sender, whose timeline and what it holds stay as they are.
+		reply, err = s.runBeside(runCtx, r, steps, paceBudget(left), answer)
+		if errors.Is(err, errMacroGone) {
+			stop(nil)
+			<-watched
+			return out, &toolError{Code: "busy", Message: "the window's macro ended as the call began, so nothing was sent", Hint: "Send the call again."}
+		}
+	} else {
+		reply, err = s.runSender(runCtx, *st.Socket, steps, paceBudget(left), locale.name, answer)
+	}
 	stop(nil)
 	<-watched
 	out.UnreadPastes = unread
@@ -489,8 +508,8 @@ func (s *Server) senderError(clientCtx, sendCtx context.Context, reply senderRep
 	case delivery == "none" && (code == "connect_failed" || code == "no_devices"):
 		hint = "The window's input socket did not take the input. Retry once; if it fails again, tell the user."
 	case code == "unconfirmed":
-		// The plugin replaces the pointer device on a move or resize, and drops what reached the old one.
-		hint = "The input stopped before it was all confirmed: the window moved or was resized while it was sent, or another sender took over its socket."
+		// The plugin replaces the pointer device on a resize, and drops what reached the old one.
+		hint = "The input stopped before it was all confirmed: the window was resized while it was sent, or another sender took over its socket."
 	}
 	return &toolError{Code: code, Message: where + ": " + message, Hint: hint}
 }

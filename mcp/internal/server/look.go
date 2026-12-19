@@ -138,6 +138,8 @@ func lookText(l *lookOut) string {
 }
 
 const (
+	// What follows the lock's hint when the macro tool is offered: an action of act cannot hold a key while a look turns.
+	hintLockedMacro   = `The macro tool holds a key down while a look turns, as to walk and turn at once.`
 	hintPointerLocked = `The app has locked the pointer, as a game does to turn its view by the mouse: ["look",dx,dy] turns it, by mouse counts whose effect depends on the app, so try a small turn first. A click presses where the pointer is locked, whatever its point. The app frees the pointer by itself, often on esc or when it opens a menu.`
 	hintLookDrag      = `The app did not lock the pointer, so the look was a drag from the window's centre with the %s button held, which turns a view that turns by dragging. If nothing turned, the app may turn on another button, "right" or "middle", or lock the pointer only after a click into its view.`
 	hintLookFree      = `The app has not locked the pointer, so the look only moved the pointer. Leave out the button to hold the left one from the window's centre, or click into the view first if the app locks the pointer on a click.`

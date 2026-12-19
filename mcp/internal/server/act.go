@@ -78,6 +78,12 @@ type actRequest struct {
 	// The button that hyprmasq-input held for each look whose button it decided at the sync before it, by the look's
 	// index in the batch, see runBatch. The parts of a split batch share it.
 	lookButtons map[int]string
+	// For a call of the macro tool, whose input is the events of a macro and no actions: the events, see macro.go.
+	macro *macroRequest
+	// The macro of this session on the window, if it has one, through whose sender the call's input goes, and the
+	// presses of the call's actions that were not sent because the macro held their key or button.
+	running   *macroRun
+	swallowed int
 }
 
 // regionShot is the shot of a capture region, or "".
@@ -289,7 +295,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	failShot := func(err error) *mcp.CallToolResult {
 		return s.failCaptured(ctx, r, out, asToolError(err), end, st.StableID, region)
 	}
-	coordinates := batchHasCoordinates(r.batch)
+	coordinates := batchHasCoordinates(r.batch) || r.macro.hasCoordinates()
 	var sh *shot
 	if r.shotID != "" {
 		if sh, err = s.checkShot(r.shotID, r.window, st, coordinates); err != nil {
@@ -312,6 +318,11 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	r.lookButtons = map[int]string{}
 	if err := validateBatch(r.batch, sh, st.Capabilities, r.window); err != nil {
 		return failShot(err)
+	}
+	if r.macro != nil {
+		if err := checkMacro(r.macro, sh, st.Capabilities, r.window); err != nil {
+			return failShot(err)
+		}
 	}
 	if !st.Pastes() {
 		typePastes(r.batch)
@@ -336,16 +347,36 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	defer sendCancel()
 	p.set("waiting for other calls on the window")
 	lockStart := time.Now()
-	windowLock, err := acquireLock(sendCtx, s.lockPath(st.StableID))
-	if err != nil {
-		err = lockError(ctx, err, start, "the window lock, held by another call on this window")
-		if errors.Is(err, errCancelled) {
-			out.Wait = &waitOut{Ended: "cancelled"}
-			return s.finish(ctx, r, out, st, end, region, false, before)
+	// A macro of this session keeps the window's lock, and its calls on the window take turns among themselves.
+	var windowLock *fileLock
+	keptLock := false
+	// A macro that is ending gives the window's lock back in a moment.
+	if ending := s.macroOn(r.window, st.StableID); ending != nil && ending.ending() {
+		select {
+		case <-ending.closed:
+		case <-sendCtx.Done():
 		}
-		return failShot(err)
 	}
-	defer windowLock.release()
+	if r.running = s.macroOn(r.window, st.StableID); r.running != nil {
+		r.running.calls.Lock()
+		defer r.running.calls.Unlock()
+	} else {
+		if windowLock, err = acquireLock(sendCtx, s.lockPath(st.StableID)); err != nil {
+			err = lockError(ctx, err, start, "the window lock, held by another call on this window")
+			if errors.Is(err, errCancelled) {
+				out.Wait = &waitOut{Ended: "cancelled"}
+				return s.finish(ctx, r, out, st, end, region, false, before)
+			}
+			return failShot(err)
+		}
+		defer func() {
+			if !keptLock {
+				windowLock.release()
+			}
+		}()
+		// The macro may have started while this call waited for the lock that it then kept, and has ended since.
+		r.running = s.macroOn(r.window, st.StableID)
+	}
 	r.copyBase, r.copyKnown = s.copyBaseline(sendCtx, r.window, st.StableID)
 	// Another call held the lock, and the windows that its input opened meanwhile are not new to this one.
 	if time.Since(lockStart) >= lockPoll {
@@ -357,6 +388,8 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	var base baseline
 	drags := dragBaseline(st)
 	applied := false
+	// The call waited for the last event of a macro that runs.
+	joined := false
 	if len(r.batch) > 0 {
 		var locale targetLocale
 		if batchTypes(r.batch) {
@@ -389,6 +422,45 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 			return withError(res, te, out, r.batch)
 		}
 		st, base, drags = cur, currentBaseline(cur), dragBaseline(cur)
+	} else if r.macro != nil && (len(r.macro.events) > 0 || r.running != nil) {
+		// The wait counts from what the window showed before the events, or before the wait for a macro that runs.
+		base = currentBaseline(st)
+		if sh != nil {
+			base = shotBaseline(sh, st)
+		}
+		if len(r.macro.events) > 0 {
+			cur, kept, err := s.sendMacro(ctx, sendCtx, r, sh, st, r.running, windowLock, before, start, p)
+			keptLock = kept
+			if errors.Is(err, errCancelled) {
+				out.Wait = &waitOut{Ended: "cancelled"}
+				return s.finish(ctx, r, out, cur, end, region, false, before)
+			}
+			if err != nil {
+				return failShot(err)
+			}
+			st, applied = cur, true
+			r.running = s.macroOn(r.window, st.StableID)
+		} else {
+			// The window has just got the last of the macro's events, as from a call that sent them.
+			joined = true
+			p.set("waiting for the macro's last event")
+			r.running.waitIdle(sendCtx)
+			r.running.finished(context.WithoutCancel(sendCtx))
+			if ctx.Err() != nil {
+				out.Wait = &waitOut{Ended: "cancelled"}
+				return s.finish(ctx, r, out, st, end, region, false, before)
+			}
+		}
+		// A call that detaches returns what the window shows as the events start, without a wait for the window,
+		// which the first one on a game would hold for the second that the plugin gives a window to answer input
+		// before it takes its frames for animation.
+		if r.macro.detach {
+			r.expectChange = false
+			if len(r.macro.events) > 0 {
+				p.set("capturing")
+				return s.finish(ctx, r, out, st, end, region, applied, before)
+			}
+		}
 	} else {
 		// Without a shot, the baseline is read when the call starts.
 		base = currentBaseline(st)
@@ -414,7 +486,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	var wait *waitOut
 	var waitErr error
 	began := time.Now()
-	if applied {
+	if applied || joined {
 		wait, waitErr = s.steadyWait(ctx, r, st, sendBy)
 	}
 	if wait == nil && waitErr == nil {
@@ -432,6 +504,9 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		}
 		res := s.finish(ctx, r, out, st, end, region, applied, before)
 		return withError(res, te, out, r.batch)
+	}
+	if wait != nil && r.macro != nil && (len(r.macro.events) > 0 || joined) {
+		wait.afterEvents = true
 	}
 	out.Wait = wait
 	p.set("capturing")
@@ -483,6 +558,11 @@ func lockError(ctx context.Context, err error, start time.Time, what string) err
 	if errors.Is(err, context.DeadlineExceeded) {
 		return &toolError{Code: "deadline", Message: fmt.Sprintf("waited %d ms for %s, until too little time was left before the deadline", time.Since(start).Milliseconds(), what),
 			Hint: "Retry, or give a larger deadline_ms (at most 30000)."}
+	}
+	var held *lockHeld
+	if errors.As(err, &held) {
+		return &toolError{Code: "busy", Message: held.Error() + ", which keeps input out of the window and of the other windows of its app",
+			Hint: "Nothing was sent. Retry later, or use a separate instance of the app, which takes input at the same time."}
 	}
 	return err
 }
@@ -574,6 +654,16 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 				out.Actions.Look = looked(r.batch[:min(out.Actions.Done, len(r.batch))], r.lookButtons, before, after)
 			}
 			pointer = lookHint(out.Actions.Look, after.lock == "locked" && s.tellsLock(r.window, st.StableID))
+			// The lock's first result is where an agent in a 3D app learns of the macro tool, which the others never
+			// pay for.
+			if pointer == hintPointerLocked && s.cfg.Macro {
+				pointer = joinHints(pointer, hintLockedMacro)
+			}
+		}
+	}
+	if !closed {
+		if out.Macro = s.macroStatus(r.window, st.StableID); out.Macro != nil {
+			out.Macro.Swallowed = r.swallowed
 		}
 	}
 	// An app may open a window a moment after the window that got the input has settled, so input that was delivered
@@ -743,7 +833,13 @@ func (s *Server) focusReturned(ctx context.Context, r *actRequest, st hypr.State
 // held key go. The batch was checked with hold in st, so a window without it now lost it since. Whether a hold ended
 // early is not known.
 func (s *Server) holdDisturbed(ctx context.Context, r *actRequest, st hypr.State) bool {
-	if !st.Capabilities.Hold || !slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "hold" }) {
+	// A macro holds what its events press for as long as it lives, also through the calls beside it.
+	holds := slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "hold" }) || (r.macro != nil && r.macro.holds())
+	if m := s.macroOn(r.window, st.StableID); m != nil && !holds {
+		status := m.status()
+		holds = status != nil && len(status.Holds) > 0
+	}
+	if !st.Capabilities.Hold || !holds {
 		return false
 	}
 	cur, err := s.hypr.State(ctx, r.window)

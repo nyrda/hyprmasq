@@ -193,7 +193,7 @@ func TestLookResult(t *testing.T) {
 	before := len(e.inputs())
 	res = e.act(`{"window":"0xa1","actions":[["look",200,0]],"capture":"none"}`)
 	if res.IsError || !reflect.DeepEqual(get(t, res, "actions.look"), map[string]any{"pointer": "locked", "button": "none"}) || get(t, res, "pointer") != "locked" ||
-		!strings.HasSuffix(summaryOf(t, res), " · pointer locked") || get(t, res, "hint") != hintPointerLocked {
+		!strings.HasSuffix(summaryOf(t, res), " · pointer locked") || get(t, res, "hint") != hintPointerLocked+" "+hintLockedMacro {
 		t.Errorf("%s", text(res))
 	}
 	if got := e.inputs()[before:]; !reflect.DeepEqual(got, [][]string{{"look", "200", "0", "none"}}) {

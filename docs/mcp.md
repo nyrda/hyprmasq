@@ -20,7 +20,8 @@ agent needs once before acting on it, so agents need no further instructions.
 | `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, and return its address with a shot. |
 | `screenshot` | `window`, `region` | Take a shot of the window now. With `region`, zoom into part of an earlier shot. |
 | `act` | `window`, `shot`, `actions`, `next_page`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
-| `release` | `window` | End the window's focus lease. The window stays open. |
+| `macro` | `window`, `shot`, `events`, `detach`, `deadline_ms` | Schedule input by the clock: keys and buttons that stay down for a time, also across calls, and motion that takes a set time. See [macro](#macro). |
+| `release` | `window` | End the window's focus lease, and this session's macro on it. The window stays open. |
 | `close` | `window` | Ask the window to close, as Hyprland's close dispatcher does, and report within 2 seconds whether it closed and which windows appeared, such as a confirmation dialog. It refuses X11 menus and X11 windows that take no close request, see [X11 menus](#x11-menus). |
 
 No tool is read-only. `screenshot`, and `windows` when it takes a shot, open
@@ -437,7 +438,8 @@ The result says what became of the pointer, in its summary and in
 Every result of a window whose app has the pointer locked has `pointer`
 `locked` and says `pointer locked` in its summary, also without a look, and
 `windows` lists the window as `pointer locked`. The first such result of a
-window explains in its hint what a look and a click do then. `pointer` is
+window explains in its hint what a look and a click do then, and names the
+[`macro`](#macro) tool, which holds a key while a look turns. `pointer` is
 `confined` while the app keeps the pointer within a region. The result reads
 the pointer with its capture. With `capture` `"none"` it reads it only after a
 look, or when the pointer was locked before the call, so a lock that a click
@@ -465,7 +467,8 @@ instead:
 - for the first input to the window, in which the plugin finds that it
   redraws whole, and again for input that resizes it or follows a resize,
 - when the call sets a field of `wait`,
-- when the batch holds nothing but pauses,
+- when the batch holds nothing but pauses, where the events of a `macro`
+  call, and of the macro that it waits for, count as input,
 - when the window committed fewer than 3 frames in the 150 ms, as one that
   has stopped drawing or draws slowly, where the commits of all its surfaces
   count,
@@ -512,7 +515,9 @@ farther apart than asked, and 1 ms in the median.
 A hold lasts at most 5000 ms, and its time counts toward `deadline_ms` like
 any other input: a batch whose holds the deadline cannot fit is refused before
 anything is sent. Several holds in one batch release between them. Nothing
-stays pressed after a call, also when it fails or is cancelled.
+that `act` pressed stays pressed after its call, also when it fails or is
+cancelled. A key that has to stay down across calls, or while something else
+happens, is a [macro](#macro)'s.
 
 Every hold needs the window's `hold` capability, also a hold of modifiers
 alone: in a window without it, the user's own input to the app takes the
@@ -625,6 +630,100 @@ The result is that of the actions before the press, with `delivery`
 and its shot shows the popup. A press in a popup, or one in the first action
 of a batch, goes out as before: the shot it comes from shows what is open.
 
+## macro
+
+`act` sends its actions one after the other and leaves nothing pressed. A
+macro is for what that cannot do: its events go out by a clock, so keys and
+buttons can stay down while other things happen, for a set time or from one
+call to the next.
+
+```json
+{"shot":"s4","events":[[0,"move",200,120],[0,"mouse_down"],[1000,"mouse_up"]]}
+```
+
+| Event | Meaning |
+| --- | --- |
+| `[t_ms, "key_down", keys]`, `[t_ms, "key_up", keys]` | Press the keys in order, or release them in reverse. `keys` is a name or an array, as for `act`'s `key`. |
+| `[t_ms, "mouse_down", button?]`, `[t_ms, "mouse_up", button?]` | Press or release `left`, the default, `right` or `middle`, where the pointer is. `left_mouse_down` and `left_mouse_up` of Anthropic's computer use tool are taken too. |
+| `[t_ms, "move", x, y, ms?]` | Move the pointer to a point of the call's shot. With `ms` it glides there in that time from where the move before it ended, also the last move of an earlier call. Without it, it jumps. |
+| `[t_ms, "look", dx, dy, ms?]` | Turn a 3D view by mouse counts, as [`act`'s look](#turning-a-3d-view) does, in `ms` or else at the look's own pace. It holds no button: a `mouse_down` before it does. |
+| `[t_ms, "scroll", dy, dx?]` | Wheel notches at the pointer, positive down and right, 20 ms apart. |
+
+`t_ms` counts from when the call's events are taken, and the events may come
+in any order. A call takes up to 2000 events, up to `macro-max-ms` ahead, 10
+minutes by default. They get no pacing: a press comes at its time, also right
+after a move. A move or a look that starts before the one before it has ended
+is refused, as the pointer is one. Events that are refused are not scheduled,
+none of the call's.
+
+- **The call returns after its last event**, waits for the window as `act`
+  does, with the short wait of [a game that keeps drawing](#a-game-that-keeps-drawing),
+  and returns what changed. The summary counts that wait's time from the
+  last event, as in `quiet 200 ms · 415 ms after the last event`: the call
+  itself took the events' time before it. Events that take longer than
+  `deadline_ms` leaves are refused before anything is sent.
+- **`detach` true returns as the events start**, with the shot of that
+  moment and without a wait for the window. `screenshot` shows the window
+  while they run.
+- **A further call adds events** to the macro that runs, and a call without
+  events waits for its last event.
+- **What the events leave down stays down** after the call. The macro then
+  holds it until an event of a later call releases it, until `release`, or
+  until `lease-ms` have passed since this session's last `act`, `macro` or
+  `screenshot` on the window. Each of their results starts that time again
+  and names it, as `macro holds right for 60 s after this call` and in
+  `macro.hold_s`.
+  So an agent can look in the middle of a drag: press and move in one call,
+  take a `screenshot`, and move on and release in another.
+- **`act` works beside a macro** on the same window, through the macro's
+  sender. The macro and `act` each release only what they pressed. While the
+  macro holds a key or a button, a press of it by `act` is not sent, and the
+  result counts it in `macro.swallowed`: a click while the macro holds that
+  button is no click to the app. The pointer is one, so a move of `act`
+  during a macro's drag moves the drag.
+
+```json
+{"window":"0x55d1c0a3e4b0","detach":true,"events":[[0,"key_down","w"],[500,"look",600,0,2000],[3000,"key_up","w"]]}
+```
+
+A point of a `move` is a place in the window as its shot showed it. When the
+window has another size by the time the move is due, the move is skipped, and
+so are the `mouse_down` and `scroll` events after it, which would land where
+the pointer was left. Keys, `mouse_up` and `look` go on, and a move of a later
+call, read from a new shot, puts the pointer in place again. The next result
+of the window counts the skipped events in `macro.skipped` and says
+`3 events skipped as the window was resized`. A button that the macro holds
+stays down through the resize. A window that only moves, as when a neighbour
+opens on a tiling layout, keeps its size and loses nothing.
+
+Every result of the window names its macro, in `macro` and in the summary:
+`macro running, 2.4 s left` while events are still to come, with
+`then holds left button` when they leave something down, and
+`macro holds left button for 60 s after this call` once only that is left. A macro whose last
+event has gone out and that holds nothing is gone without a word. One that
+ended otherwise is named once, in the next result of the window:
+
+| `macro.ended` | Why |
+| --- | --- |
+| `expired` | It only held something, and `lease-ms` passed without a call on the window. |
+| `input_paused` | The plugin paused input to the window, as while you hold a key in a window of the same app. |
+| `device_replaced` | The window was resized just as a press or a release of the macro was on its way to it. |
+| `disconnected` | The window closed, or another sender took its socket. |
+| `stalled`, `failed` | The plugin stopped answering, or an event could not be sent. |
+
+Each of them released what the macro held.
+
+A macro that holds a key or a button needs the window's `hold` capability, as
+a path with a button does. A window that can hold a [focus lease](#focus-lease)
+keeps its emulated focus for as long as the macro lives. One that cannot, as
+an X11 window, keeps it while the macro holds something or has sent input in
+the last second, so a pause in which nothing is held can end a pointer lock
+there. When the window had `hold` and has lost it by the end of a call, the
+result has `actions.hold_disturbed`, as after a hold of `act`.
+
+While a macro lives, it keeps its window and its app's input to itself, see
+[Several agents at once](#several-agents-at-once).
+
 ## Focus lease
 
 Without a lease, a window loses its emulated focus when a batch ends, and
@@ -639,7 +738,8 @@ field that a click focused still takes the keys of the next call.
   ends when the window closes, when its time is up, when the session ends,
   and as soon as your keyboard focus moves to a window of the same Wayland
   connection.
-- No key or button stays pressed between calls.
+- No key or button stays pressed between calls, but what a [macro](#macro)
+  holds.
 - The app shows itself as focused while you work elsewhere. Your real input
   is not affected.
 
@@ -807,6 +907,7 @@ input is not an error.
 | `unsupported` | The window lacks a capability the batch needs, such as `hold`, a paste with line breaks or other control characters would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
 | `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, or, for an X11 window, the user is in another window of its X server. |
 | `deadline` | The deadline arrived before or while the input was sent, or `launch` found no window within `timeout_ms`. |
+| `busy` | A [macro](#macro) keeps the window's input, or that of its app, to itself. Nothing was sent. |
 | `cancelled` | The server is shutting down, or the call was cancelled. |
 | `unconfirmed`, `connect_failed`, `no_devices` | The sender could not deliver or confirm the input. |
 | `hook_held` | Another Hyprland plugin hooks a function that hyprmasq needs for the input or the launch, which the message names. Nothing was sent or started, and screenshots still work. See [Other plugins](automation.md#other-plugins). |
@@ -833,6 +934,14 @@ files in `$XDG_RUNTIME_DIR/hyprmasq/<instance>/`. Scripts that run
   app, such as a browser with its own profile, to drive its windows at the
   same time.
 - **Windows of different apps:** input runs at the same time.
+- **Macros:** a [macro](#macro) keeps its window's lock and its app's input
+  for as long as it lives, also while it only holds something. Its own
+  session's calls on that window run beside it. Every other call that would
+  send input to the window, or to another window of its app, sends nothing
+  and fails with `busy`. A call of another session first waits for a macro
+  that ends within the call's deadline. Input to another window of the app
+  would take the connection's focus, and with it the keys and buttons that
+  the macro holds.
 - **Pastes:** the plugin holds one agent clipboard, so batches with a
   `paste` take turns, whatever their windows.
 
@@ -865,7 +974,9 @@ gif = true
 | `input` | `--input PATH` | `hyprmasq-input` on `PATH` | The sender to run for each batch. The Nix package's `hyprmasq-mcp` wrapper puts its own `hyprmasq-input` first on `PATH`. |
 | `max-image-size` | `--max-image-size N` | `1280` | Fit shots, zooms included, within N pixels on their long side. `0` keeps the monitor's scale. |
 | `min-zoom-size` | `--min-zoom-size N` | `768` | Enlarge a zoom that `screenshot` or `act`'s `capture` asks for, when its long side is under N pixels, by the smallest whole factor that reaches N, at most 4 and within `max-image-size`. `0` leaves zooms as captured. |
-| `lease-ms` | `--lease-ms MS` | `60000` | Length of the focus lease that each `act` starts or renews, 1 to 600000. |
+| `lease-ms` | `--lease-ms MS` | `60000` | Length of the focus lease that each `act` starts or renews, 1 to 600000. A macro that only holds something ends this long after the session's last call on its window. |
+| `macro` | `--macro=false` | `true` | Offer the `macro` tool. Without it, the tool is not listed. |
+| `macro-max-ms` | `--macro-max-ms MS` | `600000` | How far ahead a macro's events may be scheduled, 1000 to 3600000. |
 | `new-window-grace-ms` | `--new-window-grace-ms MS` | `500` | How long `act` keeps watching for new windows after its wait, when it delivered input, 0 to 5000. Not after the short wait of [a game that keeps drawing](#a-game-that-keeps-drawing). |
 | `structured-content` | `--structured-content auto\|always\|never` | `auto` | Whether results carry MCP structured content next to the text. `auto` leaves it out for clients named `claude-code`, which would show it to the model instead of the shorter text. |
 | `record.dir` | | `~/Videos/hyprmasq` | The directory of [recordings](#recording-a-demo), created with mode `0700` when it is missing. A leading `~` and variables such as `$HOME` are expanded when a recording starts. |

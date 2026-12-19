@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,6 +96,9 @@ func fakeInput() int {
 	}
 	logLine("start")
 	defer logLine("exit")
+	if slices.Contains(args, "--stream") {
+		return fakeStream(mode, logLine)
+	}
 	reply := func(v map[string]any) {
 		if compose, requested, ok := strings.Cut(os.Getenv("FAKE_INPUT_COMPOSE"), ":"); ok {
 			v["compose"] = map[string]any{"locale": compose, "requested": requested}
@@ -189,6 +193,142 @@ func fakeInput() int {
 		return 1
 	}
 	reply(map[string]any{"ok": true, "done": total, "total": total, "failedIndex": nil, "delivery": "complete"})
+	return 0
+}
+
+// fakeStream is the fake hyprmasq-input --stream. It prints ready, and for each run line the outcome of a batch whose
+// actions all arrived, with the timeline as it then stands. The scheduled events of the line go out at their times: it
+// counts them, notes what their keydown, keyup, down and up leave held, and prints the timeline once the last has
+// gone out. A click of a batch while the timeline holds the left button counts as a press that was not sent. stop
+// drops what is left and lets go of everything, and the end of its input ends it. It logs each line it reads.
+//
+//	streamfail:CODE:INDEX  a run line's scheduled event at INDEX fails its check with CODE, and nothing is scheduled
+//	streamend:CODE         the stream ends with CODE after the outcome of its first run line
+func fakeStream(mode string, logLine func(string)) int {
+	var mu sync.Mutex
+	total, done, pending, swallowed := 0, 0, 0, 0
+	held := map[string]bool{}
+	timeline := func(failed any) map[string]any {
+		keys, buttons := 0, 0
+		for name := range held {
+			if strings.HasPrefix(name, "button ") {
+				buttons++
+			} else {
+				keys++
+			}
+		}
+		return map[string]any{"total": total, "done": done, "failedIndex": failed, "swallowed": swallowed, "pending": pending, "heldKeys": keys, "heldButtons": buttons}
+	}
+	print := func(v map[string]any) {
+		out, _ := json.Marshal(v)
+		fmt.Println(string(out))
+	}
+	unescape := strings.NewReplacer(`\\`, `\`, `\s`, " ", `\n`, "\n", `\t`, "\t", `\r`, "\r", `\0`, "")
+	print(map[string]any{"ready": true})
+	lines := bufio.NewScanner(os.Stdin)
+	lines.Buffer(nil, 1<<20)
+	for lines.Scan() {
+		logLine("line " + lines.Text())
+		fields := strings.Fields(lines.Text())
+		if len(fields) == 0 {
+			continue
+		}
+		mu.Lock()
+		switch fields[0] {
+		case "stop":
+			pending, total = 0, done
+			clear(held)
+			print(map[string]any{"timeline": timeline(nil), "stopped": true})
+		case "run":
+			id, _ := strconv.Atoi(fields[1])
+			var words []string
+			for _, word := range fields[3:] {
+				words = append(words, unescape.Replace(word))
+			}
+			type event struct {
+				at         int
+				word, name string
+			}
+			var events []event
+			actions := 0
+			for i := 0; i < len(words); i++ {
+				if words[i] != "at" {
+					actions++
+					if words[i] == "click" && held["button left"] {
+						swallowed++
+					}
+					if words[i] == "path" {
+						n, _ := strconv.Atoi(words[i+1])
+						i += 1 + 2*n + 2
+					} else {
+						i += inputArity[words[i]]
+					}
+					continue
+				}
+				at, _ := strconv.Atoi(words[i+1])
+				e := event{at: at, word: words[i+2], name: words[i+3]}
+				i += 2 + map[string]int{"keydown": 1, "keyup": 1, "down": 1, "up": 1, "move": 2, "look": 2, "wheel": 2}[e.word]
+				// A move and a look may name the milliseconds they take, and a move the size of its window.
+				if i+1 < len(words) && (e.word == "move" || e.word == "look") {
+					if _, err := strconv.Atoi(words[i+1]); err == nil {
+						i++
+					}
+				}
+				if i+1 < len(words) && words[i+1] == "in" {
+					i += 3
+				}
+				events = append(events, e)
+			}
+			if parts := strings.Split(mode, ":"); parts[0] == "streamfail" {
+				index, _ := strconv.Atoi(parts[2])
+				print(map[string]any{"id": id, "ok": false, "done": 0, "total": actions, "failedIndex": nil, "delivery": "none", "timeline": timeline(index),
+					"error": map[string]any{"code": parts[1], "message": "fake " + parts[1]}})
+				break
+			}
+			total += len(events)
+			pending += len(events)
+			print(map[string]any{"id": id, "ok": true, "done": actions, "total": actions, "failedIndex": nil, "delivery": "complete", "timeline": timeline(nil)})
+			if strings.HasPrefix(mode, "streamend:") {
+				print(map[string]any{"ended": strings.TrimPrefix(mode, "streamend:")})
+				mu.Unlock()
+				return 1
+			}
+			sort.SliceStable(events, func(a, b int) bool { return events[a].at < events[b].at })
+			start := time.Now()
+			go func() {
+				for n, e := range events {
+					time.Sleep(time.Until(start.Add(time.Duration(e.at) * time.Millisecond)))
+					mu.Lock()
+					// A stop dropped them meanwhile.
+					if pending == 0 {
+						mu.Unlock()
+						return
+					}
+					switch e.word {
+					case "keydown", "keyup":
+						for _, key := range strings.Split(e.name, "+") {
+							if e.word == "keydown" {
+								held[key] = true
+							} else {
+								delete(held, key)
+							}
+						}
+					case "down":
+						held["button "+e.name] = true
+					case "up":
+						delete(held, "button "+e.name)
+					}
+					done++
+					pending--
+					if n == len(events)-1 && pending == 0 {
+						print(map[string]any{"timeline": timeline(nil)})
+					}
+					mu.Unlock()
+				}
+			}()
+		}
+		mu.Unlock()
+	}
 	return 0
 }
 
@@ -936,7 +1076,7 @@ func newTestEnv(t *testing.T) *testEnv {
 
 // newServer starts another server session on the same Hyprland, as a second agent would.
 func (e *testEnv) newServer() *Server {
-	s := New(Config{HyprlandSocket: e.fake.socket, StateDir: e.stateDir, Input: os.Args[0], LeaseMs: 60000,
+	s := New(Config{HyprlandSocket: e.fake.socket, StateDir: e.stateDir, Input: os.Args[0], LeaseMs: 60000, Macro: true,
 		Environ: func(pid int) ([]byte, error) {
 			var env string
 			var ok bool
