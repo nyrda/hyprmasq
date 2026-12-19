@@ -835,6 +835,8 @@ jobs:
       issues: write
     strategy:
       fail-fast: false
+      # Cap parallel daily install jobs so they do not burst anonymous requests at GitHub and the AUR.
+      max-parallel: 4
       matrix:
         check: ${{ fromJSON(needs.plan.outputs.installs) }}
     steps:
