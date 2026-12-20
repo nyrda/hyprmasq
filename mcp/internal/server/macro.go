@@ -220,6 +220,22 @@ type holdChange struct {
 	down bool
 }
 
+// reconcile corrects the names that the server predicted by what the stream holds, once every event has gone out: a
+// press that the stream skipped after a resize holds nothing. The stream counts keys and buttons, so names of a kind
+// that it holds none of go. The correction stays for the calls after. Call with mu held.
+func (m *macroRun) reconcile() {
+	if m.sending > 0 || m.timeline.Pending > 0 || m.timeline.Done != m.timeline.Total || time.Now().Before(m.until) {
+		return
+	}
+	held := slices.DeleteFunc(slices.Clone(m.holds), func(name string) bool {
+		if strings.HasSuffix(name, " button") {
+			return m.timeline.HeldButtons == 0
+		}
+		return m.timeline.HeldKeys == 0
+	})
+	m.holds, m.down, m.changes = held, slices.Clone(held), nil
+}
+
 // changes are the presses and releases of the events, whose times count from start, in the order of the call.
 func (r *macroRequest) changes(start time.Time) []holdChange {
 	var changes []holdChange
@@ -256,6 +272,7 @@ func applyChanges(held []string, changes []holdChange) []string {
 // of them has gone out. The stream sends the events of every call in the order of their times, and those of one time
 // in the order they came in, so a release of an earlier call can come after a press of a later one. Call with mu held.
 func (m *macroRun) schedule(now time.Time, changes []holdChange) {
+	m.reconcile()
 	due := 0
 	for due < len(m.changes) && !m.changes[due].at.After(now) {
 		due++
@@ -447,7 +464,7 @@ func (m *macroOut) text() string {
 	default:
 		text = "macro ended: " + map[string]string{"done": "all events sent", "released": "released", "expired": "its hold ran out and was released", "session_end": "the session ended",
 			"input_paused": "the plugin paused input to the window", "device_replaced": "the window was resized, and a button that the macro held or was pressing did not outlast it",
-			"disconnected": "the window closed or another sender took its socket", "stalled": "the plugin stopped answering", "failed": "an event could not be sent"}[m.Ended]
+			"disconnected": "the window closed or another sender took its socket", "stalled": "the plugin or the macro's sender stopped answering", "failed": "an event could not be sent"}[m.Ended]
 		if strings.HasSuffix(text, ": ") {
 			text += m.Ended
 		}
@@ -522,6 +539,11 @@ func (m *macroRun) enter(ctx context.Context) error {
 // leave ends the turn that enter gave.
 func (m *macroRun) leave() {
 	m.calls <- struct{}{}
+	// The watcher ends a macro that is done only between the session's calls, see watchMacro.
+	m.mu.Lock()
+	close(m.told)
+	m.told = make(chan struct{})
+	m.mu.Unlock()
 }
 
 // begin notes a call that sends through the stream, under which the macro does not end, and done its end, which
@@ -789,17 +811,8 @@ func (m *macroRun) status() *macroOut {
 }
 
 func (m *macroRun) statusLocked() *macroOut {
+	m.reconcile()
 	out := &macroOut{State: "holding", Holds: slices.Clone(m.holds)}
-	// Once every event has gone out, the stream's count of what it holds corrects the names: a press that was skipped
-	// after a resize holds nothing.
-	if m.timeline.Pending == 0 && m.timeline.Done == m.timeline.Total && !time.Now().Before(m.until) {
-		out.Holds = slices.DeleteFunc(out.Holds, func(name string) bool {
-			if strings.HasSuffix(name, " button") {
-				return m.timeline.HeldButtons == 0
-			}
-			return m.timeline.HeldKeys == 0
-		})
-	}
 	switch {
 	case m.ended != "":
 		// It let go of everything.
@@ -813,11 +826,12 @@ func (m *macroRun) statusLocked() *macroOut {
 	return out
 }
 
-// waitClosed waits until the macro has ended and given its locks back, for as long as its end may take.
+// waitClosed waits until the macro has ended and given its locks back, for as long as its end may take: a renewal of
+// the lease that its watcher waits for, and the end of its stream.
 func (m *macroRun) waitClosed() {
 	select {
 	case <-m.closed:
-	case <-time.After(2 * macroEnd):
+	case <-time.After(requestTimeout + 2*macroEnd):
 	}
 }
 
@@ -884,6 +898,14 @@ func (s *Server) watchMacro(m *macroRun) {
 	// The lease keeps the window's emulated focus between the events, as it does between the calls of act, so it is
 	// renewed for as long as the macro lives.
 	renew := time.Now().Add(hold / 2)
+	// The watcher has the session's turn on the window: a macro that is done or whose hold ran out ends only between
+	// the session's calls, so that none of them finds its sender gone or its locks free in the middle.
+	token := false
+	defer func() {
+		if token {
+			m.leave()
+		}
+	}()
 	for {
 		if m.leases && !time.Now().Before(renew) && !m.ending() && !s.stopping() {
 			ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
@@ -922,6 +944,26 @@ func (s *Server) watchMacro(m *macroRun) {
 			sleep = left
 		case sent:
 			sleep = early
+		}
+		if why == "done" || why == "expired" {
+			select {
+			case <-m.calls:
+				token = true
+			default:
+				// A call of the session runs, and its end wakes the watcher, see leave.
+				why = ""
+			}
+		}
+		if token && why != "" {
+			// The call before may have changed what the macro has to do.
+			m.mu.Lock()
+			still := m.sending == 0 && m.timeline.Pending == 0 && m.timeline.Done == m.timeline.Total && !time.Now().Before(m.until)
+			m.mu.Unlock()
+			if !still {
+				token = false
+				m.leave()
+				continue
+			}
 		}
 		if why != "" {
 			// It returns once the stream has ended.
@@ -1089,7 +1131,10 @@ func (s *Server) sendMacro(clientCtx, sendCtx context.Context, r *actRequest, sh
 		m.begin()
 	}
 	// What the call checked before it waited for its turn, checked on the window as it is now.
-	if err := s.macroSendable(r, sh, cur, sendCtx); err != nil {
+	m.mu.Lock()
+	pending := max(0, time.Until(m.until))
+	m.mu.Unlock()
+	if err := s.macroSendable(r, sh, cur, sendCtx, pending); err != nil {
 		m.done()
 		// A macro that the call started has nothing to do, and ends.
 		m.finished(false)
@@ -1119,13 +1164,14 @@ func (s *Server) sendMacro(clientCtx, sendCtx context.Context, r *actRequest, sh
 		return cur, kept, &toolError{Code: "internal", Message: err.Error(), Hint: "The macro ended. Look at the window, and start the macro again if it is still needed."}
 	case line.Error != nil:
 		// Events that fail their checks are not scheduled, and a macro that has nothing else to do ends.
+		// As after a batch of act that sent nothing: a lease that the call took for its events goes back, while the
+		// macro that the call started, and has nothing to do, still keeps the window from other calls.
+		if kept && cur.Capabilities.Lease {
+			s.restoreLease(clientCtx, r.window, before, read)
+		}
 		sent = true
 		m.done()
 		m.finished(false)
-		// As after a batch of act that sent nothing: a lease that the call took for its events goes back.
-		if cur.Capabilities.Lease && s.macroOn(r.window, cur.StableID) == nil {
-			s.restoreLease(clientCtx, r.window, before, read)
-		}
 		code, message := line.Error.Code, line.Error.Message
 		if line.Timeline != nil && line.Timeline.FailedIndex != nil {
 			message = fmt.Sprintf("events[%d]: %s", *line.Timeline.FailedIndex, message)
@@ -1159,7 +1205,10 @@ func (s *Server) sendMacro(clientCtx, sendCtx context.Context, r *actRequest, sh
 			s.cancelMacro(m)
 			return cur, kept, errCancelled
 		}
-		if lock := m.finished(true); lock != nil {
+		// The deadline came first, and the macro goes on.
+		if status := m.status(); status != nil && status.State == "running" {
+			r.cutShort = true
+		} else if lock := m.finished(true); lock != nil {
 			r.handed = lock
 		}
 	}
@@ -1168,7 +1217,7 @@ func (s *Server) sendMacro(clientCtx, sendCtx context.Context, r *actRequest, sh
 
 // macroSendable checks a macro call's events against the window right before they are sent: the size that its points
 // were read at, the capability to hold, and for a call that waits for its events, the time that is left for them.
-func (s *Server) macroSendable(r *actRequest, sh *shot, cur hypr.State, sendCtx context.Context) error {
+func (s *Server) macroSendable(r *actRequest, sh *shot, cur hypr.State, sendCtx context.Context, pending time.Duration) error {
 	if sh != nil && r.macro.hasCoordinates() && cur.Size != sh.Size {
 		return &toolError{Code: "stale_shot", Message: fmt.Sprintf("the window was resized from %s to %s since shot %s", formatSize(sh.Size), formatSize(cur.Size), sh.ID),
 			Hint: hintScreenshot, ShotHint: hintScreenshotShot}
@@ -1176,11 +1225,13 @@ func (s *Server) macroSendable(r *actRequest, sh *shot, cur hypr.State, sendCtx 
 	if err := checkMacro(r.macro, sh, cur.Capabilities, r.window); err != nil {
 		return err
 	}
+	// The call waits for the macro's last event, which may be one of an earlier call.
 	if by, ok := sendCtx.Deadline(); ok && !r.macro.detach && len(r.macro.events) > 0 {
-		if need, left := r.macro.end()+macroSlack, time.Until(by); need > left {
+		last := max(r.macro.end(), pending)
+		if need, left := last+macroSlack, time.Until(by); need > left {
 			return &toolError{Code: "deadline",
-				Message: fmt.Sprintf("the events take %s, and %d ms were left for them after waiting for other calls", formatSeconds(int(r.macro.end().Milliseconds())), max(0, left.Milliseconds())),
-				Hint:    "Nothing was sent. Retry, or send the events with detach true."}
+				Message: fmt.Sprintf("the call waits for the macro's last event, %s from now, and %d ms were left after waiting for other calls", formatSeconds(int(last.Milliseconds())), max(0, left.Milliseconds())),
+				Hint:    "Nothing was sent. Send the events with detach true, or first wait for the macro with a call without events."}
 		}
 	}
 	return nil
@@ -1237,7 +1288,17 @@ func (s *Server) macroTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	}
 	p := c.startProgress(ctx, r.deadline)
 	defer p.stop()
-	return s.act(ctx, r, start, p)
+	res := s.act(ctx, r, start, p)
+	// A macro call that is cancelled leaves nothing running and nothing held, also when it was cancelled in its wait
+	// for the window or its capture, after its events had been scheduled.
+	if ctx.Err() != nil {
+		if m := r.running; m != nil {
+			s.cancelMacro(m)
+		} else if m := r.started; m != nil {
+			s.cancelMacro(m)
+		}
+	}
+	return res
 }
 
 // lockHeld is the error of a lock that a macro of another session keeps for longer than the call can wait.

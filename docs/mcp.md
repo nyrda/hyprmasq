@@ -663,18 +663,21 @@ none of the call's.
   does, with the short wait of [a game that keeps drawing](#a-game-that-keeps-drawing),
   and returns what changed. The summary counts that wait's time from the
   last event, as in `quiet 200 ms · 415 ms after the last event`: the call
-  itself took the events' time before it. Events that take longer than
-  `deadline_ms` leaves are refused before anything is sent.
+  itself took the events' time before it. It waits for the macro's last
+  event, also when that is one of an earlier call, and is refused with
+  `deadline` before anything is sent when that does not fit in
+  `deadline_ms`.
 - **`detach` true returns as the events start**, with the shot of that
   moment and without a wait for the window. `screenshot` shows the window
   while they run.
 - **A further call adds events** to the macro that runs, and a call without
-  events waits for its last event. The events of all calls go out in the
+  events waits for its last event, or returns at its deadline with the macro
+  still running. The events of all calls go out in the
   order of their times, so a release from an earlier call can come after a
   press from a later one. The calls of a session on the window take turns,
   and one that gets no turn within its `deadline_ms` fails with `deadline`.
-- **A macro call that is cancelled ends the macro**, which releases what it
-  holds and drops the events that are left.
+- **A macro call that is cancelled ends the macro**, also in its wait for the
+  window, which releases what it holds and drops the events that are left.
 - **What the events leave down stays down** after the call. The macro then
   holds it until an event of a later call releases it, until `release`, or
   until `lease-ms` have passed since this session's last `act`, `macro` or

@@ -88,6 +88,8 @@ type actRequest struct {
 	started *macroRun
 	// The window's lock, which the macro that the call ended gave back to it, see macroRun.finished.
 	handed *fileLock
+	// The deadline ended the call's wait for the macro's last event, and the macro goes on.
+	cutShort bool
 }
 
 // regionShot is the shot of a capture region, or "".
@@ -477,7 +479,10 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 				out.Wait = &waitOut{Ended: "cancelled"}
 				return s.finish(ctx, r, out, st, end, region, false, before)
 			}
-			if lock := r.running.finished(true); lock != nil {
+			if status := r.running.status(); status != nil && status.State == "running" {
+				// The deadline came first: the macro goes on, and its result says how long it has left.
+				joined, r.cutShort = false, true
+			} else if lock := r.running.finished(true); lock != nil {
 				windowLock = lock
 			}
 		}
@@ -535,7 +540,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		res := s.finish(ctx, r, out, st, end, region, applied, before)
 		return withError(res, te, out, r.batch)
 	}
-	if wait != nil && r.macro != nil && (len(r.macro.events) > 0 || joined) {
+	if wait != nil && r.macro != nil && (len(r.macro.events) > 0 || joined) && !r.cutShort {
 		wait.afterEvents = true
 	}
 	out.Wait = wait

@@ -1027,7 +1027,7 @@ static void serviceTimeline(struct state* s) {
     }
     // A stop takes the timeline's buttons with it, so it waits for those that are between two pointers, and nothing
     // more goes out meanwhile.
-    if (!t->started || t->busy || t->stopped || (t->stopRequested && between(s)))
+    if (!t->started || t->busy || t->stopped || ((t->stopRequested || s->dropCarried) && between(s)))
         return;
     // Also from a wait inside a release of what an owner holds, which sends as that owner.
     const enum owner sending = s->owner;
@@ -1043,7 +1043,8 @@ static void serviceTimeline(struct state* s) {
         t->stopAnswer    = true;
         dropTimeline(s);
     }
-    while (t->next < t->count && nowNs() >= t->start + t->items[t->next].at) {
+    // A stop that comes while the events go out, as in a round trip after one of them, stops the ones after it.
+    while (t->next < t->count && !t->stopRequested && nowNs() >= t->start + t->items[t->next].at) {
         const struct event* e = &t->items[t->next];
         // In a stream a failed event ends the timeline alone, and the batch that runs beside it keeps its own outcome.
         const typeof(failure) batch = failure;
@@ -1066,9 +1067,10 @@ static void serviceTimeline(struct state* s) {
             break;
         ++t->next;
     }
-    s->owner           = sending;
-    t->busy            = false;
-    const bool drained = s->stream && t->report && t->next == t->count && !ended(s);
+    s->owner = sending;
+    t->busy  = false;
+    // Not while buttons that the timeline let go of wait for a pointer to come up on.
+    const bool drained = s->stream && t->report && t->next == t->count && !ended(s) && !s->dropCarried;
     // An event whose press the other owner holds sends no frame, and so no ping that tells of it.
     if (drained && s->confirmed.scheduled != s->sent.scheduled && s->answered >= s->pings)
         ping(s);

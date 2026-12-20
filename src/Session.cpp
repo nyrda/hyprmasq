@@ -1133,10 +1133,12 @@ namespace hyprmasq::input {
         }
         Vector2D local;
         auto     target = surfaceAt(w, position, local);
-        // A button that is down keeps the pointer on its surface, so its release arrives there also when the pointer has
-        // no surface under it any more, as after the window shrank under it.
-        if (!target && type == EIS_EVENT_BUTTON_BUTTON && !eis_event_button_get_is_press(e))
-            target = enteredPointer.lock();
+        // A button that is down keeps the pointer on its surface, so its release arrives there, also when another
+        // surface or none is under the pointer now, as after the window shrank under it.
+        // The pointer is in it already, so no enter goes out and the point is not needed.
+        if (type == EIS_EVENT_BUTTON_BUTTON && !eis_event_button_get_is_press(e))
+            if (auto pressed = enteredPointer.lock(); pressed && !leftBehind(s->m_pointers))
+                target = pressed;
         if (!target)
             return;
         // A press brings the keyboard focus with it, right before the button, as Hyprland's click to

@@ -493,3 +493,46 @@ func TestMacroToolCanBeLeftOut(t *testing.T) {
 		t.Fatalf("%v, and without the macro tool %v", with, without)
 	}
 }
+
+func TestMacroCancelledInItsWait(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	// The call's events are scheduled, and the call is cancelled while it waits for the window: the macro ends, and
+	// what it holds is let go, as when the call is cancelled with its events.
+	e.fake.with(func() { e.fake.onWait = blockingWait(make(chan struct{})) })
+	waits := len(e.fake.requestsMatching("j/hyprmasq wait"))
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		e.waitFor(func() bool { return len(e.fake.requestsMatching("j/hyprmasq wait")) > waits })
+		cancel()
+	}()
+	e.server.macroTool(ctx, &call{args: []byte(`{"window":"0xa1","events":[[0,"key_down","w"]]}`)})
+	if _, exited := e.streams(); exited != 1 || e.server.macroOn("0xa1", "1a") != nil {
+		t.Fatal("the call that was cancelled in its wait left its macro holding")
+	}
+}
+
+func TestMacroWaitCutByTheDeadline(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	if res := e.macro(`{"window":"0xa1","detach":true,"events":[[0,"key_down","w"],[20000,"key_up","w"]]}`); res.IsError {
+		t.Fatal(text(res))
+	}
+	// A call that adds events and waits for them waits for the macro's last event, which is an earlier call's here,
+	// and is refused when that does not fit its deadline.
+	res := e.macro(`{"window":"0xa1","events":[[0,"key_down","a"],[100,"key_up","a"]]}`)
+	if errorCode(t, res) != "deadline" || !strings.Contains(text(res), "the call waits for the macro's last event") {
+		t.Fatal(text(res))
+	}
+	// A call without events whose deadline comes before the macro's last event returns with the macro running, and
+	// does not say that it waited after the last event.
+	res = e.macro(`{"window":"0xa1","deadline_ms":3000}`)
+	if res.IsError || get(t, res, "macro.state") != "running" || strings.Contains(summaryOf(t, res), "after the last event") {
+		t.Fatal(text(res))
+	}
+	if res := e.release(`{"window":"0xa1"}`); res.IsError {
+		t.Fatal(text(res))
+	}
+}
