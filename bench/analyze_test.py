@@ -466,6 +466,63 @@ class CuaResults(unittest.TestCase):
         self.assertEqual((act[0]["requested"], act[0]["attempted"], act[0]["done"]), (2, 2, 2))
 
 
+class CuaPacked(unittest.TestCase):
+    """How a run of Cua's packed tools counts, which its server lists since 0.77.0: apps, computer, browser and
+    recording, with computer's result in words alone."""
+
+    VIEW = "Current view 3 · window 104970601093280. Check the outcome before claiming success."
+
+    def calls(self, *results):
+        return report.tool_calls(server_tap(["apps", "computer", "browser", "recording"], *results))
+
+    def computer(self, actions, text, failed=False):
+        result = {"content": [{"type": "text", "text": text}, {"type": "image", "sha256": "a", "bytes": 1}]}
+        return ("computer", {"view": 2, "actions": actions}, {**result, **({"isError": True} if failed else {})})
+
+    def test_the_server_is_cuas_and_a_batchs_actions_count_but_not_what_only_waits_or_reads(self):
+        tap = server_tap(["apps", "computer"])
+        self.assertEqual(report.server_backend(tap), "cua")
+        batch = self.computer([{"set": {"row": 4, "value": "x"}}, {"expect": "Saved"}, {"key": "enter"},
+                               {"click": {"point": [5, 6]}}],
+                              "Action 1: set_value ok\nAction 2: expect ok\nAction 3: press_key ok\nAction 4: click ok\n"
+                              + self.VIEW)
+        look = ("computer", {}, {"content": [{"type": "text", "text": self.VIEW}]})
+        pick = ("apps", {"select": 7}, {"content": [{"type": "text", "text": "Selected foot (pid 7)."}]})
+        start = ("apps", {"launch": "Files"}, {"content": [{"type": "text", "text": "Selected nautilus (pid 9)."}]})
+        page = ("browser", {"action": "browser_click", "arguments": {"ref": "e1"}}, {"content": []})
+        state = ("browser", {"action": "get_browser_state", "arguments": {}}, {"content": []})
+        found = self.calls(batch, look, pick, start, page, state)
+        self.assertEqual([c["actions"] for c in found],
+                         [["set", "key", "click"], [], [], ["launch_app"], ["browser_click"], []])
+        self.assertEqual((found[0]["requested"], found[0]["attempted"], found[0]["done"]), (3, 3, 3))
+        self.assertEqual([c["window"] for c in found[:2]], ["104970601093280", "104970601093280"])
+
+    def test_a_batch_that_stopped_says_how_far_it_went_and_why(self):
+        # The guard stopped it before any input: the view no longer held.
+        stale = self.computer([{"click": {"row": 1}}], "0 of 1 steps returned OK, 1 unattempted. No actions sent.\n"
+                              "Stopped before action 1: pixels changed.\n" + self.VIEW, failed=True)
+        # Its first action failed in the app, and the rest were not sent.
+        error = self.computer([{"set": {"row": 33, "value": "m"}}, {"set": {"row": 35, "value": "p"}}, {"click": {"row": 40}}],
+                              "0 of 3 steps returned OK, 2 unattempted. Check the failed step's receipt before retrying.\n"
+                              "Action 1: run_steps: step 1 of 1 failed; 0 step(s) ran before it, 0 not run\n"
+                              "1. set_value ERROR (action): set_value: element [33] has no accessibility write route",
+                              failed=True)
+        # Three of four ran before the guard stopped the last.
+        late = self.computer([{"key": "down"}, {"key": "down"}, {"key": "enter"}, {"click": {"row": 22}}],
+                             "3 of 4 steps returned OK, 1 unattempted. Check earlier effects before retrying.\n"
+                             "Stopped before action 4: control [22] changed or is no longer visible.", failed=True)
+        # No background route to the app, which the host alone can lift.
+        route = self.computer([{"click": {"row": 6}}], "0 of 1 steps returned OK, 0 unattempted.\n"
+                              "Action 1: background_unavailable. Only the host can grant foreground input.", failed=True)
+        found = self.calls(stale, error, late, route)
+        self.assertEqual([(c["requested"], c["attempted"], c["done"]) for c in found],
+                         [(1, 0, 0), (3, 1, 0), (4, 3, 3), (1, 1, 0)])
+        self.assertEqual([(c["refused"], c["refusal_kind"]) for c in found],
+                         [(True, "stale"), (False, "error"), (True, "stale"), (True, "route")])
+        self.assertEqual(found[0]["refusals"], ["view_stale"])
+        self.assertEqual(found[3]["refusals"], ["background_unavailable"])
+
+
 class UserAndFrames(unittest.TestCase):
     """What a run did to the user beside the focus, and what its screenshots say of a window's frame."""
 

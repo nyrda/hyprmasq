@@ -29,19 +29,19 @@
 <rect x="24" y="177" width="4" height="44" class="s1" rx="2"/>
 <text x="36" y="200" class="t" font-size="13.5" font-weight="600">Cua Driver</text>
 <text x="182" y="191" class="t2" font-size="12">gpt-6.2-sol</text>
-<path d="M292 182H308.5Q311.5 182 311.5 185V189Q311.5 192 308.5 192H292Z" class="s1"/>
-<text x="319.5" y="191.5" class="t" font-size="12.5">$0.21</text>
-<path d="M480 182H576.3Q579.3 182 579.3 185V189Q579.3 192 576.3 192H480Z" class="s1"/>
-<text x="587.3" y="191.5" class="t" font-size="12.5">21</text>
-<path d="M668 182H706.6Q709.6 182 709.6 185V189Q709.6 192 706.6 192H668Z" class="s1"/>
-<text x="717.6" y="191.5" class="t" font-size="12.5">45k</text>
+<path d="M292 182H307.1Q310.1 182 310.1 185V189Q310.1 192 307.1 192H292Z" class="s1"/>
+<text x="318.1" y="191.5" class="t" font-size="12.5">$0.20</text>
+<path d="M480 182H581Q584 182 584 185V189Q584 192 581 192H480Z" class="s1"/>
+<text x="592" y="191.5" class="t" font-size="12.5">22</text>
+<path d="M668 182H712.1Q715.1 182 715.1 185V189Q715.1 192 712.1 192H668Z" class="s1"/>
+<text x="723.1" y="191.5" class="t" font-size="12.5">51k</text>
 <text x="182" y="216" class="t2" font-size="12">Opus 5.5</text>
-<path d="M292 207H365.8Q368.8 207 368.8 210V214Q368.8 217 365.8 217H292Z" class="s1"/>
-<text x="376.8" y="216.5" class="t" font-size="12.5">$0.83</text>
-<path d="M480 207H581Q584 207 584 210V214Q584 217 581 217H480Z" class="s1"/>
-<text x="592" y="216.5" class="t" font-size="12.5">22</text>
-<path d="M668 207H726.5Q729.5 207 729.5 210V214Q729.5 217 726.5 217H668Z" class="s1"/>
-<text x="737.5" y="216.5" class="t" font-size="12.5">66k</text>
+<path d="M292 207H368.1Q371.1 207 371.1 210V214Q371.1 217 368.1 217H292Z" class="s1"/>
+<text x="379.1" y="216.5" class="t" font-size="12.5">$0.86</text>
+<path d="M480 207H576.3Q579.3 207 579.3 210V214Q579.3 217 576.3 217H480Z" class="s1"/>
+<text x="587.3" y="216.5" class="t" font-size="12.5">21</text>
+<path d="M668 207H729Q732 207 732 210V214Q732 217 729 217H668Z" class="s1"/>
+<text x="740" y="216.5" class="t" font-size="12.5">69k</text>
 <line x1="24" y1="230" x2="856" y2="230" class="grid"/>
 <rect x="24" y="238" width="4" height="44" class="s3" rx="2"/>
 <text x="36" y="261" class="t" font-size="13.5" font-weight="600">hypruse</text>
