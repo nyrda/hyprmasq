@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import series
+import series_export
 
 
 def rules():
@@ -61,6 +62,27 @@ class Plan(unittest.TestCase):
         self.assertEqual(sum(1 for _ in series.planned_runs(r, s, ["one"], [1])), 2 * 2)
         main = series.dispatch_command(r, r["series"]["main"], "one", "web", r["tools"]["one"]["sets"]["web"], [1])
         self.assertFalse([a for a in main if a.startswith("--chromium-options")])
+
+    def test_a_tools_server_options_go_to_each_of_its_runs(self):
+        r = rules()
+        r["tools"]["one"]["mcp_args"] = "--legacy-mcp"
+        one = series.dispatch_command(r, r["series"]["main"], "one", "web", r["tools"]["one"]["sets"]["web"], [1])
+        two = series.dispatch_command(r, r["series"]["main"], "two", "apps", r["tools"]["two"]["sets"]["apps"], [1])
+        self.assertIn("--mcp-args=--legacy-mcp", one)
+        self.assertFalse([a for a in two if a.startswith("--mcp-args")])
+
+    def test_the_published_runs_of_a_series_lie_under_the_tools_sets_and_are_named_by_the_series(self):
+        # A series may split a set, as one with a reply of its own for a single task: the published tree, which the
+        # failure review reads, keeps the tool's sets, and a run's directory names its series.
+        r = rules()
+        r["series"]["again"] = {"tools": ["one"], "machine": "a", "reps": 1, "results": "test-again", "sets": {"one": {
+            "apps": {"tasks": ["x"]}, "reply": {"user_reply": True, "tasks": ["z"]},
+            "web": {"browser": "chromium", "tasks": ["y:v"]}}}}
+        found = series_export.results_dirs(r, "again", "one")
+        self.assertEqual([f[:3] for f in found], [("apps", "firefox", "again--x"), ("apps", "firefox", "again--z"),
+                                                  ("web", "chromium", "again--y-v")])
+        self.assertEqual([f[3] for f in found], [os.path.join(series.out_of(r["series"]["again"], "one", name), task)
+                                                 for name, task in (("apps", "x"), ("reply", "z"), ("web", "y-v"))])
 
     def test_a_tool_on_a_machine_of_its_own_dispatches_there_and_is_estimated_there(self):
         r = rules()

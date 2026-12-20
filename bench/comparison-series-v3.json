@@ -11,7 +11,7 @@
    "path": "../comparison-source-057",
    "commit": "d9fe7385ada3d70973329a678e4baa1e8c0c26dd",
    "hyprland": "0.57.2",
-   "note": "Clean detached worktree: main and forgejo-user-reply ran at 4271e6e, cua-attach at 85fce3b, computer-use-linux at a7ad504, cua-firefox-r1-clean, hypruse-v2 and hyprmasq-vm at de524fa, and hypruse-forgejo-opus-fix (1 run) at d9fe738 (identical compositor, plugin, Cua Driver, hypruse, browsers, apps and toolkits across commits)."
+   "note": "Clean detached worktree: main and forgejo-user-reply ran at 4271e6e, cua-attach at 85fce3b, computer-use-linux at a7ad504, cua-firefox-r1-clean, hypruse-v2 and hyprmasq-vm at de524fa, and hypruse-forgejo-opus-fix (1 run) at d9fe738 (identical compositor, plugin, Cua Driver, hypruse, browsers, apps and toolkits across commits). cua-0.79-sol and cua-0.79-opus ran this source with the benchmark of the branch comparison/cua-0.79, main at #172 (7fd4ae0) with Cua Driver 0.79.0 in bench/cua/default.nix and --mcp-args passed to its server: the harness of the hypruse 0.16.0 series."
   },
   "hyprland-0.57-hypruse-0.16": {
    "path": "../comparison-source-057-hypruse016",
@@ -215,6 +215,44 @@
      ]
     }
    }
+  },
+  "cua-0.79": {
+   "backend": "cua",
+   "source": "hyprland-0.57",
+   "version": "Cua Driver 0.79.0, tag cua-driver-rs-v0.79.0, commit 04de46ae4e3cba2807b107f4cf40903d6aba5bd8, served with cua-driver mcp --legacy-mcp, the full tool list that 0.56.0 served by default, with its default agent cursor overlay on (host GPU in container mode) and --grant existing-profile where the user's browser is Chromium",
+   "mcp_args": "--legacy-mcp",
+   "sets": {
+    "apps": {
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
   }
  },
  "machines": {
@@ -309,6 +347,17 @@
    },
    "time_factor": 1.0,
    "note": "machine-c-claude with its containers counted from cid 4300, apart from other jobs' default 4242 to 4245, as machine-c-codex-own: 4 containers at once, as hypruse-v2's 2 Codex and 2 Claude runs."
+  },
+  "machine-c-claude-pair": {
+   "name": "machine C (Ryzen 7 5800X3D, host GPU, rootless nspawn containers, Claude-only, two own slots)",
+   "target": "local",
+   "options": "slots=2,cid=4310,lock=/tmp/vm.lock,bin=.cache/hyprmasq-bench/harness-v3/bin,label=5800X3D",
+   "workers": 2,
+   "max_concurrent": {
+    "claude": 2
+   },
+   "time_factor": 1.0,
+   "note": "Two Claude containers counted from cid 4310, for a Claude series that runs beside a Codex series on machine-c-codex-own (cid 4300, at most 2 Codex runs): 2 Codex and 2 Claude runs at once, as in machine-c."
   }
  },
  "not_used": {
@@ -391,6 +440,20 @@
     "inkscape": 84,
     "thunderbird": 110,
     "trace:river": 46
+   },
+   "cua-0.79": {
+    "board:dnd": 94,
+    "board:pointer": 78,
+    "calc": 188,
+    "files": 88,
+    "forgejo:reacting": 180,
+    "form:25": 220,
+    "form:25-no-dropdowns": 112,
+    "form:qt-25": 91,
+    "form:qt-25-no-dropdowns": 40,
+    "inkscape": 49,
+    "thunderbird": 180,
+    "trace:river": 76
    }
   }
  },
@@ -975,6 +1038,111 @@
     }
    },
    "about": "hypruse 0.16.0 with Claude Opus 5.5 at medium effort and ToolSearch, as claude-toolsearch's hypruse runs (--no-debrief, --user-reply on Forgejo only): all 16 task units, 6 repetitions (96 runs), in image screenshot mode, on machine C's own container slots with the guard keeping other benchmark work off the machine. Replaces v3-ts-hypruse. Opus with eager MCP schemas is not rerun: the owner phases that setup out, as Claude Code defers MCP tools by default."
+  },
+  "cua-0.79-sol": {
+   "tools": [
+    "cua-0.79"
+   ],
+   "machine": "machine-c-codex-own",
+   "container": true,
+   "no_debrief": true,
+   "reps": 6,
+   "results": "comparison-2026-11-v3/cua-0.79-sol",
+   "agents": [
+    "codex:gpt-6.2-sol@medium"
+   ],
+   "sets": {
+    "cua-0.79": {
+     "apps": {
+      "tasks": [
+       "form:25",
+       "form:25-no-dropdowns",
+       "form:qt-25",
+       "form:qt-25-no-dropdowns",
+       "files",
+       "inkscape",
+       "thunderbird"
+      ]
+     },
+     "forgejo": {
+      "user_reply": true,
+      "tasks": [
+       "forgejo:reacting"
+      ]
+     },
+     "firefox": {
+      "browser": "firefox",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     },
+     "chromium": {
+      "browser": "chromium",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     }
+    }
+   },
+   "about": "Cua Driver 0.79.0 with GPT-6.2 Sol at medium effort in rootless NixOS containers with host GPU on machine C: all 16 task units, 6 repetitions (96 runs), --user-reply on Forgejo only, as the Sol runs of main, forgejo-user-reply and cua-firefox-r1-clean that it replaces, without the debrief. Its server runs with --legacy-mcp."
+  },
+  "cua-0.79-opus": {
+   "tools": [
+    "cua-0.79"
+   ],
+   "machine": "machine-c-claude-pair",
+   "container": true,
+   "tool_search": true,
+   "no_debrief": true,
+   "reps": 6,
+   "agents": [
+    "claude:claude-opus-5-5@medium"
+   ],
+   "results": "comparison-2026-11-v3/cua-0.79-opus",
+   "sets": {
+    "cua-0.79": {
+     "apps": {
+      "user_reply_tasks": [
+       "forgejo:reacting"
+      ],
+      "tasks": [
+       "form:25",
+       "form:25-no-dropdowns",
+       "form:qt-25",
+       "form:qt-25-no-dropdowns",
+       "files",
+       "inkscape",
+       "thunderbird",
+       "forgejo:reacting"
+      ]
+     },
+     "firefox": {
+      "browser": "firefox",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     },
+     "chromium": {
+      "browser": "chromium",
+      "tasks": [
+       "board:dnd",
+       "board:pointer",
+       "trace:river",
+       "calc"
+      ]
+     }
+    }
+   },
+   "about": "Cua Driver 0.79.0 with Claude Opus 5.5 at medium effort and ToolSearch, as claude-toolsearch's Cua Driver runs that it replaces (--no-debrief, --user-reply on Forgejo only): all 16 task units, 6 repetitions (96 runs). Its server runs with --legacy-mcp."
   }
  },
  "analysis": {

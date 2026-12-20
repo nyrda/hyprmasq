@@ -212,13 +212,14 @@ What stays different from the real machine, and whether it matters, is in [capab
 documentation sets it up on Linux and Hyprland, for comparing the two on the whole suite. The task, its VM, its
 grading and the measures are the same: only the desktop tool differs.
 
-- **Release:** Cua Driver 0.56.0, tag `cua-driver-rs-v0.56.0`, commit `9c75001355f777c102c7eea66b14c0a45868153d`, from
-  the tag's source, unchanged ([cua/default.nix](cua/default.nix)) — upgraded from v2's `0.42.1`. The driver is built
+- **Release:** Cua Driver 0.79.0, tag `cua-driver-rs-v0.79.0`, commit `04de46ae4e3cba2807b107f4cf40903d6aba5bd8`, from
+  the tag's source, unchanged ([cua/default.nix](cua/default.nix)). v3's first Cua runs had `0.56.0` and v2's
+  `0.42.1`. The driver is built
   by Cua's own Nix package with the features of its Linux release binary (`portal-input`), the plugin with CMake as its
   README builds it, with `-DCUA_HYPRLAND_INPUT=ON` as its release build kit builds it, against the guest's Hyprland and
   with Hyprland's compiler, and its CTest suite passes.
-- **Hyprland 0.57.2 & container mode:** `0.56.0` supports Hyprland 0.57.2 directly (fixing `0.42.1`'s missing `id` IPC
-  field). With `--container`, `run.py` runs the guest in a rootless `systemd-nspawn` container sharing the host GPU
+- **Hyprland 0.57.2 & container mode:** since `0.56.0` it supports Hyprland 0.57.2 directly (fixing `0.42.1`'s missing
+  `id` IPC field). With `--container`, `run.py` runs the guest in a rootless `systemd-nspawn` container sharing the host GPU
   (`/dev/dri`) over a Unix socket instead of a KVM VM, keeping Cua Driver's default agent cursor overlay enabled and
   eliminating v2's VM AT-SPI slowdown. Without `--container`, VMs still pass `--no-overlay` because software-compositing
   its full-screen layer surface burns >2 CPUs.
@@ -231,6 +232,13 @@ grading and the measures are the same: only the desktop tool differs.
   (its skill's `LINUX.md`), the session's variables, and `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, as the VM is
   offline (its guide's Telemetry). It runs in Cua's default `standard` permission mode. The agent knows the server as
   `cua-driver`, the name in Cua's table of harnesses.
+- **Tool list:** since 0.77.0 a bare `cua-driver mcp` lists four packed tools on Linux, `apps`, `computer`, `browser`
+  and `recording`, in place of the full list. `apps` lists and selects only apps with a window on a shown workspace
+  (`list_windows` with `on_screen_only`, its `live/apps.rs`), so an agent cannot select a task's window on its hidden
+  workspace with them, and `computer` sends every action in the one delivery mode its host chose. `run.py --mcp-args`
+  reaches the server, and the comparison runs it with `--mcp-args=--legacy-mcp`, Cua's option for the full tool list
+  that 0.56.0 listed by default, which the rest of its skill is written for. `report.py` reads the packed tools'
+  calls too: the actions of a `computer` batch, how far it went, and its guard's stops as stale targets.
 - **Skill:** the skill pack as `cua-driver skills install` installs it on Linux, the release's `Skills/cua-driver`
   without the other platforms' guides, in an agent home of the run's own, and named at the start of the prompt, as
   the [laptop's runs](laptop/README.md) did. Claude Code gets `CLAUDE_CONFIG_DIR` with `skills/cua-driver`, its Skill
@@ -1061,8 +1069,8 @@ python3 bench/startcheck.py --tool cua --series main --source ../hyprland-0.56 -
 ## The comparison series
 
 [comparison-series-v3.json](comparison-series-v3.json) holds the rules of the current v3 comparison (Hyprland 0.57.2,
-Opus 5.5 and GPT-6.2 Sol, rootless GPU containers for hyprmasq, Cua Driver 0.56.0 and hypruse 0.16.0 (0.15.1 in its
-first series), KVM VMs on the same machine C for computer-use-linux 0.7.59 plus a 1-round `hyprmasq-vm` calibration). Pass `--rules
+Opus 5.5 and GPT-6.2 Sol, rootless GPU containers for hyprmasq, Cua Driver 0.79.0 (0.56.0 in its first series) and
+hypruse 0.16.0 (0.15.1 in its first series), KVM VMs on the same machine C for computer-use-linux 0.7.59 plus a 1-round `hyprmasq-vm` calibration). Pass `--rules
 bench/comparison-series-v3.json` to `series.py`. [comparison-series.json](comparison-series.json) holds the frozen v2
 rules (Hyprland 0.56.2 VMs, Sonnet 5.5 and GPT-6.1 Terra) described below: the tools with their versions and commits,
 the models and efforts, the prompt, the sets of tasks, the series with their machine and repetitions, the workers, the
@@ -1093,10 +1101,13 @@ with `main`). To export v3 from raw results, assemble a symlink tree per setup e
 where a replacement slice ran on a later harness commit with identical tool/compositor binaries).
 
 The published headline is GPT-6.2 Sol and Opus 5.5 with `ToolSearch`, Claude Code's default deferred tool loading:
-`main`, `forgejo-user-reply`, `cua-firefox-r1-clean` and `computer-use-linux` for Sol, `claude-toolsearch` and
+`main`, `forgejo-user-reply` and `computer-use-linux` for Sol, `claude-toolsearch` and
 `claude-toolsearch-cul` for Opus, and hypruse 0.16.0's own series: `hypruse-0.16-sol` (round 1) and
 `hypruse-0.16-sol-rest` (rounds 2 to 6) for Sol, and `hypruse-0.16-opus` for Opus with `ToolSearch`, which ran on
 container slots of their own (cid 4300) while a guard outside the series kept other benchmark work off machine C.
+Cua Driver's rows are those of its own series too, `cua-0.79-sol` and `cua-0.79-opus` of 20 December 2026 with
+Cua Driver 0.79.0, which replace its 0.56.0 runs of `main`, `forgejo-user-reply`, `cua-firefox-r1-clean` and
+`claude-toolsearch`: see [Refreshing a tool's rows](#refreshing-a-tools-rows).
 Each `v3-TOOL` dataset joins a tool's Sol export with its Opus export, as their `tool_search` setting differs, and
 names each run by its series. The Opus runs with eager MCP schemas of `main`, `forgejo-user-reply`,
 `computer-use-linux` and `hypruse-v2` are superseded and kept, with the Sol runs beside them, as `v3-eager-TOOL`,

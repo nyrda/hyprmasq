@@ -158,6 +158,9 @@ def dispatch_command(rules, series, tool, set_name, spec, reps, build_only=False
         command += ["--user-reply-task", task]
     if series.get("chromium_options"):
         command += ["--chromium-options=" + series["chromium_options"]]
+    # The options a tool's MCP server runs with in every series, as Cua Driver's --legacy-mcp.
+    if rules["tools"][tool].get("mcp_args"):
+        command += ["--mcp-args=" + rules["tools"][tool]["mcp_args"]]
     if build_only:
         command += ["--reps", "0"]
     else:
