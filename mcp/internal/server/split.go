@@ -101,6 +101,8 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 	head := *r
 	head.batch = r.batch[:k]
 	actions, cur, err := s.send(ctx, sendCtx, &head, translateBatch(head.batch, c.sh), c.sh, c.st, c.start, c.p, c.locale)
+	// The presses that a macro swallowed are the call's, whichever part sent them.
+	r.swallowed = head.swallowed
 	actions.Total = len(r.batch)
 	out.Actions = actions
 	applied := actions.Delivery != "none"

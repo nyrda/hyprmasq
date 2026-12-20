@@ -105,10 +105,11 @@ with subtest("popups outside the window are captured and get pointer input"):
     reply = json.loads(hypr(f"-j hyprmasq screenshot {popout} /tmp/hm-p-bad.png 400 300 10 10 popups"))
     assert not reply["ok"] and reply["code"] == "invalid_arguments" and "outside" in reply["error"], reply
 
-    # The pointer region covers the window and the rest of its monitor right of and below it.
+    # The pointer's regions cover the window and the area right of and below it, as wide and high as its monitor, which
+    # is 640 by 480.
     popout_path = open_socket(popout)
     alice(f"hyprmasq-focus-probe regions {shlex.quote(popout_path)} 500 > /tmp/hyprmasq-p-regions.log")
-    assert machine.succeed("cat /tmp/hyprmasq-p-regions.log") == "pointer 0 0 300 200, 300 0 240 200, 0 200 540 180\n"
+    assert machine.succeed("cat /tmp/hyprmasq-p-regions.log") == "pointer 0 0 300 200, 300 0 640 200, 0 200 940 480\n"
     # A click on the part of the popup outside the window reaches the popup, at its own coordinates.
     offset = log_size("p-popout")
     send(popout_path, "move", 330, 220, "click")
@@ -224,16 +225,10 @@ with subtest("a region with popups can start above and left of the window"):
     assert status == 2 and result["delivery"] == "none" and result["error"]["code"] == "invalid_arguments", (status, result)
     assert "-20,-10 is outside the pointer regions, which span 0,0 to " in result["error"]["message"], result
 
-with subtest("the pointer device follows resizes and moves"):
+with subtest("the pointer device follows resizes, and a move leaves it"):
     def regions_line(address):
-        (x, y), (width, height) = geometry(address)
-        right, bottom = max(width, 640 - x), max(height, 480 - y)
-        parts = [f"0 0 {width} {height}"]
-        if right > width:
-            parts.append(f"{width} 0 {right - width} {height}")
-        if bottom > height:
-            parts.append(f"0 {height} {right} {bottom - height}")
-        return "pointer " + ", ".join(parts)
+        _, (width, height) = geometry(address)
+        return f"pointer 0 0 {width} {height}, {width} 0 640 {height}, 0 {height} {width + 640} 480"
 
     def configures():
         return int(machine.succeed("grep -c 'configured hm-p-popout' /tmp/hyprmasq-p-popout.log"))
@@ -248,10 +243,10 @@ with subtest("the pointer device follows resizes and moves"):
     time.sleep(0.3)
     dispatch(f"hl.dsp.window.move({{ x = 150, y = 120, {window} }})")
     wait_for("move", lambda: client("hm-p-popout")["at"] == [150, 120])
-    moved = regions_line(popout)
     machine.wait_until_fails("pgrep -f 'hyprmasq-focus-probe [r]egions'", timeout=10)
     lines = machine.succeed("cat /tmp/hyprmasq-p-regions-follow.log").splitlines()
-    assert lines == [before, "pointer removed", resized, "pointer removed", moved], (lines, before, resized, moved)
+    # The regions follow the window's size and its monitor's, not its position, so the move replaces nothing.
+    assert lines == [before, "pointer removed", resized] and before != resized, (lines, before, resized)
     # Input reaches the parts of the window that only exist since the resize, once the probe has drawn them.
     wait_for("the probe drawn at its new size", lambda: configures() > configured, timeout=10)
     time.sleep(0.5)

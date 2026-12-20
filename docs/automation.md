@@ -305,6 +305,7 @@ processed them.
 
 ```text
 hyprmasq-input --socket PATH [OPTIONS] ACTION...
+hyprmasq-input --socket PATH --stream [OPTIONS]
 hyprmasq-input --help | --version
 ```
 
@@ -313,6 +314,7 @@ hyprmasq-input --help | --version
 | `--socket PATH` | The socket that `eis open` printed. Required. |
 | `--no-pace` | Leave out the delays that pace input like a person's. `sleep`, `<wait:MS>`, `<settle>` and `sync` still wait, and `hold` still holds. |
 | `--json` | Print the outcome as one JSON object on stdout. |
+| `--stream` | Take batches of actions as lines on stdin, and stay connected between them. See [Streams](#streams). |
 | `--budget MS` | Refuse the actions, before sending anything, if at their pace they cannot end within MS (0 to 3600000) of the start. |
 | `--locale NAME` | The target application's locale, such as `pt_BR.UTF-8`, whose Compose table types characters that have no key of their own. Default: the sender's own locale. |
 | `-h`, `--help` | Show help and exit. |
@@ -332,9 +334,11 @@ Options come before the first action.
 | `key CODE` | Press and release a Linux evdev key code, such as `28` for Enter. |
 | `keys CHORD [REPEAT]` | Press the keys of CHORD together, such as `ctrl+shift+t` or `enter`, 1 to 500 times. |
 | `hold CHORD MS` | Press the keys of CHORD, keep them pressed for 0 to 3600000 ms, counted from the press of the last key, and release them. An app repeats a held key by itself, at the rate of your keyboard settings. |
+| `keydown CHORD`, `keyup CHORD` | Press the keys of CHORD in order, or release them in reverse. They stay down across the actions between, as Space does around a drag that pans. |
 | `type TEXT` | Type text, with [key tags](#key-tags) for keys and waits. |
 | `text TEXT` | Type TEXT literally, without tags or escapes. |
 | `sleep MS` | Wait 0 to 3600000 ms. |
+| `at MS EVENT` | Schedule EVENT for MS ms after the start, 0 to 3600000, beside the actions that run in order. See [Scheduled events](#scheduled-events). |
 | `sync MIN MAX` | Once the plugin has processed the N actions before it, print `{"sync":N}` and wait for a line with N on stdin, at least MIN and at most MAX ms (0 ≤ MIN ≤ MAX ≤ 3600000). Lets the caller wait for the window between two actions without ending the run. The line can say `N locked`, which tells a `look` with the button `auto` that the window's app has the pointer locked. |
 
 Buttons are `left`, `right`, `middle` or an evdev code such as `0x113`. Key
@@ -352,6 +356,7 @@ hyprmasq-input --socket "$socket" path 2 50 50 300 50 wheel 0 3
 hyprmasq-input --socket "$socket" path 4 20 200 120 60 220 60 320 200 left
 hyprmasq-input --socket "$socket" hold shift+right 1500
 hyprmasq-input --socket "$socket" move 640 360 look 300 0 right
+hyprmasq-input --socket "$socket" keydown space path 2 100 100 300 200 keyup space
 ```
 
 **Checks.** Every action is checked before anything is sent: the syntax
@@ -385,10 +390,147 @@ send it, so `hyprmasq-input` paces its input unless `--no-pace` is given:
 | Paths | steps of at most 10 logical pixels, 10 ms apart. A path takes 21 to 2000 steps by its length, so they are shorter under 210 pixels and longer over 20000, and at least one per segment. |
 | Looks | the steps of a path as long as the look turns, 10 ms apart, the first at once. A button is held from 50 ms before the first step until 50 ms after the last. |
 
-**Releases.** `hyprmasq-input` leaves nothing pressed. After a failure, and on
-SIGINT or SIGTERM, it releases every button and key it holds and exits within
-about a second. If a sender exits without releasing, the plugin releases for
-it.
+**Releases.** `hyprmasq-input` leaves nothing pressed. What `down` or
+`keydown` pressed and no `up` or `keyup` released comes up after the last
+action. A hold lasts until its own release: a chord or a click of a later
+action that presses the held key or button again sends no press and no
+release of it, so `keydown shift keys shift+a keys b keyup shift` types `AB`.
+A second `keydown` or `down` of something held changes nothing, and one
+`keyup` or `up` releases it. A `keyup` or an `up` of what is not held sends
+nothing. After a failure, and on SIGINT or SIGTERM, it releases every button
+and key it holds and exits within about a second. If a sender exits without
+releasing, the plugin releases for it.
+
+### Scheduled events
+
+The actions of a run go out one after the other, each when the one before it
+has ended. `at MS EVENT` puts an event on a clock instead: it goes out MS ms
+after the run started, whatever the actions do meanwhile. So a key can stay
+down while a view turns, a button can be held for a set time, and a drag can
+rest on its way:
+
+```sh
+# Walk forward for 3 s, and turn for 2 s of them.
+hyprmasq-input --socket "$socket" at 0 keydown w at 500 look 600 0 2000 at 3000 keyup w
+# Press the left button for a second.
+hyprmasq-input --socket "$socket" move 200 120 at 0 down left at 1000 up left
+# Drag to the edge of a list, rest there for 1.5 s while it scrolls, and drop.
+hyprmasq-input --socket "$socket" at 0 move 150 80 at 50 down left \
+    at 100 move 150 390 400 at 2000 move 150 300 300 at 2400 up left
+```
+
+| Event | Meaning |
+| --- | --- |
+| `keydown CHORD`, `keyup CHORD` | The keys of CHORD go down in order at that time, or come up in reverse. |
+| `down BUTTON`, `up BUTTON` | The button goes down or up where the pointer is. |
+| `move X Y [MS] [in W H]` | Without MS, the pointer jumps to X,Y. With MS, it glides there in MS ms from where the scheduled move before it ended, in steps 10 ms apart. The first scheduled move takes no MS. With `in W H`, the move goes out only while the window is W by H logical pixels, see below. |
+| `look DX DY [MS]` | Turn by DX,DY as [relative motion](#relative-motion), in steps 10 ms apart, for MS ms or else as long as the action `look` takes. It holds no button: schedule a `down` for one. |
+| `wheel DX DY` | Whole notches, 20 ms apart, the first at that time. |
+| `scroll DX DY` | A smooth scroll. |
+
+The scheduled events may come in any order and between the actions on the
+command line. Those of one time go out in the order they are written. The run
+ends when the actions have ended and the last scheduled event has gone out,
+and 20 ms after the last scheduled wheel notch, as for `wheel`.
+Scheduled events get no pacing: they go out at their times, also with
+`--no-pace`, and a press is not held back for the motion before it. A move or
+a look that starts before the scheduled move or look before it has ended is
+refused, as the pointer is one. An event comes late when the plugin is busy,
+and by as long as a pointer that a resize replaced takes to come back. Such a
+resize leaves the scheduled events their keys, and their buttons too while the
+window has them down, and loses a motion that was on its way.
+
+A point is a place in the window as it was when the point was read, as from a
+screenshot, and a resize lays a window out anew. `in W H` names the window's
+size at that time, in whole logical pixels: `size` of [`state`](#window-state),
+rounded down. When the window has another size by the time the move is due,
+the move is skipped, and so are the scheduled presses and scrolls after it,
+which would land where the pointer was left. Keys, releases, looks and the
+actions go on, and a later move whose size is the window's puts the pointer in
+place again. The outcome counts the skipped events in `timeline.skipped`. A
+window that only moves keeps its size, so nothing is skipped.
+
+The scheduled events and the actions each release only what they pressed
+themselves. While one of them holds a key or a button, the other one's press
+of it is not sent, as the app has it down already, and neither is its release,
+which waits for the holder's. So a Shift that is scheduled from 0 to 600 ms
+stays down through a `keys shift+a` of the actions. A press of the actions
+that was not sent is counted in the outcome's `timeline.swallowed`: a `click`
+while a scheduled `down` holds its button is no click to the app. A scheduled
+press of what the actions hold is not counted, since its key or button stays
+down until both let go. The pointer is one too, so a
+`move` of the actions during a scheduled drag moves the drag. What the
+scheduled events still hold after the last of them comes up at the end of the
+run.
+
+### Streams
+
+With `--stream`, `hyprmasq-input` takes no actions on its command line. It
+connects, prints `{"ready":true}`, and then runs batches that it reads from
+stdin, one line each, until stdin ends. It stays connected between them, so
+what the scheduled events hold stays down from one batch to the next. This is
+how `hyprmasq-mcp` runs a macro, and how a script holds a button while it
+looks at the window and decides where to go:
+
+```sh
+exec 3> >(hyprmasq-input --socket "$socket" --stream)
+echo 'run 1 - at 0 move 150 80 at 50 down left at 100 move 150 390 300' >&3
+sleep 0.5
+hyprctl hyprmasq screenshot "$addr" /tmp/mid-drag.png
+echo 'run 2 - at 0 move 420 300 300 at 400 up left' >&3
+sleep 0.5
+exec 3>&-
+```
+
+The sender's stdin has to end for the stream to end, so the script keeps the
+only descriptor that writes to it. The second glide starts after the first
+has ended, or it would be refused.
+
+| Line on stdin | Meaning |
+| --- | --- |
+| `run ID BUDGET ACTION...` | Run a batch. ID is a number that the batch's outcome repeats. BUDGET is its `--budget` in milliseconds, counted from when the line is taken, or `-` for none. |
+| `cancel` | End the batch that runs. Its actions release what they hold, and its outcome is `cancelled`. The scheduled events go on. A `cancel` that comes before the batch of the `run` line before it has started cancels that batch whole: it sends nothing and schedules nothing. |
+| `stop` | Drop the scheduled events that are left, also those of a `run` line before it whose batch has not started yet, and release what they hold. A button that a resize is just moving to a new pointer comes up once that pointer has it, and the stop is answered then. |
+| `N` or `N locked` | The answer to a `sync`, as without a stream. |
+
+The words of a `run` line are parted by single spaces. In a word, `\s` is a
+space, `\n`, `\t` and `\r` a line break, a tab and a carriage return, `\\` a
+backslash, and `\0` alone the empty word. One batch runs at a time: a `run`
+that comes while another runs is answered with `{"refused":LINE}`. So is a
+line of more than 8 MiB or with a NUL byte in it, with its first 80 bytes as
+LINE, and nothing of it runs. The scheduled events that still wait are a
+million at most, and a batch that would exceed that is refused with
+`invalid_arguments`.
+
+The outcome of a batch is one line, the object that `--json` prints with its
+`id`. A batch ends when its actions have ended, and does not wait for its
+scheduled events: their times count from when the batch is taken, and they go
+out beside the batches after it. A batch that fails its checks sends nothing
+and leaves the stream as it was. The exit status is 0 when stdin ended or a
+signal came, 1 when the connection ended the stream or could not be made, and
+2 or 3 for options that are not valid or input that the plugin refuses, as
+without a stream.
+
+In a stream, `timeline` tells of the scheduled events of every batch so far:
+
+| Member | Meaning |
+| --- | --- |
+| `total`, `done` | The scheduled events, without those that a `stop` or a failure dropped, and those that the plugin confirmed whole. |
+| `pending` | The events, as they go out in frames, that are still to come. |
+| `heldKeys`, `heldButtons` | How many keys and buttons the scheduled events hold. |
+| `failedIndex` | In a batch's outcome, the index of its scheduled event that failed its check, or `null`. |
+| `swallowed`, `skipped` | As without a stream, counted from the stream's start. |
+| `error` | `{"code","message"}` when an event could not be sent, which drops the events that are left and releases what they hold. |
+
+Besides the outcomes, the stream prints a line `{"timeline":{…}}` whenever the
+last scheduled event has gone out and the plugin has confirmed it, with
+`"stopped":true` after a `stop`. A move that takes time starts where the
+scheduled move before it ended, also one of an earlier batch. When the
+connection ends the stream, as when the window closes, the plugin pauses
+input or a resize replaces the pointer and a scheduled button did not outlast
+it, its last line is `{"ended":CODE}`, with `disconnected`, `input_paused`, `device_replaced` or
+`stalled`. The end of stdin, a signal and the end of the connection each
+release everything.
 
 ### Key tags
 
@@ -430,11 +572,12 @@ line on stdout is one object:
 
 | Field | Meaning |
 | --- | --- |
-| `done`, `total` | Actions the plugin confirmed, and the number of actions. |
-| `failedIndex` | 0-based index of the failed action, or `null`. |
+| `done`, `total` | Actions the plugin confirmed, and the number of actions. Scheduled events do not count, see `timeline`. |
+| `failedIndex` | 0-based index of the failed action, or `null`, also when only a scheduled event failed. |
 | `delivery` | `none`: nothing arrived. `complete`: everything was processed. `partial`: actions before `failedIndex` were processed, the failed one maybe in part, later ones not sent. `uncertain`: the connection ended before the plugin took everything sent. |
 | `progress` | For a failed `keys`, `type` or `text`, `{"keys":N}`: the key presses the plugin processed, or with delivery `uncertain`, the key presses sent, some of which may not have arrived. |
-| `paceMs` | With `--budget`: how long the actions take at least at their pace. |
+| `paceMs` | With `--budget`: how long the actions take at least at their pace, or until the last scheduled event, whichever is longer. |
+| `timeline` | With scheduled events: `{"total","done","failedIndex","swallowed","skipped"}`. `total` is their number and `done` those that the plugin confirmed whole, also the skipped ones. `failedIndex` is the 0-based index, among the scheduled events in the order they are written, of the one that failed its check, or `null`. `swallowed` counts the presses that were not sent because the other of the actions and the scheduled events held the key or the button. `skipped` counts the moves that were not sent because the window no longer had the size they name, each step of a move that takes time, and the presses and scrolls after them. |
 | `compose` | `{"locale":L,"requested":R}` when a character was typed through Compose, otherwise `null`. |
 | `error` | `{"code","message"}` or `null`. |
 
@@ -465,8 +608,23 @@ pointer, whose first region is the window at its logical size from 0,0, and a
 keyboard with the keymap of Hyprland's active keyboard. The pointer device
 also sends relative motion for a sender that binds the seat's relative pointer
 capability, see [Relative motion](#relative-motion). One sender is
-connected at a time, and a new one replaces the previous one. The pointer device
-is replaced when the window moves or resizes. Reconnect after a keymap
+connected at a time, and a new one replaces the previous one. The pointer's
+other regions reach right of and below the window, as far as its monitor is
+wide and high. The pointer device is replaced when the window is resized, or
+moves to a monitor of another size. Input that was on its way to the old one
+is dropped. The buttons that the sender holds stay down, and the new device's
+name ends in `buttons kept`: its sender presses them on it again, which the
+plugin takes for nothing new, and releases them when it likes. The pointer
+stays on the window, as near to its place as the new size lets it, and so
+does a pointer lock. The buttons are kept only while the window has all of
+them down. They come up, and the new device's name says nothing of them, when
+the resize cancels a private drag, when the pointer's return to your window
+on the same connection has released them, and when a press or a release was
+on its way.
+`hyprmasq-input` carries on for its [scheduled events](#scheduled-events)
+on a device that kept the buttons, and ends them otherwise. Its actions stop, with
+`unconfirmed`, when they held a button or had input on its way. A window that
+moves on its monitor keeps its pointer device. Reconnect after a keymap
 change. When the plugin refuses input to the window, it offers a seat without
 capabilities instead, named `hyprmasq refused <code>: <message>`, such as
 `hyprmasq refused hook_held: another plugin hooks …`, and closes the

@@ -293,7 +293,7 @@ var dragReasons = map[string]string{
 	"no_target":    "it ended outside the window, where it can drop nothing: it drops only within this window",
 	"user_input":   "the user's own input reached the app, which ends the drag first",
 	"sender_gone":  "the input ended before the button's release",
-	"window_moved": "the window moved or was resized during it",
+	"resized":      "the window was resized, or moved to a monitor of another size, during it",
 	"other_window": "input went to another window of the same app during it",
 	"timeout":      "it got no input for 10 seconds",
 }

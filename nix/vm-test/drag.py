@@ -242,6 +242,27 @@ with subtest("a private drag ends when its source, data device, window, socket o
     close_probe(address)
     assert snapshot() == expected
 
+with subtest("a resize cancels a private drag, and its scheduled button is not pressed again on the new pointer"):
+    # A scheduled press starts the drag. Floating the window resizes it, which cancels the drag and replaces the
+    # pointer. A resize keeps the buttons of scheduled events down, but not the one that a drag had: the window does
+    # not have it down any more, so the sender is told that it lost it and presses nothing again.
+    expected = snapshot()
+    address, path = dnd_probe("dnd-resized", "hm-dnd-resized")
+    run_input_background("hm-dnd-resized", path, "at", 0, "move", 50, 100, "at", 100, "down", "left", "at", 200, "move", 90, 100, "at", 300, "move", 150, 100,
+                         "at", 400, "move", 250, 100, "at", 500, "move", 300, 100, "at", 6000, "up", "left")
+    wait_dnd("dnd-resized", "drag enter sub")
+    presses, size = dnd_events("dnd-resized").count("button 272 1"), geometry(address)[1]
+    dispatch(f'hl.dsp.window.float({{ action = "on", window = "address:{address}" }})')
+    wait_for("the probe resized", lambda: geometry(address)[1] != size)
+    wait_for("resized", lambda: drag_record(address)["phase"] == "cancelled", timeout=10)
+    assert drag_record(address) == cancelled_record(1, "resized"), drag_record(address)
+    status, result = input_result("hm-dnd-resized")
+    assert status == 1 and result["error"]["code"] == "unconfirmed" and "replaced a device" in result["error"]["message"], result
+    events = dnd_events("dnd-resized")
+    assert events.count("button 272 1") == presses and "drag drop" not in events, events
+    close_probe(address)
+    assert snapshot() == expected
+
 with subtest("a dropped private drag outlives its sender until the destination finishes, or it gives up"):
     # The destination finishes 1.5 s after the data, while the sender has long exited.
     address, path = dnd_probe("dnd-late", "hm-dnd-late", "finish=late")

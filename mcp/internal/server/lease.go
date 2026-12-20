@@ -97,6 +97,13 @@ func (s *Server) releaseTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	if err != nil {
 		return simpleError(err)
 	}
+	// The macro goes first, so that the app sees its keys and buttons come up while the window still has the focus.
+	macro := s.macroOn(window, st.StableID)
+	if macro != nil {
+		macro.end("released")
+		// Its locks are back when the call returns, so that the next call on its app finds none.
+		macro.waitClosed()
+	}
 	released := false
 	if st.Socket != nil {
 		// release ends the window's lease, whichever session renewed it last.
@@ -113,10 +120,16 @@ func (s *Server) releaseTool(ctx context.Context, c *call) *mcp.CallToolResult {
 			out.Summary = "lease of another session released; " + window + " stays open"
 		}
 	}
+	if macro != nil {
+		out.Macro = true
+		out.Summary = "macro ended, and what it held was let go; " + out.Summary
+	}
 	return newResult(out, out.resultText, nil, "")
 }
 
 type releaseOut struct {
 	resultText
 	Released bool `json:"released"`
+	// The session had a macro on the window, which the release ended.
+	Macro bool `json:"macro,omitempty"`
 }

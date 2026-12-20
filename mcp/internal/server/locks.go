@@ -36,11 +36,20 @@ func acquireLock(ctx context.Context, lock lockFile) (*fileLock, error) {
 	for {
 		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
+			// The note is its holder's: one that a macro left behind, as of a server that was killed, tells nothing of
+			// this holder.
+			f.Truncate(0)
 			return &fileLock{file: f}, nil
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
 			f.Close()
 			return nil, err
+		}
+		// A macro keeps its locks for as long as it lives, which a call that cannot wait that long does not wait for.
+		by, _ := ctx.Deadline()
+		if held := readNote(f, by); held != nil {
+			f.Close()
+			return nil, held
 		}
 		select {
 		case <-ctx.Done():

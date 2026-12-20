@@ -473,6 +473,10 @@ func (s *Server) screenshotTool(ctx context.Context, c *call) *mcp.CallToolResul
 		out.Summary += fmt.Sprintf(" · zoom of %s at %s,%s %s×%s", asked.Shot, formatNumber(asked.X), formatNumber(asked.Y), formatNumber(asked.Width), formatNumber(asked.Height))
 	}
 	out.Summary += fmt.Sprintf(" · window %s %s", args.Window, formatSize(sh.Size))
+	// A shot of a window with a macro is how an agent looks at it while the macro runs or holds something.
+	if out.Macro = s.macroStatus(args.Window, st.StableID); out.Macro != nil {
+		out.Summary += " · " + out.Macro.text()
+	}
 	// A zoom's line is where an agent reads the coordinates for its next act, which takes them as they are.
 	if asked != nil {
 		out.Summary += fmt.Sprintf(" · act takes %s's own pixels", sh.ID)
@@ -493,6 +497,8 @@ type screenshotOut struct {
 	Shot *shotOut `json:"shot"`
 	// Windows that the input of earlier acts opened after those acts had returned, which no result has reported yet.
 	LateWindows []newWindowOut `json:"late_windows,omitempty"`
+	// The macro of this session on the window, or one that ended since the window's last result. See macro.go.
+	Macro *macroOut `json:"macro,omitempty"`
 }
 
 // parseCapture reads act's capture argument: "changes", the default, "window", "none", or a region object.

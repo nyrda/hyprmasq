@@ -56,17 +56,18 @@ namespace hyprmasq::input {
         // The most presses whose serials a session keeps, see SSession::rememberPress.
         constexpr size_t MAX_PRESS_SERIALS = 8;
 
-        // The pointer device's regions in window-local logical pixels: the window, then the rest of the bounding box of
-        // the window and its monitor right of and below it. libeis region offsets are unsigned, so the parts left of or
-        // above the window are left out, and window-local coordinates stay the device's coordinates.
+        // The pointer device's regions in window-local logical pixels: the window, then the area right of and below it,
+        // as wide and as high as the window's monitor, which holds every point of that monitor wherever on it the window
+        // is. So the regions follow the window's size and its monitor's, not its position, and a window that moves
+        // keeps its pointer device and the buttons that the sender holds. libeis region offsets are unsigned, so the
+        // parts left of or above the window are left out, and window-local coordinates stay the device's coordinates.
         std::vector<SPointerRegion> pointerRegions(const PHLWINDOW& w) {
             const auto     size  = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
             const uint32_t width = std::max(1.0, size.x), height = std::max(1.0, size.y);
             uint32_t       right = width, bottom = height;
             if (const auto monitor = w->m_monitor.lock()) {
-                const auto far = monitor->m_position + monitor->m_size - w->position(Desktop::View::IGeometric::GEOMETRIC_GOAL);
-                right          = std::clamp(std::ceil(far.x), sc<double>(width), 1e6);
-                bottom         = std::clamp(std::ceil(far.y), sc<double>(height), 1e6);
+                right  = std::clamp(width + std::ceil(monitor->m_size.x), sc<double>(width), 1e6);
+                bottom = std::clamp(height + std::ceil(monitor->m_size.y), sc<double>(height), 1e6);
             }
             std::vector<SPointerRegion> regions{{.x = 0, .y = 0, .width = width, .height = height}};
             if (right > width)
@@ -253,8 +254,10 @@ namespace hyprmasq::input {
         drop(d);
         if (d == deferred)
             deferred = nullptr;
-        if (d == pointer)
+        if (d == pointer) {
             releasePointer();
+            senderButtons.clear();
+        }
         if (d == keyboard) {
             keyboardEmulating = false;
             releaseKeyboard();
@@ -552,14 +555,15 @@ namespace hyprmasq::input {
         held->deactivate();
     }
 
-    void SSession::makePointer() {
+    void SSession::makePointer(bool kept) {
         if (pointer || !seat)
             return;
         auto w = window.lock();
         if (!w)
             return;
         pointer = eis_seat_new_device(seat);
-        eis_device_configure_name(pointer, "hyprmasq window pointer");
+        // hyprmasq-input reads "buttons kept" in the name, see KEPT_POINTER there.
+        eis_device_configure_name(pointer, kept ? "hyprmasq window pointer, buttons kept" : "hyprmasq window pointer");
         for (auto c : {EIS_DEVICE_CAP_POINTER_ABSOLUTE, EIS_DEVICE_CAP_BUTTON, EIS_DEVICE_CAP_SCROLL})
             eis_device_configure_capability(pointer, c);
         // Relative motion comes from the same device as the buttons, so that a button held around it stays in order
@@ -589,9 +593,33 @@ namespace hyprmasq::input {
                 self->regionCheck = nullptr; // libwayland removes it after this call
                 auto w            = self->window.lock();
                 if (self->pointer && w && pointerRegions(w) != self->regions) {
-                    self->cancelDrag("window_moved");
-                    self->clearDevice(self->pointer);
-                    self->makePointer();
+                    const bool dragged = self->activeDrag() || self->dragButton;
+                    self->cancelDrag("resized");
+                    // The pointer stays as near to its place as the new size lets it, as a motion would leave it: a
+                    // locked pointer gets no motion that could bring it back onto the window, and a release has to
+                    // find its surface.
+                    if (!popupAt(w, self->position)) {
+                        const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+                        self->position  = {std::clamp(self->position.x, 0.0, lastInside(size.x)), std::clamp(self->position.y, 0.0, lastInside(size.y))};
+                    }
+                    // The sender presses again what it holds on a pointer that kept its buttons, so the new one says so
+                    // only while the window has every one of them down: not when a drag had one, when the pointer's
+                    // return to the user's window on the connection released them, or when a press or a release is
+                    // dropped here on its way. Then they come up, and the sender learns that it lost them.
+                    if (dragged || self->senderButtons != self->buttons) {
+                        self->clearDevice(self->pointer);
+                        self->dragButton = 0;
+                        self->makePointer();
+                        return;
+                    }
+                    // As clearDevice, without the release of the buttons and the leave of the pointer.
+                    self->drop(self->pointer);
+                    if (self->pointer == self->deferred)
+                        self->deferred = nullptr;
+                    eis_device_remove(self->pointer);
+                    eis_device_unref(self->pointer);
+                    self->pointer = nullptr;
+                    self->makePointer(true);
                 }
             },
             this);
@@ -1105,6 +1133,12 @@ namespace hyprmasq::input {
         }
         Vector2D local;
         auto     target = surfaceAt(w, position, local);
+        // A button that is down keeps the pointer on its surface, so its release arrives there, also when another
+        // surface or none is under the pointer now, as after the window shrank under it.
+        // The pointer is in it already, so no enter goes out and the point is not needed.
+        if (type == EIS_EVENT_BUTTON_BUTTON && !eis_event_button_get_is_press(e))
+            if (auto pressed = enteredPointer.lock(); pressed && !leftBehind(s->m_pointers))
+                target = pressed;
         if (!target)
             return;
         // A press brings the keyboard focus with it, right before the button, as Hyprland's click to
@@ -1418,6 +1452,12 @@ namespace hyprmasq::input {
                 case EIS_EVENT_KEYBOARD_KEY:
                     if (d != pointer && d != keyboard)
                         break;
+                    if (eis_event_get_type(e) == EIS_EVENT_BUTTON_BUTTON) {
+                        if (eis_event_button_get_is_press(e))
+                            senderButtons.insert(eis_event_button_get_button(e));
+                        else
+                            senderButtons.erase(eis_event_button_get_button(e));
+                    }
                     if (pending.size() < MAX_PENDING)
                         pending.push_back(eis_event_ref(e));
                     else if (client)
