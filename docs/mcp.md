@@ -649,7 +649,7 @@ call to the next.
 | `[t_ms, "mouse_down", button?]`, `[t_ms, "mouse_up", button?]` | Press or release `left`, the default, `right` or `middle`, where the pointer is. `left_mouse_down` and `left_mouse_up` of Anthropic's computer use tool are taken too. |
 | `[t_ms, "move", x, y, ms?]` | Move the pointer to a point of the call's shot. With `ms` it glides there in that time from where the move before it ended, also the last move of an earlier call. Without it, it jumps. |
 | `[t_ms, "look", dx, dy, ms?]` | Turn a 3D view by mouse counts, as [`act`'s look](#turning-a-3d-view) does, in `ms` or else at the look's own pace. It holds no button: a `mouse_down` before it does. |
-| `[t_ms, "scroll", dy, dx?]` | Wheel notches at the pointer, positive down and right, 20 ms apart. |
+| `[t_ms, "scroll", dy, dx?]` | Wheel notches at the pointer, positive down and right, 20 ms apart. The macro ends 20 ms after the last notch at the earliest. |
 
 `t_ms` counts from when the call's events are taken, and the events may come
 in any order. A call takes up to 2000 events, which end up to `macro-max-ms`

@@ -147,6 +147,8 @@ struct timeline {
     // Where its moves and looks stand, for those of a later batch of a stream: when the last of them ends, in
     // nanoseconds after the start, and where the last move ended, unless a look followed it.
     uint64_t busyUntil;
+    // When the last scheduled wheel notch has had its WHEEL_GAP_MS, which a run waits for before it ends, see wheel.
+    uint64_t settledAt;
     bool     placed;
     double   fromX, fromY;
     // In a stream: a stop line asked to drop what is left and to let go of what the timeline holds, the answer to it is
@@ -2110,6 +2112,10 @@ static bool compileTimeline(struct timeline* t, const struct action* scheduled, 
                         const double value = (axis ? a->dy : a->dx) < 0 ? -120 : 120;
                         ok                 = addEvent(t, at + MS(WHEEL_GAP_MS) * sent++, (struct event){.type = EVENT_NOTCH, .x = axis ? 0 : value, .y = axis ? value : 0});
                     }
+                // XWayland handles the leave of the pointer at once and its scroll motion queued, so the last notch
+                // gets its gap before the run ends, as in wheel.
+                if (at + MS(WHEEL_GAP_MS) * sent > t->settledAt)
+                    t->settledAt = at + MS(WHEEL_GAP_MS) * sent;
                 break;
             }
             case ACTION_SCROLL:
@@ -2803,6 +2809,8 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
     if (running && !s->stream && s->sent.actions == base + total && !interrupted(s)) {
         while (s->timeline.next < s->timeline.count && waitUntil(s, s->timeline.start + s->timeline.items[s->timeline.next].at))
             ;
+        if (timed && !interrupted(s) && s->timeline.next == s->timeline.count)
+            waitUntil(s, s->timeline.start + added.settledAt);
         if (timed && !interrupted(s)) {
             releaseOwner(s, OWNER_TIMELINE);
             roundTrip(s);

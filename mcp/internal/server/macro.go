@@ -61,12 +61,13 @@ type macroEvent struct {
 }
 
 // span is how long the event takes from its time on, in milliseconds, as hyprmasq-input paces it: the time of a move
-// or a look that names one, the steps of a look that names none, and the notches of a scroll.
+// or a look that names one, the steps of a look that names none, and the notches of a scroll with the gap after the
+// last of them, which an X11 window needs before the macro may end, see wheel in tools/hyprmasq-input.c.
 func (e macroEvent) span() int {
 	switch {
 	case e.word == "wheel":
 		notches := int(max(e.x, -e.x) + max(e.y, -e.y))
-		return max(0, notches-1) * wheelGapMs
+		return notches * wheelGapMs
 	case e.word == "look" && e.ms < 0:
 		return (lookMoves(e.x, e.y) - 1) * dragStepMs
 	}

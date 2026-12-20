@@ -69,7 +69,7 @@ func TestMacroEvents(t *testing.T) {
 		{`[[700000,"key_up","a"]]`, "events[0].t_ms must be a whole number from 0 to 600000"},
 		// What an event takes counts too: a move's time, and the notches of a scroll, 20 ms apart.
 		{`[[599000,"move",10,10,2000]]`, "events[0] ends 601000 ms after the call's events start"},
-		{`[[599990,"scroll",3]]`, "events[0] ends 600030 ms after the call's events start"},
+		{`[[599990,"scroll",3]]`, "events[0] ends 600050 ms after the call's events start"},
 	} {
 		res := e.macro(`{"window":"0xa1","events":` + c.events + `}`)
 		if code := errorCode(t, res); code != "invalid_arguments" || !strings.Contains(text(res), c.message) {

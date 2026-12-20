@@ -430,7 +430,8 @@ hyprmasq-input --socket "$socket" at 0 move 150 80 at 50 down left \
 
 The scheduled events may come in any order and between the actions on the
 command line. Those of one time go out in the order they are written. The run
-ends when the actions have ended and the last scheduled event has gone out.
+ends when the actions have ended and the last scheduled event has gone out,
+and 20 ms after the last scheduled wheel notch, as for `wheel`.
 Scheduled events get no pacing: they go out at their times, also with
 `--no-pace`, and a press is not held back for the motion before it. A move or
 a look that starts before the scheduled move or look before it has ended is
