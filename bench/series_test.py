@@ -62,6 +62,14 @@ class Plan(unittest.TestCase):
         main = series.dispatch_command(r, r["series"]["main"], "one", "web", r["tools"]["one"]["sets"]["web"], [1])
         self.assertFalse([a for a in main if a.startswith("--chromium-options")])
 
+    def test_a_tools_server_options_go_to_each_of_its_runs(self):
+        r = rules()
+        r["tools"]["one"]["mcp_args"] = "--legacy-mcp"
+        one = series.dispatch_command(r, r["series"]["main"], "one", "web", r["tools"]["one"]["sets"]["web"], [1])
+        two = series.dispatch_command(r, r["series"]["main"], "two", "apps", r["tools"]["two"]["sets"]["apps"], [1])
+        self.assertIn("--mcp-args=--legacy-mcp", one)
+        self.assertFalse([a for a in two if a.startswith("--mcp-args")])
+
     def test_a_tool_on_a_machine_of_its_own_dispatches_there_and_is_estimated_there(self):
         r = rules()
         r["estimate"] = {"overhead_seconds": 0, "agent_seconds": {t: {"x": 3600, "z": 3600, "y:v": 3600} for t in ("one", "two")}}

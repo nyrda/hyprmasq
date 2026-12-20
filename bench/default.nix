@@ -307,9 +307,11 @@ let
     # --no-overlay: in a VM without a GPU, its agent cursor is a full-screen layer surface composited in software at
     # more than two of the VM's four CPUs while the driver reads a window (bench/README.md, the VM against a desktop).
     # In a container on the host's GPU, leave Cua's default overlay on.
+    # run.py's --mcp-args, which vm.py leaves here, such as --legacy-mcp for the full tool list in place of the packed
+    # apps and computer tools.
     exec ${cua.driver}/bin/cua-driver mcp${pkgs.lib.optionalString (!container) " --no-overlay"}${
       pkgs.lib.optionalString userHasChromium " --grant existing-profile"
-    } 2>>/tmp/hyprmasq-bench-mcp.log
+    } $(cat /tmp/hyprmasq-bench-mcp-args 2>/dev/null) 2>>/tmp/hyprmasq-bench-mcp.log
   '';
   # The session's variables, which a server started from the user's desktop has.
   sessionEnv = ''
