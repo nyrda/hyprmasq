@@ -2,7 +2,7 @@
 <title>Per tool and agent: the pass rate as a dot on its 95 % interval, the runs that left the user&#x27;s view alone as a bar, the runs that failed because of the tool, and the time and cost as multiples of hyprmasq&#x27;s.</title>
 <style>text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;font-variant-numeric:tabular-nums}.t{fill:#f0f6fc}.t2{fill:#9198a1}.m{fill:#7d8590}.bg{fill:#0d1117;stroke:#3d444d}.grid{stroke:#1c2128;stroke-width:1}.axis{stroke:#3d444d;stroke-width:1}.tools{fill:#3987e5}.out{fill:#454c56}.dot{fill:#d1d7e0;stroke:#0d1117;stroke-width:1.5}.miss{fill:#0d1117;stroke:#f85149;stroke-width:1.75}.pass{fill:#3fb950}.fail{fill:#0d1117;stroke:#f85149;stroke-width:1.75}.cut{stroke:#0d1117;stroke-width:2}.whisker{stroke:#f0f6fc;stroke-width:1.5}.s0{fill:#3987e5}.s1{fill:#d95926}.s2{fill:#199e70}.s3{fill:#c98500}.s4{fill:#d55181}.s5{fill:#008300}.s6{fill:#9085e9}.s7{fill:#e66767}</style>
 <rect x="0.5" y="0.5" width="879" height="406" rx="6" class="bg"/>
-<text x="24" y="34" class="t" font-size="15" font-weight="600">Four tools, the same 16 tasks · 21 Nov to 1 Dec 2026</text>
+<text x="24" y="34" class="t" font-size="15" font-weight="600">Four tools, the same 16 tasks · 21 Nov to 20 Dec 2026</text>
 <text x="24" y="53" class="t2" font-size="12.5">Six runs per task and agent. The dot is the pass rate and the line its 95 % interval: where two lines</text>
 <text x="24" y="72" class="t2" font-size="12.5">overlap, the difference may be chance. Under each tool is where it is built to work. Time and cost are</text>
 <text x="24" y="91" class="t2" font-size="12.5">multiples of hyprmasq&#x27;s on the same task.</text>
@@ -51,27 +51,27 @@
 <text x="36" y="218" class="t" font-size="13.5" font-weight="600">Cua Driver</text>
 <text x="36" y="234" class="m" font-size="10.5">background first</text>
 <text x="182" y="216" class="t2" font-size="12">gpt-6.2-sol</text>
-<line x1="360.4" y1="212" x2="396.6" y2="212" class="whisker"/>
-<circle cx="382.2" cy="212" r="4.5" class="dot"/>
-<text x="432" y="216.5" class="t" font-size="13">86 %</text>
-<text x="469" y="216.5" class="m" font-size="11">83/96</text>
+<line x1="357.3" y1="212" x2="394.5" y2="212" class="whisker"/>
+<circle cx="379.5" cy="212" r="4.5" class="dot"/>
+<text x="432" y="216.5" class="t" font-size="13">85 %</text>
+<text x="469" y="216.5" class="m" font-size="11">82/96</text>
 <rect x="544" y="208" width="84" height="8" class="out" rx="2"/>
-<rect x="544" y="208" width="39.4" height="8" class="pass" rx="2"/>
-<text x="636" y="216.5" class="t" font-size="12.5">45/96</text>
-<text x="722" y="216.5" class="t" font-size="13" text-anchor="middle">10</text>
-<text x="786" y="216.5" class="t" font-size="13" text-anchor="middle">1.7×</text>
-<text x="838" y="216.5" class="t" font-size="13" text-anchor="middle">2.6×</text>
+<rect x="544" y="208" width="35.9" height="8" class="pass" rx="2"/>
+<text x="636" y="216.5" class="t" font-size="12.5">41/96</text>
+<text x="722" y="216.5" class="t" font-size="13" text-anchor="middle">12</text>
+<text x="786" y="216.5" class="t" font-size="13" text-anchor="middle">1.3×</text>
+<text x="838" y="216.5" class="t" font-size="13" text-anchor="middle">2.3×</text>
 <text x="182" y="241" class="t2" font-size="12">Opus 5.5</text>
-<line x1="344.9" y1="237" x2="385.8" y2="237" class="whisker"/>
-<circle cx="368.5" cy="237" r="4.5" class="dot"/>
-<text x="432" y="241.5" class="t" font-size="13">81 %</text>
-<text x="469" y="241.5" class="m" font-size="11">78/96</text>
+<line x1="347.9" y1="237" x2="388" y2="237" class="whisker"/>
+<circle cx="371.2" cy="237" r="4.5" class="dot"/>
+<text x="432" y="241.5" class="t" font-size="13">82 %</text>
+<text x="469" y="241.5" class="m" font-size="11">79/96</text>
 <rect x="544" y="233" width="84" height="8" class="out" rx="2"/>
-<rect x="544" y="233" width="45.5" height="8" class="pass" rx="2"/>
-<text x="636" y="241.5" class="t" font-size="12.5">52/96</text>
-<text x="722" y="241.5" class="t" font-size="13" text-anchor="middle">10</text>
-<text x="786" y="241.5" class="t" font-size="13" text-anchor="middle">1.8×</text>
-<text x="838" y="241.5" class="t" font-size="13" text-anchor="middle">3.5×</text>
+<rect x="544" y="233" width="44.6" height="8" class="pass" rx="2"/>
+<text x="636" y="241.5" class="t" font-size="12.5">51/96</text>
+<text x="722" y="241.5" class="t" font-size="13" text-anchor="middle">7</text>
+<text x="786" y="241.5" class="t" font-size="13" text-anchor="middle">1.7×</text>
+<text x="838" y="241.5" class="t" font-size="13" text-anchor="middle">3.8×</text>
 <line x1="24" y1="255" x2="856" y2="255" class="grid"/>
 <rect x="24" y="263" width="4" height="44" class="s3" rx="2"/>
 <text x="36" y="279" class="t" font-size="13.5" font-weight="600">hypruse</text>

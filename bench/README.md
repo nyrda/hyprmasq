@@ -1113,6 +1113,41 @@ names each run by its series. The Opus runs with eager MCP schemas of `main`, `f
 `computer-use-linux` and `hypruse-v2` are superseded and kept, with the Sol runs beside them, as `v3-eager-TOOL`,
 which the side checks of `cua-attach` and `hyprmasq-vm` compare with, as those ran on eager schemas too.
 
+### Refreshing a tool's rows
+
+A tool that has released since its rows ran gets them again without the other tools running again, as hypruse did
+with 0.16.0 and Cua Driver with 0.79.0. The other rows stay comparable only while the new runs share their source,
+prompt, models and harnesses, so the new runs take the benchmark as the last series ran it, with the tool's release
+alone changed:
+
+1. Branch from the benchmark commit that the newest published series ran with, which the rules' amendments name (the
+   branch `comparison/cua-0.79`, 7fd4ae0 with the Cua Driver release), and check it out beside the sources' worktrees,
+   where the rules' `../comparison-source-057` resolves. A newer benchmark may ask more of a harness than the pinned one has, as
+   `codex exec --remote` for a user's reply.
+2. Put the release into the tool's `default.nix` there. In the rules, add the tool under a name with its version,
+   such as `cua-0.79`, with the source of its earlier rows, its `version` and the options of its server in
+   `mcp_args`, its series for Sol and for Opus with `ToolSearch`, as `cua-0.79-sol` and `cua-0.79-opus`, and its
+   `estimate`. Commit, as `dispatch.py` runs a clean checkout.
+3. `series.py check`, `build` and `run` each series. The Sol series on `machine-c-codex-own` and the Opus series on
+   `machine-c-claude-pair` run side by side. A session that stops `run` leaves runs in flight behind: end their
+   `run.py` and test driver processes before `run` resumes.
+4. In the checkout of the pull request, with the series' results named in `machines.local.json`, move the tool's
+   datasets and its verdicts in `v3-failures.json` to files named by the old version, and write the new ones:
+
+   ```sh
+   python3 bench/series_export.py --rules bench/comparison-series-v3.json --setup cua \
+       --out docs/comparison/data/v3-cua --tree TREE cua-0.79-sol cua-0.79-opus
+   python3 bench/review_failures.py bundle TREE BUNDLES --no-capability
+   python3 bench/review_failures.py run BUNDLES
+   python3 bench/review_failures.py collect BUNDLES VERDICTS.json --rules bench/comparison-series-v3.json
+   ```
+
+   Add the verdicts to `v3-failures.json` and the series' `exclusions.jsonl` to `v3-exclusions.json`, each excluded
+   run with its outcome.
+5. `python3 bench/render.py` draws the pages again. Their prose names counts and ratios that it does not draw: read
+   each against the new tables. Log the rerun in the rules' `amendments` and in
+   [the data's README](../docs/comparison/data/README.md).
+
 The older frozen v2 rules ([comparison-series.json](comparison-series.json)) held five VM series on Hyprland 0.56.2
 (Sonnet 5.5 and GPT-6.1 Terra): `main`, `cua-attach`, `hyprmasq-machine-a`, `cross-check` and `others`. A machine moves
 the numbers in two ways. It sets how long everything takes, and it sets where a walk ends against Cua's default budget
