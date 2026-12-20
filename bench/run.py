@@ -1628,7 +1628,9 @@ def add_run_options(parser, tasks=False):
                         help="the VM's desktop: bare, or omarchy, with Omarchy's key binds, portals and packages")
     parser.add_argument("--container", action="store_true",
                         help="run the benchmark in a systemd-nspawn container on the host's GPU instead of a QEMU VM")
-    parser.add_argument("--mcp-args", default="", help="options of the backend's MCP server in the VM, such as hyprmasq-mcp's --max-image-size 1920 or cua-driver mcp's --legacy-mcp")
+    parser.add_argument("--mcp-args", default="",
+                        help="options of the backend's MCP server in the VM, such as hyprmasq-mcp's "
+                             "--max-image-size 1920 or cua-driver mcp's --legacy-mcp")
     parser.add_argument("--recordings", metavar="DIR",
                         help="where the recordings of replay agents are: a results directory with the run directory "
                              "that each replay:RUN names, or the directory of the tasks' results directories")
