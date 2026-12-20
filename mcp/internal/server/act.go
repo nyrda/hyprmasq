@@ -84,6 +84,10 @@ type actRequest struct {
 	// presses of the call's actions that were not sent because the macro held their key or button.
 	running   *macroRun
 	swallowed int
+	// The macro that the call started, whose turn it has until it returns, see macroRun.enter.
+	started *macroRun
+	// The window's lock, which the macro that the call ended gave back to it, see macroRun.finished.
+	handed *fileLock
 }
 
 // regionShot is the shot of a capture region, or "".
@@ -350,18 +354,36 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	// A macro of this session keeps the window's lock, and its calls on the window take turns among themselves.
 	var windowLock *fileLock
 	keptLock := false
-	// A macro that is ending gives the window's lock back in a moment.
-	if ending := s.macroOn(r.window, st.StableID); ending != nil && ending.ending() {
-		select {
-		case <-ending.closed:
-		case <-sendCtx.Done():
+	// The window's lock is the call's until its result is captured, unless a macro keeps it.
+	defer func() {
+		if !keptLock {
+			windowLock.release()
 		}
-	}
-	if r.running = s.macroOn(r.window, st.StableID); r.running != nil {
-		r.running.calls.Lock()
-		defer r.running.calls.Unlock()
-	} else {
-		if windowLock, err = acquireLock(sendCtx, s.lockPath(st.StableID)); err != nil {
+	}()
+	for {
+		// A macro that is ending gives the window's lock back in a moment.
+		if ending := s.macroOn(r.window, st.StableID); ending != nil && ending.ending() {
+			select {
+			case <-ending.closed:
+			case <-sendCtx.Done():
+			}
+		}
+		running := s.macroOn(r.window, st.StableID)
+		if running != nil {
+			err = running.enter(sendCtx)
+			if errors.Is(err, errMacroGone) {
+				continue
+			}
+			if err == nil {
+				r.running = running
+				defer running.leave()
+				break
+			}
+		} else if windowLock, err = acquireLock(sendCtx, s.lockPath(st.StableID)); err != nil && sendCtx.Err() == nil && s.macroOn(r.window, st.StableID) != nil {
+			// A call of this session started a macro meanwhile, which keeps the lock: the call takes its turn there.
+			continue
+		}
+		if err != nil {
 			err = lockError(ctx, err, start, "the window lock, held by another call on this window")
 			if errors.Is(err, errCancelled) {
 				out.Wait = &waitOut{Ended: "cancelled"}
@@ -369,13 +391,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 			}
 			return failShot(err)
 		}
-		defer func() {
-			if !keptLock {
-				windowLock.release()
-			}
-		}()
-		// The macro may have started while this call waited for the lock that it then kept, and has ended since.
-		r.running = s.macroOn(r.window, st.StableID)
+		break
 	}
 	r.copyBase, r.copyKnown = s.copyBaseline(sendCtx, r.window, st.StableID)
 	// Another call held the lock, and the windows that its input opened meanwhile are not new to this one.
@@ -431,6 +447,13 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		if len(r.macro.events) > 0 {
 			cur, kept, err := s.sendMacro(ctx, sendCtx, r, sh, st, r.running, windowLock, before, start, p)
 			keptLock = kept
+			if r.started != nil {
+				defer r.started.leave()
+			}
+			// The macro ended with the call's events, and the call has the window again for its wait and its shot.
+			if r.handed != nil {
+				windowLock, keptLock = r.handed, false
+			}
 			if errors.Is(err, errCancelled) {
 				out.Wait = &waitOut{Ended: "cancelled"}
 				return s.finish(ctx, r, out, cur, end, region, false, before)
@@ -441,14 +464,21 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 			st, applied = cur, true
 			r.running = s.macroOn(r.window, st.StableID)
 		} else {
-			// The window has just got the last of the macro's events, as from a call that sent them.
-			joined = true
+			// The window has just got the last of the macro's events, as from a call that sent them. A macro that only
+			// holds something has none to wait for.
+			if status := r.running.status(); status != nil {
+				joined = status.State == "running"
+			}
 			p.set("waiting for the macro's last event")
 			r.running.waitIdle(sendCtx)
-			r.running.finished(context.WithoutCancel(sendCtx))
 			if ctx.Err() != nil {
+				// A cancelled call leaves nothing running, as one that was cancelled with its own events.
+				s.cancelMacro(r.running)
 				out.Wait = &waitOut{Ended: "cancelled"}
 				return s.finish(ctx, r, out, st, end, region, false, before)
+			}
+			if lock := r.running.finished(true); lock != nil {
+				windowLock = lock
 			}
 		}
 		// A call that detaches returns what the window shows as the events start, without a wait for the window,
@@ -662,7 +692,12 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		}
 	}
 	if !closed {
-		if out.Macro = s.macroStatus(r.window, st.StableID); out.Macro != nil {
+		out.Macro = s.macroStatus(r.window, st.StableID)
+		// Also when the macro ended while the call ran, without a word otherwise.
+		if out.Macro == nil && r.swallowed > 0 {
+			out.Macro = &macroOut{State: "ended", Ended: "done"}
+		}
+		if out.Macro != nil {
 			out.Macro.Swallowed = r.swallowed
 		}
 	}

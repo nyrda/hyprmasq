@@ -102,7 +102,10 @@ enum owner {
 // Keys and buttons pressed and not released yet, in the order they were pressed.
 struct held {
     uint32_t keys[MAX_HELD], buttons[MAX_HELD];
-    int      keyCount, buttonCount;
+    // For each of them, how many presses of a chord, a click or another action that releases what it presses came on
+    // top of the hold, see claim.
+    uint8_t keyNested[MAX_HELD], buttonNested[MAX_HELD];
+    int     keyCount, buttonCount;
 };
 
 enum eventType {
@@ -197,8 +200,13 @@ struct state {
     uint64_t carriedAt;
     // The new pointer kept the buttons, which the sender presses on it again once it can, see serviceTimeline.
     bool resync;
-    // Presses that were not sent because the other owner held the key or the button already.
-    long            swallowed;
+    // The timeline was dropped while its buttons were between two pointers, so they come up once the new one has them.
+    bool dropCarried;
+    // Presses of the actions that were not sent because the timeline held the key or the button already.
+    long swallowed;
+    // The actions send a keydown, a keyup, a down or an up, or the sender lets go of what an owner holds: a press that
+    // holds until its own release, and a release that ends the hold, see claim. The timeline sends nothing else.
+    bool            holding;
     struct timeline timeline;
     // --stream: batches come as lines on standard input, and the timeline and what it holds last from one to the next.
     bool stream;
@@ -476,6 +484,7 @@ static void adoptPointer(struct state* s, struct ei_device* device) {
         return;
     }
     memcpy(s->held[OWNER_TIMELINE].buttons, s->carried, sizeof(s->carried));
+    memset(s->held[OWNER_TIMELINE].buttonNested, 0, sizeof(s->held[OWNER_TIMELINE].buttonNested));
     s->held[OWNER_TIMELINE].buttonCount = s->carriedCount;
     s->resync                           = s->carriedCount > 0;
 }
@@ -696,12 +705,29 @@ static bool paceWait(struct state* s, long ms) {
     return s->pace && ms ? waitUntil(s, nowNs() + MS(ms)) : !interrupted(s);
 }
 
-static bool track(uint32_t* held, int* count, uint32_t code, bool press) {
+// Notes a press or a release among what an owner holds. A hold is a press that lasts until its own release: a keydown
+// or a down, and every event of the timeline. A second one of the same key changes nothing, and its release ends the
+// hold. The press of a chord, a click or another action that releases what it presses nests instead: on top of a hold
+// it adds nothing, and its release leaves the hold as it was, so `keydown shift keys shift+a keys b` types B. *nested
+// *changed tells whether the owner then holds it and did not before, or the other way round: only that is for the
+// app to see, and not a press of what the owner holds, nor a release of what it does not.
+static bool track(uint32_t* held, uint8_t* nesting, int* count, uint32_t code, bool press, bool hold, bool* changed) {
+    *changed = false;
     for (int i = 0; i < *count; ++i)
         if (held[i] == code) {
-            if (!press) {
+            if (press && !hold) {
+                if (nesting[i] == UINT8_MAX) {
+                    fail("too_many_held", "cannot press a held key or button more than %d times at once", UINT8_MAX);
+                    return false;
+                }
+                ++nesting[i];
+            } else if (!press && !hold && nesting[i])
+                --nesting[i];
+            else if (!press) {
                 memmove(held + i, held + i + 1, (*count - i - 1) * sizeof(*held));
+                memmove(nesting + i, nesting + i + 1, (*count - i - 1) * sizeof(*nesting));
                 --*count;
+                *changed = true;
             }
             return true;
         }
@@ -710,7 +736,9 @@ static bool track(uint32_t* held, int* count, uint32_t code, bool press) {
             fail("too_many_held", "cannot hold more than %d keys or buttons per device", MAX_HELD);
             return false;
         }
+        nesting[*count]  = 0;
         held[(*count)++] = code;
+        *changed         = true;
     }
     return true;
 }
@@ -723,15 +751,20 @@ static bool holds(const uint32_t* held, int count, uint32_t code) {
 }
 
 // Notes a press or a release of the owner that sends now. *send is false while the other owner holds the key or the
-// button: its press went out already, and its release waits for that owner's. A press that is not sent is counted,
-// since the app sees none for it, as for the click of a button that the timeline holds.
+// button: its press went out already, and its release waits for that owner's. It is false too for a press of what the
+// owner holds itself and for a release of what it does not, see track. A press of the actions that is not sent because
+// the timeline holds its key or button is counted, since the app sees none for it, as for the click of a button that
+// the timeline holds. One of the timeline that the actions hold is not: its key or button stays down until both let go.
 static bool claim(struct state* s, bool button, uint32_t code, bool press, bool* send) {
     struct held*       mine  = &s->held[s->owner];
     const struct held* other = &s->held[s->owner == OWNER_ACTIONS ? OWNER_TIMELINE : OWNER_ACTIONS];
-    if (!track(button ? mine->buttons : mine->keys, button ? &mine->buttonCount : &mine->keyCount, code, press))
+    const bool         hold  = s->owner == OWNER_TIMELINE || s->holding;
+    bool               changed;
+    if (!track(button ? mine->buttons : mine->keys, button ? mine->buttonNested : mine->keyNested, button ? &mine->buttonCount : &mine->keyCount, code, press, hold, &changed))
         return false;
-    *send = !(button ? holds(other->buttons, other->buttonCount, code) : holds(other->keys, other->keyCount, code));
-    s->swallowed += press && !*send;
+    const bool shared = button ? holds(other->buttons, other->buttonCount, code) : holds(other->keys, other->keyCount, code);
+    *send             = changed && !shared;
+    s->swallowed += press && changed && shared && s->owner == OWNER_ACTIONS;
     return true;
 }
 
@@ -842,9 +875,12 @@ static bool sendButton(struct state* s, uint32_t button, bool press) {
 // Lets go of the buttons or the keys that an owner still holds, unless the other owner holds them too.
 static void releaseHeld(struct state* s, enum owner owner, bool buttons) {
     const enum owner sending = s->owner;
+    const bool       holding = s->holding;
     struct held*     mine    = &s->held[owner];
     int*             count   = buttons ? &mine->buttonCount : &mine->keyCount;
     s->owner                 = owner;
+    // Each release ends its hold, whatever was pressed on top of it.
+    s->holding = true;
     while (*count) {
         const uint32_t code = (buttons ? mine->buttons : mine->keys)[*count - 1];
         bool           send = false;
@@ -853,13 +889,16 @@ static void releaseHeld(struct state* s, enum owner owner, bool buttons) {
             continue;
         if (buttons && s->pointerReady) {
             ei_device_button_button(s->pointer, code, false);
+            // Counted as a release of sendButton is, so that a resize tells of one that was on its way.
+            s->sent.timelineButtonFrames += owner == OWNER_TIMELINE;
             frame(s, s->pointer);
         } else if (!buttons && s->keyboardReady) {
             ei_device_keyboard_key(s->keyboard, code, false);
             frame(s, s->keyboard);
         }
     }
-    s->owner = sending;
+    s->owner   = sending;
+    s->holding = holding;
 }
 
 // Releases every key and button that an owner still holds. Buttons go first, as at the end of a click or path, so
@@ -908,7 +947,8 @@ static bool sendEvent(struct state* s, const struct event* e) {
         t->displaced             = window && (ei_region_get_width(window) != e->width || ei_region_get_height(window) != e->height);
     }
     if (t->displaced && (e->type == EVENT_MOTION || (e->type == EVENT_BUTTON && e->press) || e->type == EVENT_NOTCH || e->type == EVENT_SCROLL || e->type == EVENT_SCROLL_STOP)) {
-        ++t->skipped;
+        // A smooth scroll and its stop are one.
+        t->skipped += e->type != EVENT_SCROLL_STOP;
         return !interrupted(s);
     }
     switch (e->type) {
@@ -931,16 +971,47 @@ static bool sendEvent(struct state* s, const struct event* e) {
     return !interrupted(s);
 }
 
-// When the next event of the timeline is due, or never.
+// The timeline's buttons are between two pointers: the plugin removed the one they were on, and the one that replaces
+// it has not come or cannot send yet.
+static bool between(const struct state* s) {
+    return s->carrying || (s->resync && !s->pointerReady);
+}
+
+// When the next event of the timeline is due, or never. A stop that waits for the pointer that replaces a removed one
+// puts the events off with it, see serviceTimeline.
 static uint64_t timelineDue(const struct state* s) {
-    const struct timeline* t   = &s->timeline;
-    const uint64_t         due = t->started && !t->busy && !t->stopped && t->next < t->count ? t->start + t->items[t->next].at : UINT64_MAX;
-    // A pointer that was removed has to be replaced within REPLACE_MS, or what the timeline had on it is lost.
-    const uint64_t carried = s->carrying && !t->busy ? s->carriedAt + MS(REPLACE_MS) : UINT64_MAX;
+    const struct timeline* t = &s->timeline;
+    // A pointer that was removed has to be replaced within REPLACE_MS, and ready by then, or what the timeline had on it
+    // is lost.
+    const uint64_t carried = between(s) && !t->busy ? s->carriedAt + MS(REPLACE_MS) : UINT64_MAX;
+    if (!t->started || t->busy || t->stopped || (t->stopRequested && between(s)))
+        return carried;
+    // A stop is due at once, also one that came while the events were being sent.
+    if (t->stopRequested || (s->dropCarried && !between(s)))
+        return 0;
+    const uint64_t due = t->next < t->count ? t->start + t->items[t->next].at : UINT64_MAX;
     return due < carried ? due : carried;
 }
 
 static void printTimeline(const struct state* s, int failedIndex);
+
+// Drops the events of the timeline that are left, which count as never scheduled, and lets go of what it holds. Its
+// moves and looks start anew. Buttons that are between two pointers come up once the new one has them, see
+// adoptPointer.
+static void dropTimeline(struct state* s) {
+    struct timeline* t = &s->timeline;
+    t->count = t->next = 0;
+    t->total           = s->sent.scheduled;
+    t->busyUntil       = 0;
+    t->placed = t->displaced = false;
+    t->report                = true;
+    s->dropCarried           = between(s);
+    // Buttons that have no pointer to come up on stay the timeline's until they have one.
+    if (s->dropCarried)
+        releaseHeld(s, OWNER_TIMELINE, false);
+    else
+        releaseOwner(s, OWNER_TIMELINE);
+}
 
 // Sends the events of the timeline that are due. Every wait calls it, so they go out at their times while an action
 // waits, as it does between its own events, and between two actions. Not from a wait inside the sending itself. In a
@@ -948,24 +1019,29 @@ static void printTimeline(const struct state* s, int failedIndex);
 // last of them.
 static void serviceTimeline(struct state* s) {
     struct timeline* t = &s->timeline;
-    if (s->carrying && !t->busy && nowNs() >= s->carriedAt + MS(REPLACE_MS))
-        adoptPointer(s, NULL);
-    if (!t->started || t->busy || t->stopped)
+    if (between(s) && !t->busy && nowNs() >= s->carriedAt + MS(REPLACE_MS)) {
+        if (s->carrying)
+            adoptPointer(s, NULL);
+        else
+            s->lost = true;
+    }
+    // A stop takes the timeline's buttons with it, so it waits for those that are between two pointers, and nothing
+    // more goes out meanwhile.
+    if (!t->started || t->busy || t->stopped || (t->stopRequested && between(s)))
         return;
     // Also from a wait inside a release of what an owner holds, which sends as that owner.
     const enum owner sending = s->owner;
     t->busy                  = true;
     s->owner                 = OWNER_TIMELINE;
     resyncButtons(s);
-    if (t->stopRequested) {
-        // The events that are left are dropped, and count as never scheduled.
-        t->stopRequested = false;
-        t->stopAnswer = t->report = true;
-        t->count = t->next = 0;
-        t->total           = s->sent.scheduled;
-        t->busyUntil       = 0;
-        t->placed = t->displaced = false;
+    if (s->dropCarried && !between(s)) {
+        s->dropCarried = false;
         releaseOwner(s, OWNER_TIMELINE);
+    }
+    if (t->stopRequested) {
+        t->stopRequested = false;
+        t->stopAnswer    = true;
+        dropTimeline(s);
     }
     while (t->next < t->count && nowNs() >= t->start + t->items[t->next].at) {
         const struct event* e = &t->items[t->next];
@@ -980,10 +1056,7 @@ static void serviceTimeline(struct state* s) {
         if (!sent && s->stream && failure.code && !ended(s)) {
             snprintf(t->errorCode, sizeof(t->errorCode), "%s", failure.code);
             snprintf(t->errorMessage, sizeof(t->errorMessage), "%s", failure.message);
-            t->count = t->next = 0;
-            t->total           = s->sent.scheduled;
-            t->report          = true;
-            releaseOwner(s, OWNER_TIMELINE);
+            dropTimeline(s);
         } else if (!sent)
             t->stopped = true;
         // Outside a stream, the event's failure is the run's, unless the run had failed already.
@@ -1144,7 +1217,7 @@ static void findModifierKeys(struct state* s) {
 static bool loadKeymap(struct state* s) {
     if (s->keymap)
         return true;
-    struct ei_keymap* km = ei_device_keyboard_get_keymap(s->keyboard);
+    struct ei_keymap* km = s->keyboard ? ei_device_keyboard_get_keymap(s->keyboard) : NULL;
     if (!km || ei_keymap_get_type(km) != EI_KEYMAP_TYPE_XKB) {
         fail("no_devices", "the server did not send an XKB keymap");
         return false;
@@ -1920,6 +1993,19 @@ static bool addEvent(struct timeline* t, uint64_t at, struct event e) {
     return true;
 }
 
+// A scheduled action's place among those of its batch: by time, and by their place on the command line.
+struct slot {
+    long at;
+    int  index;
+};
+
+static int compareSlots(const void* a, const void* b) {
+    const struct slot *x = a, *y = b;
+    if (x->at != y->at)
+        return x->at < y->at ? -1 : 1;
+    return x->index < y->index ? -1 : x->index > y->index;
+}
+
 static int compareEvents(const void* a, const void* b) {
     const struct event *x = a, *y = b;
     if (x->at != y->at)
@@ -1935,28 +2021,26 @@ static int compareEvents(const void* a, const void* b) {
 // The events go to t, which starts from where the moves and looks of the timeline stand, and whose times count from
 // base, the nanoseconds since the timeline's start: mergeTimeline adds them to the timeline once the batch runs.
 static bool compileTimeline(struct timeline* t, const struct action* scheduled, int count, uint64_t base, int* bad) {
-    t->total   = count;
-    int* order = count ? malloc(count * sizeof(*order)) : NULL;
+    t->total           = count;
+    struct slot* order = count ? malloc(count * sizeof(*order)) : NULL;
     if (count && !order) {
         fail("out_of_memory", "out of memory");
         *bad = 0;
         return false;
     }
     // By time, and by their place on the command line among those of one time.
-    for (int i = 0; i < count; ++i) {
-        int j = i;
-        for (; j > 0 && scheduled[order[j - 1]].at > scheduled[i].at; --j)
-            order[j] = order[j - 1];
-        order[j] = i;
-    }
+    for (int i = 0; i < count; ++i)
+        order[i] = (struct slot){.at = scheduled[i].at, .index = i};
+    if (count)
+        qsort(order, count, sizeof(*order), compareSlots);
     uint64_t busyUntil = t->busyUntil;
     bool     placed = t->placed, ok = true;
     double   fromX = t->fromX, fromY = t->fromY;
     for (int n = 0; ok && n < count; ++n) {
-        const struct action* a     = &scheduled[order[n]];
+        const struct action* a     = &scheduled[order[n].index];
         const uint64_t       at    = base + MS(a->at);
         const size_t         first = t->count;
-        *bad                       = order[n];
+        *bad                       = order[n].index;
         if ((a->type == ACTION_MOVE || a->type == ACTION_LOOK) && at < busyUntil) {
             fail("invalid_arguments", "the %s at %ld ms starts before the move or look before it has ended, at %llu ms", actionSyntax[a->type].name, a->at,
                  (unsigned long long)((busyUntil - base) / MS(1)));
@@ -2060,6 +2144,10 @@ static bool mergeTimeline(struct state* s, struct timeline* added) {
         memmove(t->items, t->items + t->next, (t->count - t->next) * sizeof(*t->items));
     t->count -= t->next;
     t->next = 0;
+    if (t->count + added->count > MAX_EVENTS) {
+        fail("invalid_arguments", "the scheduled events send more than %d events together with the %zu that still wait", MAX_EVENTS, t->count);
+        return false;
+    }
     if (t->count + added->count > t->capacity) {
         struct event* items = realloc(t->items, (t->count + added->count) * sizeof(*items));
         if (!items) {
@@ -2089,6 +2177,14 @@ static bool needsKeymap(const struct action* a) {
 static bool resolveAction(struct state* s, struct action* a) {
     if (needsKeymap(a) && !loadKeymap(s))
         return false;
+    // A batch of a stream may come while the plugin replaces the pointer, which the checks below read.
+    if ((a->type == ACTION_MOVE || a->type == ACTION_PATH || a->type == ACTION_LOOK) && !usePointer(s)) {
+        if (!failure.code && (signalled() || s->batchCancelled))
+            fail("cancelled", "stopped before the batch was checked");
+        else if (!failure.code)
+            fail("no_devices", "the connection ended before the batch was checked");
+        return false;
+    }
     switch (a->type) {
         case ACTION_MOVE: return checkPoint(s, a->x, a->y);
         case ACTION_PATH:
@@ -2221,7 +2317,11 @@ static struct {
     bool   closed; // standard input ended, so a sync waits for nothing but its MIN
     char*  line;   // the line that is being read
     size_t length, capacity;
+    bool   broken;  // the line that is being read is longer than MAX_LINE or has a NUL in it, so it is not taken
     char*  command; // a run line that waits
+    // A cancel or a stop came after the run line that waits, and is for it: the batch is cancelled before it starts,
+    // and the stop comes once its events are scheduled.
+    bool cancelCommand, stopCommand;
 } answers = {.last = -1, .locked = -1};
 
 // A stream reads its input in every wait, until it ends.
@@ -2240,11 +2340,18 @@ static void takeLine(struct state* s, char* line) {
         }
     } else if (!s->stream)
         return;
-    else if (!strcmp(line, "cancel"))
-        s->batchCancelled = s->inBatch;
-    else if (!strcmp(line, "stop"))
-        s->timeline.stopRequested = true;
-    else if (!strncmp(line, "run ", 4) && !s->inBatch && !answers.command)
+    else if (!strcmp(line, "cancel")) {
+        // The lines come in their order, also when the batch of the run line before has not started yet.
+        if (s->inBatch)
+            s->batchCancelled = true;
+        else if (answers.command)
+            answers.cancelCommand = true;
+    } else if (!strcmp(line, "stop")) {
+        if (answers.command)
+            answers.stopCommand = true;
+        else
+            s->timeline.stopRequested = true;
+    } else if (!strncmp(line, "run ", 4) && !s->inBatch && !answers.command)
         answers.command = strdup(line);
     else {
         // A batch at a time: the caller waits for the outcome of one before it sends the next.
@@ -2275,20 +2382,38 @@ static void readInput(struct state* s) {
             const size_t capacity = answers.capacity ? 2 * answers.capacity : 256;
             char*        line     = capacity <= MAX_LINE ? realloc(answers.line, capacity) : NULL;
             if (!line) {
-                // A line that is too long is cut, and fails as the batch it is not.
+                // A line that is too long is not taken: its start alone could be another batch.
+                answers.broken = true;
                 if (buffer[i] != '\n')
                     continue;
+                if (!answers.line) {
+                    answers.broken = false;
+                    continue;
+                }
             } else {
                 answers.line     = line;
                 answers.capacity = capacity;
             }
         }
         if (buffer[i] != '\n') {
+            // A NUL would end the line early for everything that reads it.
+            answers.broken |= !buffer[i];
             answers.line[answers.length++] = buffer[i];
             continue;
         }
         answers.line[answers.length] = '\0';
         answers.length               = 0;
+        if (answers.broken) {
+            answers.broken = false;
+            if (s->stream) {
+                answers.line[strnlen(answers.line, 80)] = '\0';
+                printf("{\"refused\":");
+                printJsonString(answers.line);
+                printf("}\n");
+                fflush(stdout);
+            }
+            continue;
+        }
         takeLine(s, answers.line);
     }
 }
@@ -2422,6 +2547,7 @@ static long pacedTime(const struct state* s, const struct action* actions, int t
 }
 
 static bool runAction(struct state* s, const struct action* a) {
+    s->holding = a->type == ACTION_DOWN || a->type == ACTION_UP || a->type == ACTION_KEYDOWN || a->type == ACTION_KEYUP;
     switch (a->type) {
         case ACTION_MOVE: return sendMotion(s, a->x, a->y, true);
         case ACTION_CLICK: return click(s, a);
@@ -2601,10 +2727,15 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
     int  invalidIndex = -1;
     bool running      = false;
     s->actionsBase    = s->sent.actions;
+    // The frames of the actions before the batch, which a stream's batch does not count as its own.
+    const uint64_t framesBase = s->stream ? s->sent.frames - s->sent.timelineFrames : 0;
     if (failure.code)
         ;
     else if (cancelled)
         fail("cancelled", "stopped by a signal");
+    else if (s->batchCancelled)
+        // Its cancel line came before it started: nothing of it runs, and nothing of it is scheduled.
+        fail("cancelled", "cancelled before it started");
     else {
         // Nothing is sent before every action has been checked, and every scheduled one.
         int invalidScheduled = -1;
@@ -2637,6 +2768,11 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
         }
         // The timeline's clock starts with the first action.
         running = running && mergeTimeline(s, &added);
+        // A stop line that came after the batch's own is for its events too.
+        if (running && answers.stopCommand) {
+            answers.stopCommand       = false;
+            s->timeline.stopRequested = true;
+        }
     }
     free(added.items);
 
@@ -2679,11 +2815,16 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
         s->confirmed.actions = s->sent.actions;
     // A scheduled event is done once the plugin has confirmed its last frame, and all of them once it has confirmed
     // the releases that followed them. A stream's batch does not wait for them.
-    const bool  timelineDone = s->stream || (s->confirmed.scheduled == timed && s->confirmed.timelineFrames == s->sent.timelineFrames);
+    const bool timelineDone = s->stream || (s->confirmed.scheduled == timed && s->confirmed.timelineFrames == s->sent.timelineFrames);
 
-    int         done = 0, failedIndex = invalidIndex;
-    const char* delivery = "none";
-    long        keys     = -1;
+    // What the batch sent and the plugin confirmed of it. In a stream these are the frames of its actions: those of
+    // the batches before are not its own, and those of the scheduled events go out beside every batch.
+    const uint64_t sentFrames      = s->stream ? s->sent.frames - s->sent.timelineFrames - framesBase : s->sent.frames;
+    const uint64_t confirmedAll    = s->stream ? s->confirmed.frames - s->confirmed.timelineFrames : s->confirmed.frames;
+    const uint64_t confirmedFrames = confirmedAll > framesBase ? confirmedAll - framesBase : 0;
+    int            done = 0, failedIndex = invalidIndex;
+    const char*    delivery = "none";
+    long           keys     = -1;
     if (running && (s->confirmed.actions - base < total || !timelineDone)) {
         // A batch of a stream that failed lets go of what its actions hold, and all input that has to stop of the rest.
         if (s->stream && !ended(s))
@@ -2724,7 +2865,7 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
         if (!failure.code)
             delivery = "complete";
         // After a pause, the plugin dropped every frame it had not confirmed, so with none confirmed nothing arrived.
-        else if (s->sent.frames == 0 || (s->paused && !s->lost && !s->disconnected && s->confirmed.frames == 0))
+        else if (sentFrames == 0 || (s->paused && !s->lost && !s->disconnected && confirmedFrames == 0))
             delivery = "none";
         // Without an answer to the last ping, the plugin may still have processed what the sender had sent before it.
         else if ((s->disconnected || s->stalled) && s->sent.frames != s->taken.frames)
@@ -2740,7 +2881,7 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
             keys             = known < start ? 0 : (known > end ? end : known) - start;
         }
     }
-    const bool nothingSent = !running || s->sent.frames == 0;
+    const bool nothingSent = !running || sentFrames == 0;
     if (!s->stream && failure.code && !strcmp(failure.code, "invalid_arguments") && nothingSent)
         usage(stderr);
     if (json)
@@ -2816,15 +2957,17 @@ static int runStream(struct state* s) {
         answeredLocked                = false;
         scheduledOutcome.total = scheduledOutcome.done = 0;
         scheduledOutcome.failedIndex                   = -1;
-        s->batchCancelled                              = false;
+        s->batchCancelled                              = answers.cancelCommand;
+        answers.cancelCommand                          = false;
         s->releasing                                   = false;
-        char* end                                      = NULL;
-        outcomeId                                      = argc > 1 ? strtol(argv[1], &end, 10) : -1;
+        outcomeId                                      = 0;
+        const bool   id                                = argc > 1 && parseCount(argv[1], 0, INT32_MAX, &outcomeId);
         struct batch b                                 = {0};
         if (!argv)
             fail("out_of_memory", "out of memory");
-        else if (argc < 4 || !end || *end || outcomeId < 0 || (strcmp(argv[2], "-") && !parseCount(argv[2], 0, MAX_SLEEP_MS, &budgetMs))) {
-            outcomeId = outcomeId < 0 || !end || *end ? 0 : outcomeId;
+        else if (argc < 4 || !id || (strcmp(argv[2], "-") && !parseCount(argv[2], 0, MAX_SLEEP_MS, &budgetMs))) {
+            if (!id)
+                outcomeId = 0;
             fail("invalid_arguments", "a stream's line is run ID BUDGET ACTION..., with a number as ID and milliseconds or - as BUDGET");
         }
         if (failure.code)
@@ -2834,6 +2977,11 @@ static int runStream(struct state* s) {
             runBatch(s, &b, started, true);
             s->inBatch = false;
             freeBatch(&b);
+        }
+        // Also for a batch that failed its checks, whose stop is still one.
+        if (answers.stopCommand) {
+            answers.stopCommand       = false;
+            s->timeline.stopRequested = true;
         }
         free(argv);
         free(line);

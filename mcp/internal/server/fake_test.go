@@ -199,14 +199,19 @@ func fakeInput() int {
 // fakeStream is the fake hyprmasq-input --stream. It prints ready, and for each run line the outcome of a batch whose
 // actions all arrived, with the timeline as it then stands. The scheduled events of the line go out at their times: it
 // counts them, notes what their keydown, keyup, down and up leave held, and prints the timeline once the last has
-// gone out. A click of a batch while the timeline holds the left button counts as a press that was not sent. stop
-// drops what is left and lets go of everything, and the end of its input ends it. It logs each line it reads.
+// gone out. A click of a batch while the timeline holds the left button counts as a press that was not sent. A batch
+// with a sleep takes that long, and has no outcome when the stream's input ends before. stop drops what is left and
+// lets go of everything, and the end of its input ends it. It logs each line it reads.
 //
 //	streamfail:CODE:INDEX  a run line's scheduled event at INDEX fails its check with CODE, and nothing is scheduled
 //	streamend:CODE         the stream ends with CODE after the outcome of its first run line
+//	streamskip:N           the stream has skipped N events, as after a resize of the window
 func fakeStream(mode string, logLine func(string)) int {
 	var mu sync.Mutex
-	total, done, pending, swallowed := 0, 0, 0, 0
+	total, done, pending, swallowed, skipped := 0, 0, 0, 0, 0
+	if count, ok := strings.CutPrefix(mode, "streamskip:"); ok {
+		skipped, _ = strconv.Atoi(count)
+	}
 	held := map[string]bool{}
 	timeline := func(failed any) map[string]any {
 		keys, buttons := 0, 0
@@ -217,7 +222,7 @@ func fakeStream(mode string, logLine func(string)) int {
 				keys++
 			}
 		}
-		return map[string]any{"total": total, "done": done, "failedIndex": failed, "swallowed": swallowed, "pending": pending, "heldKeys": keys, "heldButtons": buttons}
+		return map[string]any{"total": total, "done": done, "failedIndex": failed, "swallowed": swallowed, "skipped": skipped, "pending": pending, "heldKeys": keys, "heldButtons": buttons}
 	}
 	print := func(v map[string]any) {
 		out, _ := json.Marshal(v)
@@ -250,10 +255,14 @@ func fakeStream(mode string, logLine func(string)) int {
 				word, name string
 			}
 			var events []event
-			actions := 0
+			actions, takes := 0, 0
 			for i := 0; i < len(words); i++ {
 				if words[i] != "at" {
 					actions++
+					if words[i] == "sleep" {
+						ms, _ := strconv.Atoi(words[i+1])
+						takes += ms
+					}
 					if words[i] == "click" && held["button left"] {
 						swallowed++
 					}
@@ -287,6 +296,15 @@ func fakeStream(mode string, logLine func(string)) int {
 			}
 			total += len(events)
 			pending += len(events)
+			if takes > 0 {
+				go func() {
+					time.Sleep(time.Duration(takes) * time.Millisecond)
+					mu.Lock()
+					print(map[string]any{"id": id, "ok": true, "done": actions, "total": actions, "failedIndex": nil, "delivery": "complete", "timeline": timeline(nil)})
+					mu.Unlock()
+				}()
+				break
+			}
 			print(map[string]any{"id": id, "ok": true, "done": actions, "total": actions, "failedIndex": nil, "delivery": "complete", "timeline": timeline(nil)})
 			if strings.HasPrefix(mode, "streamend:") {
 				print(map[string]any{"ended": strings.TrimPrefix(mode, "streamend:")})

@@ -652,8 +652,9 @@ call to the next.
 | `[t_ms, "scroll", dy, dx?]` | Wheel notches at the pointer, positive down and right, 20 ms apart. |
 
 `t_ms` counts from when the call's events are taken, and the events may come
-in any order. A call takes up to 2000 events, up to `macro-max-ms` ahead, 10
-minutes by default. They get no pacing: a press comes at its time, also right
+in any order. A call takes up to 2000 events, which end up to `macro-max-ms`
+ahead, 10 minutes by default, with the time that a move, a look or a scroll
+takes. A `key_up` or a `mouse_up` of what is not down does nothing. They get no pacing: a press comes at its time, also right
 after a move. A move or a look that starts before the one before it has ended
 is refused, as the pointer is one. Events that are refused are not scheduled,
 none of the call's.
@@ -668,7 +669,12 @@ none of the call's.
   moment and without a wait for the window. `screenshot` shows the window
   while they run.
 - **A further call adds events** to the macro that runs, and a call without
-  events waits for its last event.
+  events waits for its last event. The events of all calls go out in the
+  order of their times, so a release from an earlier call can come after a
+  press from a later one. The calls of a session on the window take turns,
+  and one that gets no turn within its `deadline_ms` fails with `deadline`.
+- **A macro call that is cancelled ends the macro**, which releases what it
+  holds and drops the events that are left.
 - **What the events leave down stays down** after the call. The macro then
   holds it until an event of a later call releases it, until `release`, or
   until `lease-ms` have passed since this session's last `act`, `macro` or
@@ -694,8 +700,8 @@ so are the `mouse_down` and `scroll` events after it, which would land where
 the pointer was left. Keys, `mouse_up` and `look` go on, and a move of a later
 call, read from a new shot, puts the pointer in place again. The next result
 of the window counts the skipped events in `macro.skipped` and says
-`3 events skipped as the window was resized`. A button that the macro holds
-stays down through the resize. A window that only moves, as when a neighbour
+`3 events skipped as the window was resized`, also when the macro has ended
+by then. A button that the macro holds stays down through the resize. A window that only moves, as when a neighbour
 opens on a tiling layout, keeps its size and loses nothing.
 
 Every result of the window names its macro, in `macro` and in the summary:
@@ -709,9 +715,9 @@ ended otherwise is named once, in the next result of the window:
 | --- | --- |
 | `expired` | It only held something, and `lease-ms` passed without a call on the window. |
 | `input_paused` | The plugin paused input to the window, as while you hold a key in a window of the same app. |
-| `device_replaced` | The window was resized just as a press or a release of the macro was on its way to it. |
+| `device_replaced` | The window was resized, and a button that the macro held or was pressing did not outlast it: a press or a release was on its way, the resize ended a drag, or the window no longer had the button down. |
 | `disconnected` | The window closed, or another sender took its socket. |
-| `stalled`, `failed` | The plugin stopped answering, or an event could not be sent. |
+| `stalled`, `failed` | The plugin or the macro's sender stopped answering, or an event could not be sent. |
 
 Each of them released what the macro held.
 

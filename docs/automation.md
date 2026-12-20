@@ -392,7 +392,12 @@ send it, so `hyprmasq-input` paces its input unless `--no-pace` is given:
 
 **Releases.** `hyprmasq-input` leaves nothing pressed. What `down` or
 `keydown` pressed and no `up` or `keyup` released comes up after the last
-action. After a failure, and on SIGINT or SIGTERM, it releases every button
+action. A hold lasts until its own release: a chord or a click of a later
+action that presses the held key or button again sends no press and no
+release of it, so `keydown shift keys shift+a keys b keyup shift` types `AB`.
+A second `keydown` or `down` of something held changes nothing, and one
+`keyup` or `up` releases it. A `keyup` or an `up` of what is not held sends
+nothing. After a failure, and on SIGINT or SIGTERM, it releases every button
 and key it holds and exits within about a second. If a sender exits without
 releasing, the plugin releases for it.
 
@@ -431,8 +436,8 @@ Scheduled events get no pacing: they go out at their times, also with
 a look that starts before the scheduled move or look before it has ended is
 refused, as the pointer is one. An event comes late when the plugin is busy,
 and by as long as a pointer that a resize replaced takes to come back. Such a
-resize leaves the scheduled events their keys and their buttons, and loses a
-motion that was on its way.
+resize leaves the scheduled events their keys, and their buttons too while the
+window has them down, and loses a motion that was on its way.
 
 A point is a place in the window as it was when the point was read, as from a
 screenshot, and a resize lays a window out anew. `in W H` names the window's
@@ -448,9 +453,11 @@ The scheduled events and the actions each release only what they pressed
 themselves. While one of them holds a key or a button, the other one's press
 of it is not sent, as the app has it down already, and neither is its release,
 which waits for the holder's. So a Shift that is scheduled from 0 to 600 ms
-stays down through a `keys shift+a` of the actions. A press that was not sent
-is counted in the outcome's `timeline.swallowed`: a `click` while a scheduled
-`down` holds its button is no click to the app. The pointer is one too, so a
+stays down through a `keys shift+a` of the actions. A press of the actions
+that was not sent is counted in the outcome's `timeline.swallowed`: a `click`
+while a scheduled `down` holds its button is no click to the app. A scheduled
+press of what the actions hold is not counted, since its key or button stays
+down until both let go. The pointer is one too, so a
 `move` of the actions during a scheduled drag moves the drag. What the
 scheduled events still hold after the last of them comes up at the end of the
 run.
@@ -465,33 +472,43 @@ how `hyprmasq-mcp` runs a macro, and how a script holds a button while it
 looks at the window and decides where to go:
 
 ```sh
-mkfifo in && exec 3<>in
-hyprmasq-input --socket "$socket" --stream <&3 &
-echo 'run 1 - at 0 move 150 80 at 50 down left at 100 move 150 390 400' >&3
+exec 3> >(hyprmasq-input --socket "$socket" --stream)
+echo 'run 1 - at 0 move 150 80 at 50 down left at 100 move 150 390 300' >&3
+sleep 0.5
 hyprctl hyprmasq screenshot "$addr" /tmp/mid-drag.png
 echo 'run 2 - at 0 move 420 300 300 at 400 up left' >&3
+sleep 0.5
 exec 3>&-
 ```
+
+The sender's stdin has to end for the stream to end, so the script keeps the
+only descriptor that writes to it. The second glide starts after the first
+has ended, or it would be refused.
 
 | Line on stdin | Meaning |
 | --- | --- |
 | `run ID BUDGET ACTION...` | Run a batch. ID is a number that the batch's outcome repeats. BUDGET is its `--budget` in milliseconds, counted from when the line is taken, or `-` for none. |
-| `cancel` | End the batch that runs. Its actions release what they hold, and its outcome is `cancelled`. The scheduled events go on. |
-| `stop` | Drop the scheduled events that are left, and release what they hold. |
+| `cancel` | End the batch that runs. Its actions release what they hold, and its outcome is `cancelled`. The scheduled events go on. A `cancel` that comes before the batch of the `run` line before it has started cancels that batch whole: it sends nothing and schedules nothing. |
+| `stop` | Drop the scheduled events that are left, also those of a `run` line before it whose batch has not started yet, and release what they hold. A button that a resize is just moving to a new pointer comes up once that pointer has it, and the stop is answered then. |
 | `N` or `N locked` | The answer to a `sync`, as without a stream. |
 
 The words of a `run` line are parted by single spaces. In a word, `\s` is a
 space, `\n`, `\t` and `\r` a line break, a tab and a carriage return, `\\` a
 backslash, and `\0` alone the empty word. One batch runs at a time: a `run`
-that comes while another runs is answered with `{"refused":LINE}`.
+that comes while another runs is answered with `{"refused":LINE}`. So is a
+line of more than 8 MiB or with a NUL byte in it, with its first 80 bytes as
+LINE, and nothing of it runs. The scheduled events that still wait are a
+million at most, and a batch that would exceed that is refused with
+`invalid_arguments`.
 
 The outcome of a batch is one line, the object that `--json` prints with its
 `id`. A batch ends when its actions have ended, and does not wait for its
 scheduled events: their times count from when the batch is taken, and they go
 out beside the batches after it. A batch that fails its checks sends nothing
 and leaves the stream as it was. The exit status is 0 when stdin ended or a
-signal came, 1 when the connection ended the stream, and 2 or 3 when it could
-not start, as without a stream.
+signal came, 1 when the connection ended the stream or could not be made, and
+2 or 3 for options that are not valid or input that the plugin refuses, as
+without a stream.
 
 In a stream, `timeline` tells of the scheduled events of every batch so far:
 
@@ -509,8 +526,8 @@ last scheduled event has gone out and the plugin has confirmed it, with
 `"stopped":true` after a `stop`. A move that takes time starts where the
 scheduled move before it ended, also one of an earlier batch. When the
 connection ends the stream, as when the window closes, the plugin pauses
-input or a resize replaces the pointer while a button is held, its last line
-is `{"ended":CODE}`, with `disconnected`, `input_paused`, `device_replaced` or
+input or a resize replaces the pointer and a scheduled button did not outlast
+it, its last line is `{"ended":CODE}`, with `disconnected`, `input_paused`, `device_replaced` or
 `stalled`. The end of stdin, a signal and the end of the connection each
 release everything.
 
@@ -597,9 +614,14 @@ moves to a monitor of another size. Input that was on its way to the old one
 is dropped. The buttons that the sender holds stay down, and the new device's
 name ends in `buttons kept`: its sender presses them on it again, which the
 plugin takes for nothing new, and releases them when it likes. The pointer
-stays on the window, and so does a pointer lock. A private drag is cancelled.
-`hyprmasq-input` carries on so for its [scheduled events](#scheduled-events),
-unless a press or a release of theirs was on its way. Its actions stop, with
+stays on the window, as near to its place as the new size lets it, and so
+does a pointer lock. The buttons are kept only while the window has all of
+them down. They come up, and the new device's name says nothing of them, when
+the resize cancels a private drag, when the pointer's return to your window
+on the same connection has released them, and when a press or a release was
+on its way.
+`hyprmasq-input` carries on for its [scheduled events](#scheduled-events)
+on a device that kept the buttons, and ends them otherwise. Its actions stop, with
 `unconfirmed`, when they held a button or had input on its way. A window that
 moves on its monitor keeps its pointer device. Reconnect after a keymap
 change. When the plugin refuses input to the window, it offers a seat without

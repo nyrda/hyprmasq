@@ -84,11 +84,19 @@ func joinParts(parts ...string) string {
 // actionsText counts the actions the application received as delivered: the sender cannot see whether the application
 // acted on them as meant, which only the shot can show.
 func actionsText(a *actionsOut, batch []action) string {
-	if a != nil && a.Total == 0 && a.DragAndDrop != nil {
-		return strings.TrimPrefix(dragText(a.DragAndDrop), " · ")
-	}
-	if a == nil || a.Total == 0 {
+	if a == nil {
 		return ""
+	}
+	if a.Total == 0 {
+		// A call without actions, as one of the macro tool, still tells what happened to its window.
+		text := ""
+		if a.HoldDisturbed != nil {
+			text = " · the user's focus came to this app during a hold"
+		}
+		if a.DragAndDrop != nil {
+			text += dragText(a.DragAndDrop)
+		}
+		return strings.TrimPrefix(text, " · ")
 	}
 	text := fmt.Sprintf("%d/%d delivered", a.Done, a.Total)
 	failed := ""

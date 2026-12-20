@@ -36,6 +36,9 @@ func acquireLock(ctx context.Context, lock lockFile) (*fileLock, error) {
 	for {
 		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
+			// The note is its holder's: one that a macro left behind, as of a server that was killed, tells nothing of
+			// this holder.
+			f.Truncate(0)
 			return &fileLock{file: f}, nil
 		}
 		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {

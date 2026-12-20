@@ -457,6 +457,17 @@ with subtest("hyprmasq-input presses and releases the keys of a chord with keydo
         ("key", 57, 1), ("button", 272, 1), ("button", 272, 0), ("key", 57, 0), ("key", 29, 1), ("key", 30, 1), ("key", 30, 0), ("key", 29, 0)], events
     assert snapshot() == before_focus
 
+with subtest("a chord or a click on top of a held key or button leaves the hold as it was"):
+    # Shift is held by a keydown, so the chord that presses it again sends no Shift of its own and does not release it:
+    # the B after it is still shifted. The click on top of a held button is no click, and the button stays down.
+    offset = log_size("hm-i-wev")
+    assert input_json(input_path, "keydown", "shift", "keys", "shift+a", "keys", "b", "keyup", "shift", "move", 50, 50, "down", "left", "click", "sleep", 300, "up", "left") == (0, complete(9))
+    events = wait_wev(offset, {"key", "button"}, lambda e: len(e) >= 8)
+    assert [(e[0], *e[2:]) for e in events] == [
+        ("key", 42, 1), ("key", 30, 1), ("key", 30, 0), ("key", 48, 1), ("key", 48, 0), ("key", 42, 0), ("button", 272, 1), ("button", 272, 0)], events
+    assert events[7][1] - events[6][1] >= 290, events
+    assert snapshot() == before_focus
+
 
 def timeline(total, done=None, swallowed=0, failed=None, skipped=0):
     return {"timeline": {"total": total, "done": total if done is None else done, "failedIndex": failed, "swallowed": swallowed, "skipped": skipped}}
@@ -634,6 +645,27 @@ with subtest("hyprmasq-input --stream runs batches from its input and keeps the 
     assert stream_outcome(8) | {"timeline": None} == complete(1) | {"id": 8, "timeline": None}
     events = wait_wev(offset, {"key"}, lambda e: len(e) >= 6)
     assert [e[2:] for e in events] == [(30, 1), (30, 0), (57, 1), (57, 0), (48, 1), (48, 0)], events
+    # A cancel that comes with its run line, before that batch has started, cancels it whole: the lines are taken in
+    # their order. A batch that is cancelled before it sent anything says so, whatever the batches before it sent.
+    offset = log_size("hm-i-wev")
+    alice(f"printf 'run 10 - hold e 60000 at 0 keydown g\\ncancel\\n' >> {stream_in}")
+    outcome = stream_outcome(10)
+    assert not outcome["ok"] and outcome["error"]["code"] == "cancelled" and (outcome["done"], outcome["delivery"]) == (0, "none"), outcome
+    assert outcome["timeline"]["pending"] == 0, outcome
+    stream_send("run 11 - sleep 60000 keys e")
+    time.sleep(0.5)
+    stream_send("cancel")
+    outcome = stream_outcome(11)
+    assert not outcome["ok"] and outcome["error"]["code"] == "cancelled" and (outcome["done"], outcome["delivery"]) == (0, "none"), outcome
+    # A line with a NUL in it is refused whole, as its start alone could be another batch.
+    seen = len(stream_lines())
+    alice(f"printf 'run 12 - keys e\\000 keys g\\n' >> {stream_in}")
+    wait_for("the refusal", lambda: any("refused" in line for line in stream_lines()[seen:]), timeout=30)
+    assert [line for line in stream_lines()[seen:] if "refused" in line] == [{"refused": "run 12 - keys e"}], stream_lines()[seen:]
+    stream_send("run 13 - keys h")
+    assert stream_outcome(13)["done"] == 1
+    events = wait_wev(offset, {"key"}, lambda e: len(e) >= 2)
+    assert [e[2:] for e in events] == [(35, 1), (35, 0)], events
     # The end of its input ends the stream, which lets go of what the timeline still holds.
     offset = log_size("hm-i-wev")
     stream_send("run 9 - at 0 keydown f at 0 down left at 60000 keyup f at 60000 up left")
@@ -699,6 +731,23 @@ with subtest("a window that is resized keeps the button and the key that schedul
     lines = log_since("hm-i-wev", offset).splitlines()
     press, release = [i for i, line in enumerate(lines) if wev_patterns["button"].search(line)]
     assert not any("] leave" in line for line in lines[press:release]), lines[press:release]
+    assert snapshot() == before_focus
+
+with subtest("a window that shrinks under a held button still gets the button's release at its time"):
+    # The button goes down near the corner of the window, which then shrinks to less than that point. The pointer
+    # stays as near to its place as the new size lets it, so the scheduled release finds the window, a second before
+    # the key that follows it and before the sender ends, which would release the button too.
+    offset = log_size("hm-i-wev")
+    run_input_background("hm-i-shrunk", input_path, "at", 0, "move", 300, 200, "in", 320, 220, "at", 100, "down", "left", "at", 2500, "up", "left",
+                         "at", 3500, "keydown", "a", "at", 3600, "keyup", "a")
+    wait_wev(offset, {"button"}, lambda e: len(e) >= 1)
+    dispatch(f'hl.dsp.window.resize({{ window = "address:{input_wev}", x = 200, y = 120 }})')
+    wait_for("shrunk wev", lambda: geometry(input_wev)[1] == [200, 120])
+    status, result = input_result("hm-i-shrunk")
+    assert (status, result) == (0, complete(0) | timeline(5)), (status, result)
+    events = wev_events(offset, {"key", "button"})
+    assert [(e[0], *e[2:]) for e in events] == [("button", 272, 1), ("button", 272, 0), ("key", 30, 1), ("key", 30, 0)], events
+    assert 2200 <= events[1][1] - events[0][1] <= 3000 and events[2][1] - events[1][1] >= 700, events
     assert snapshot() == before_focus
     machine.succeed("pkill -x wev")
     wait_for("wev closed", lambda: all(c["address"] != input_wev for c in clients()))

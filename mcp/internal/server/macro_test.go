@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -65,6 +67,9 @@ func TestMacroEvents(t *testing.T) {
 		{`[[0,"mouse_up","left",3]]`, "events[0] has more elements"},
 		{`[[0,"left_mouse_down","left"]]`, "events[0] has more elements"},
 		{`[[700000,"key_up","a"]]`, "events[0].t_ms must be a whole number from 0 to 600000"},
+		// What an event takes counts too: a move's time, and the notches of a scroll, 20 ms apart.
+		{`[[599000,"move",10,10,2000]]`, "events[0] ends 601000 ms after the call's events start"},
+		{`[[599990,"scroll",3]]`, "events[0] ends 600030 ms after the call's events start"},
 	} {
 		res := e.macro(`{"window":"0xa1","events":` + c.events + `}`)
 		if code := errorCode(t, res); code != "invalid_arguments" || !strings.Contains(text(res), c.message) {
@@ -79,10 +84,12 @@ func TestMacroEvents(t *testing.T) {
 	if res := e.macro(`{"shot":"` + shot + `","events":[[0,"move",700,10]]}`); errorCode(t, res) != "out_of_bounds" {
 		t.Error(text(res))
 	}
-	// Events that take longer than the call waits need detach.
-	res := e.macro(`{"window":"0xa1","events":[[0,"key_down","w"],[20000,"key_up","w"]]}`)
-	if errorCode(t, res) != "invalid_arguments" || !strings.Contains(text(res), "detach true") {
-		t.Error(text(res))
+	// Events that take longer than the call waits need detach, also those of a scroll that is long by its notches.
+	for _, events := range []string{`[[0,"key_down","w"],[20000,"key_up","w"]]`, `[[12000,"scroll",100]]`} {
+		res := e.macro(`{"window":"0xa1","events":` + events + `}`)
+		if errorCode(t, res) != "invalid_arguments" || !strings.Contains(text(res), "detach true") {
+			t.Errorf("%s: %s", events, text(res))
+		}
 	}
 	// A window without the hold capability holds nothing down.
 	e.window("0xb2", "2b", 320, 200, func(w *fakeWindow) { w.Caps.Hold = false; w.PID = 77 })
@@ -153,6 +160,10 @@ func TestMacroHoldsAcrossCalls(t *testing.T) {
 	}
 	if lines := e.streamLines(); len(lines) != 2 || !strings.HasPrefix(lines[1], "run 2 ") || !strings.Contains(lines[1], " click ") || !strings.Contains(lines[1], " keys a") {
 		t.Fatalf("%q", lines)
+	}
+	// A call without events on a macro that only holds something has no event to wait for, and says so.
+	if res := e.macro(`{"window":"0xa1"}`); res.IsError || !strings.Contains(summaryOf(t, res), "macro holds left button, shift") || strings.Contains(summaryOf(t, res), "after the last event") {
+		t.Fatal(text(res))
 	}
 	// Input to another window of the app is refused at once, and names the macro. Another app is free.
 	begin := time.Now()
@@ -248,7 +259,7 @@ func TestMacroReleaseAndExpiry(t *testing.T) {
 		t.Fatal("the macro is still the window's")
 	}
 	res = e.act(`{"window":"0xa1"}`)
-	if res.IsError || !strings.Contains(summaryOf(t, res), "macro ended: its hold ran out and was released") || get(t, res, "macro.ended") != "expired" {
+	if res.IsError || !strings.Contains(summaryOf(t, res), "macro ended: its hold ran out and was released") || get(t, res, "macro.ended") != "expired" || get(t, res, "macro.holds") != nil {
 		t.Fatal(text(res))
 	}
 	if res := e.act(`{"window":"0xa1"}`); strings.Contains(text(res), "macro") {
@@ -340,5 +351,145 @@ func TestMacroShortWaitForAGame(t *testing.T) {
 	}
 	if res := e.macro(`{"window":"0xa1"}`); res.IsError || get(t, res, "wait.ended") != "steady" {
 		t.Fatal(text(res))
+	}
+}
+
+func TestMacroBesideOtherCalls(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	// A macro whose last event goes out while an act runs through its sender lives until the act has ended: the end of
+	// the stream would end the act's batch too.
+	if res := e.macro(`{"window":"0xa1","detach":true,"events":[[0,"key_down","w"],[200,"key_up","w"]]}`); res.IsError {
+		t.Fatal(text(res))
+	}
+	if res := e.act(`{"window":"0xa1","actions":[["pause",700]]}`); res.IsError || strings.HasPrefix(text(res), "error") {
+		t.Fatal(text(res))
+	}
+	if started, _ := e.streams(); started != 1 {
+		t.Fatalf("%d senders, and the act goes through the macro's", started)
+	}
+	if !e.waitFor(func() bool { _, exited := e.streams(); return exited == 1 }) {
+		t.Fatal("the macro's sender did not end after the act")
+	}
+	if !e.waitFor(func() bool { return e.server.macroOn("0xa1", "1a") == nil }) {
+		t.Fatal("the macro is still the window's")
+	}
+
+	// The calls of the session on a macro's window take turns, and one that gets no turn in its time fails at its
+	// deadline, also behind a call that waits for the macro much longer.
+	if res := e.macro(`{"window":"0xa1","detach":true,"events":[[0,"key_down","w"],[3000,"key_up","w"]]}`); res.IsError {
+		t.Fatal(text(res))
+	}
+	m := e.server.macroOn("0xa1", "1a")
+	joined := make(chan *mcp.CallToolResult, 1)
+	go func() { joined <- e.server.macroTool(context.Background(), &call{args: []byte(`{"window":"0xa1"}`)}) }()
+	if !e.waitFor(func() bool { return len(m.calls) == 0 }) {
+		t.Fatal("the call that waits for the macro did not take its turn")
+	}
+	begin := time.Now()
+	res := e.macro(`{"window":"0xa1","deadline_ms":2000}`)
+	if errorCode(t, res) != "deadline" || time.Since(begin) > 2*time.Second {
+		t.Fatalf("%v: %s", time.Since(begin), text(res))
+	}
+	if res := <-joined; res.IsError || time.Since(begin) < 2*time.Second {
+		t.Fatalf("%v: %s", time.Since(begin), text(res))
+	}
+}
+
+func TestMacroHoldsFollowTheEventsTimes(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	// The events of two calls go out in the order of their times: the release of the first call comes after the press
+	// of the second, so nothing is left down.
+	if res := e.macro(`{"window":"0xa1","detach":true,"events":[[0,"key_down","w"],[700,"key_up","w"]]}`); res.IsError {
+		t.Fatal(text(res))
+	}
+	res := e.macro(`{"window":"0xa1","detach":true,"events":[[0,"key_down","w"]]}`)
+	if res.IsError || get(t, res, "macro.state") != "running" || get(t, res, "macro.holds") != nil || strings.Contains(text(res), "then holds") {
+		t.Fatal(text(res))
+	}
+	// A release that comes before a later press of its key leaves the key down.
+	res = e.macro(`{"window":"0xa1","detach":true,"events":[[900,"key_down","a"],[100,"key_up","a"]]}`)
+	if res.IsError || !strings.Contains(summaryOf(t, res), "then holds a") {
+		t.Fatal(text(res))
+	}
+}
+
+func TestMacroToldAtItsEnd(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	// The events that a macro skipped are told also when it has ended by the time of the result, as that of a call that
+	// waited for its last event.
+	t.Setenv("FAKE_INPUT_MODE", "streamskip:2")
+	shot := shotID(t, e.screenshot(`{"window":"0xa1"}`))
+	res := e.macro(`{"shot":"` + shot + `","events":[[0,"move",20,30],[0,"mouse_down"],[100,"mouse_up"]]}`)
+	if res.IsError || get(t, res, "macro.skipped") != float64(2) || !strings.Contains(summaryOf(t, res), "2 events skipped as the window was resized") {
+		t.Fatal(text(res))
+	}
+	t.Setenv("FAKE_INPUT_MODE", "ok")
+	if res := e.act(`{"window":"0xa1"}`); strings.Contains(text(res), "macro") {
+		t.Fatal(text(res))
+	}
+
+	// A macro call that is cancelled leaves nothing running and nothing held: its macro ends.
+	ctx, cancel := context.WithCancel(context.Background())
+	begin := time.Now()
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		cancel()
+	}()
+	e.server.macroTool(ctx, &call{args: []byte(`{"window":"0xa1","events":[[0,"key_down","w"],[4000,"key_up","w"]]}`)})
+	if _, exited := e.streams(); exited != 2 || e.server.macroOn("0xa1", "1a") != nil || time.Since(begin) > 3*time.Second {
+		t.Fatalf("%v: the cancelled call left its macro running", time.Since(begin))
+	}
+	if res := e.act(`{"window":"0xa1"}`); res.IsError || strings.Contains(text(res), "macro") {
+		t.Fatal(text(res))
+	}
+}
+
+// A lock's note tells of its holder: one that a macro left behind, as of a server that was killed while its macro held
+// something, must not make every later call that waits for the lock fail as if the macro still lived.
+func TestLockNoteIsItsHolders(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	path := e.server.lockPath("1a")
+	killed, err := acquireLock(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	killed.note("macro 0xa1 0")
+	killed.release()
+	holder, err := acquireLock(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.release()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	var held *lockHeld
+	if _, err := acquireLock(ctx, path); !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &held) {
+		t.Fatalf("a call that waits for a lock without a macro: %v", err)
+	}
+}
+
+func TestMacroToolCanBeLeftOut(t *testing.T) {
+	names := func(macro bool) []string {
+		e := newTestEnv(t)
+		e.server.cfg.Macro = macro
+		tools, err := connect(t, e.server, nil).ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, tool := range tools.Tools {
+			names = append(names, tool.Name)
+		}
+		return names
+	}
+	if with, without := names(true), names(false); !slices.Contains(with, "macro") || slices.Contains(without, "macro") || len(with) != len(without)+1 {
+		t.Fatalf("%v, and without the macro tool %v", with, without)
 	}
 }

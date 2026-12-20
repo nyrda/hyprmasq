@@ -101,6 +101,8 @@ func (s *Server) releaseTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	macro := s.macroOn(window, st.StableID)
 	if macro != nil {
 		macro.end("released")
+		// Its locks are back when the call returns, so that the next call on its app finds none.
+		macro.waitClosed()
 	}
 	released := false
 	if st.Socket != nil {

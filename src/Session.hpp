@@ -64,8 +64,10 @@ namespace hyprmasq::input {
         WP<CWLSurfaceResource>  enteredKeyboard, enteredPointer;
         std::vector<eis_event*> pending;
         std::set<uint32_t>      keys, buttons;
-        Vector2D                position  = {1, 1};
-        Time::steady_tp         lastInput = Time::steadyNow();
+        // The buttons that the sender has down on the pointer device, whether or not their presses reached the window.
+        std::set<uint32_t> senderButtons;
+        Vector2D           position  = {1, 1};
+        Time::steady_tp    lastInput = Time::steadyNow();
         // The window's commits from the socket's opening, for wait.
         std::shared_ptr<wait::CContentWatch> content;
         std::optional<suspension::CAwake>    awake; // while the window is driven, see tick()
@@ -181,7 +183,8 @@ namespace hyprmasq::input {
         // the regions of a device, so the sender gets a new one. What reached the old one and was not yet delivered is
         // dropped. The buttons that the sender holds stay down, the pointer stays on the window, and so does a pointer
         // lock: a window that is resized under a drag or a held button keeps both, as under a mouse. A private drag is
-        // cancelled, since its drop would land at a point of the window as it was.
+        // cancelled, since its drop would land at a point of the window as it was, and then the buttons come up, as
+        // they do whenever the window does not have down all that the sender holds.
         void checkRegionsLater();
         void makeKeyboard();
         // X focus and stacking are shared by every window of one X server. While another of them has the real

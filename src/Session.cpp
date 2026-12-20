@@ -254,8 +254,10 @@ namespace hyprmasq::input {
         drop(d);
         if (d == deferred)
             deferred = nullptr;
-        if (d == pointer)
+        if (d == pointer) {
             releasePointer();
+            senderButtons.clear();
+        }
         if (d == keyboard) {
             keyboardEmulating = false;
             releaseKeyboard();
@@ -591,7 +593,25 @@ namespace hyprmasq::input {
                 self->regionCheck = nullptr; // libwayland removes it after this call
                 auto w            = self->window.lock();
                 if (self->pointer && w && pointerRegions(w) != self->regions) {
+                    const bool dragged = self->activeDrag() || self->dragButton;
                     self->cancelDrag("resized");
+                    // The pointer stays as near to its place as the new size lets it, as a motion would leave it: a
+                    // locked pointer gets no motion that could bring it back onto the window, and a release has to
+                    // find its surface.
+                    if (!popupAt(w, self->position)) {
+                        const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+                        self->position  = {std::clamp(self->position.x, 0.0, lastInside(size.x)), std::clamp(self->position.y, 0.0, lastInside(size.y))};
+                    }
+                    // The sender presses again what it holds on a pointer that kept its buttons, so the new one says so
+                    // only while the window has every one of them down: not when a drag had one, when the pointer's
+                    // return to the user's window on the connection released them, or when a press or a release is
+                    // dropped here on its way. Then they come up, and the sender learns that it lost them.
+                    if (dragged || self->senderButtons != self->buttons) {
+                        self->clearDevice(self->pointer);
+                        self->dragButton = 0;
+                        self->makePointer();
+                        return;
+                    }
                     // As clearDevice, without the release of the buttons and the leave of the pointer.
                     self->drop(self->pointer);
                     if (self->pointer == self->deferred)
@@ -1113,6 +1133,10 @@ namespace hyprmasq::input {
         }
         Vector2D local;
         auto     target = surfaceAt(w, position, local);
+        // A button that is down keeps the pointer on its surface, so its release arrives there also when the pointer has
+        // no surface under it any more, as after the window shrank under it.
+        if (!target && type == EIS_EVENT_BUTTON_BUTTON && !eis_event_button_get_is_press(e))
+            target = enteredPointer.lock();
         if (!target)
             return;
         // A press brings the keyboard focus with it, right before the button, as Hyprland's click to
@@ -1426,6 +1450,12 @@ namespace hyprmasq::input {
                 case EIS_EVENT_KEYBOARD_KEY:
                     if (d != pointer && d != keyboard)
                         break;
+                    if (eis_event_get_type(e) == EIS_EVENT_BUTTON_BUTTON) {
+                        if (eis_event_button_get_is_press(e))
+                            senderButtons.insert(eis_event_button_get_button(e));
+                        else
+                            senderButtons.erase(eis_event_button_get_button(e));
+                    }
                     if (pending.size() < MAX_PENDING)
                         pending.push_back(eis_event_ref(e));
                     else if (client)
