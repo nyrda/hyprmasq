@@ -105,6 +105,17 @@ CUA_SCRIPT_READS = {"getApp", "launch", "listApps", "listWindows", "sleep", "get
                     "wait_for"}
 # Its tools whose text is documentation: the codes in it are not refusals.
 CUA_TEXT_TOOLS = {"get_guide", "describe"}
+# Cua's packed tools, which its bare `cua-driver mcp` lists since 0.77.0 on Linux in place of the tools above: apps
+# selects or launches the app that computer observes and acts on, and browser and recording run the tool that their
+# action names. computer takes a batch of actions on a view, each {KIND: ARGS}: these kinds act, and expect only waits.
+CUA_PACKED_ACTIONS = {"click", "double_click", "right_click", "drag", "scroll", "hover", "set", "type", "insert", "key",
+                      "shortcut"}
+# What computer says of a batch that did not run whole: how many of its actions returned OK and how many it never sent.
+# A batch that ran whole has a line `Action N: TOOL ok` for each action and no such count.
+PACKED_PROGRESS = re.compile(r"\b(\d+) of (\d+) steps returned OK, (\d+) unattempted")
+# Its guard's stop before an action whose view no longer holds, as pixels that changed or a control that went: the
+# packed tools' stale target, which the tools above refuse as stale_target or stale_geometry.
+PACKED_STOPPED = re.compile(r"\bStopped before action \d+: ")
 # The codes of Cua's refusals, from its driver and its Hyprland plugin: a route that did not deliver, as
 # background_unavailable (client_not_bound) for an app that binds only the user's seat, (client_drops_background_keys)
 # for Qt 6's keys, (client_xwayland) for XWayland, or, in 0.38.0, (client_not_qualified) for any app outside its two
@@ -150,8 +161,8 @@ CUL_REFUSALS = {
     "focus_unverified": r"could not be focused|cannot safely focus|requires the window to already be focused",
 }
 # The tools by which a run's server is known, and the backend it is.
-SERVER_TOOLS = (("act", "hyprmasq"), ("run_steps", "cua"), ("click_ui", "hypruse"), ("get_app_state",
-                                                                                   "computer-use-linux"))
+SERVER_TOOLS = (("act", "hyprmasq"), ("run_steps", "cua"), ("computer", "cua"), ("click_ui", "hypruse"),
+                ("get_app_state", "computer-use-linux"))
 
 
 def server_backend(tap):
@@ -180,11 +191,23 @@ def call_actions(tool, args, backend=None, structured=None):
     if tool == "run_steps":
         steps = args.get("steps") if isinstance(args.get("steps"), list) else []
         return [cua_step(step)[0] for step in steps]
+    if tool == "computer":
+        return [kind for kind in packed_actions(args) if kind in CUA_PACKED_ACTIONS]
+    if tool == "browser":
+        return [args["action"]] if args.get("action") in CUA_ACTIONS else []
+    if tool == "apps":
+        return ["launch_app"] if args.get("launch") else []
     if tool == "run_script":
         calls = (structured or {}).get("calls")
         return [c.get("op") for c in calls if isinstance(c, dict) and c.get("op") not in CUA_SCRIPT_READS] \
             if isinstance(calls, list) else []
     return [tool] if tool in CUA_ACTIONS else []
+
+
+def packed_actions(args):
+    """The kinds of the actions of a call of Cua's computer, in order: each action is {KIND: ARGS}."""
+    actions = args.get("actions") if isinstance(args.get("actions"), list) else []
+    return [next(iter(a)) for a in actions if isinstance(a, dict) and len(a) == 1]
 
 
 def hypruse_action(tool, args):
@@ -238,6 +261,8 @@ def cua_call_status(tool, result, text, structured):
     codes = call_refusals(text + json.dumps(structured), "cua", True)
     if codes:
         return True, refusal_kind(codes, structured), codes
+    if tool == "computer" and PACKED_STOPPED.search(text):
+        return True, "stale", ["view_stale"]
     if CUA_UNCODED_ROUTE.search(text):
         return True, "route_uncoded", []
     return False, "error", []
@@ -287,6 +312,14 @@ def call_progress(tool, args, backend, structured, actions, failed, text=""):
         failed_step = structured.get("failed_step")
         attempted = executed if isinstance(executed, int) else (failed_step + 1 if isinstance(failed_step, int) else requested)
         return requested, attempted, attempted - (1 if isinstance(failed_step, int) else 0)
+    if tool == "computer":
+        # Its count is of every action, an expect too: the actions that act, in the batch's order, up to it.
+        kinds = packed_actions(args)
+        found = PACKED_PROGRESS.search(text)
+        ok, sent = (int(found.group(1)), int(found.group(2)) - int(found.group(3))) if found \
+            else ((0, 0) if failed else (len(kinds), len(kinds)))
+        acting = lambda count: sum(1 for kind in kinds[:count] if kind in CUA_PACKED_ACTIONS)
+        return requested, acting(max(ok, sent)), acting(ok)
     if tool == "run_script":
         calls = structured.get("calls") if isinstance(structured.get("calls"), list) else []
         acting = [c for c in calls if isinstance(c, dict) and c.get("op") not in CUA_SCRIPT_READS]
@@ -294,13 +327,14 @@ def call_progress(tool, args, backend, structured, actions, failed, text=""):
     return requested, requested, 0 if failed else requested
 
 
-def call_window(args):
+def call_window(args, tool=None, text=""):
     """The window a call is about, as its arguments name it, for comparing its screenshots: Cua's window_id or pid,
-    hyprmasq's window."""
+    hyprmasq's window. Cua's computer names none: its result says which window its view is of."""
     for key in ("window_id", "window", "pid"):
         if args.get(key) is not None:
             return str(args[key])
-    return None
+    view = re.search(r"\bCurrent view \d+ · window (\d+)", text) if tool == "computer" else None
+    return view.group(1) if view else None
 
 
 def desktop_input(tool, args):
@@ -533,7 +567,7 @@ def tool_calls(tap):
                 "script_refusals": script_refusals(structured) if backend == "cua" and tool == "run_script" else 0,
                 "desktop_input": backend == "cua" and desktop_input(tool, args),
                 "desktop_steps": desktop_steps(tool, args, structured, text, failed or refused) if backend == "cua" else [],
-                "window": call_window(args),
+                "window": call_window(args, tool if backend == "cua" else None, text),
                 "whole_frame": backend != "hyprmasq" or hyprmasq_whole_frame(text),
                 "image_hashes": [i.get("sha256") for i in images if i.get("sha256")],
                 # Cua's walks of the accessibility tree in this call, with why each that stopped early stopped.
