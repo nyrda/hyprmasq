@@ -257,8 +257,9 @@ with subtest("a resize cancels a private drag, and its scheduled button is not p
     # not have it down any more, so the sender is told that it lost it and presses nothing again.
     expected = snapshot()
     address, path = dnd_probe("dnd-resized", "hm-dnd-resized")
-    run_input_background("hm-dnd-resized", path, "at", 0, "move", 50, 100, "at", 100, "down", "left", "at", 200, "move", 90, 100, "at", 300, "move", 150, 100,
-                         "at", 400, "move", 250, 100, "at", 500, "move", 300, 100, "at", 6000, "up", "left")
+    run_input_background("hm-dnd-resized", path, *dnd_steps(address, "at", 0, "move", 50, 100, "at", 100, "down", "left", "at", 200, "move", 90, 100,
+                                                            "at", 300, "move", 150, 100, "at", 400, "move", 250, 100, "at", 500, "move", 300, 100,
+                                                            "at", 6000, "up", "left"))
     wait_dnd("dnd-resized", "drag enter sub")
     presses, size = dnd_events("dnd-resized").count("button 272 1"), geometry(address)[1]
     dispatch(f'hl.dsp.window.float({{ action = "on", window = "address:{address}" }})')
