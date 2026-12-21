@@ -12,16 +12,18 @@ two and a half times as long through Google Vertex and over three times through 
 work but fail more often on the rest, and Kimi, Qwen, DeepSeek, GLM, MiniMax and Mistral take several times as long. No
 run disturbed the user, and every failure was the model's own.
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash glance -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash glance -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/glance-dark.svg">
-  <img alt="Runs passed, time and cost per model. 496 of 625 runs passed. A row per model, the best first by its pass rate, the mean of its tasks&#x27; shares of runs passed, and at the same rate the fastest first, with that rate, its runs passed, each task&#x27;s share, the sums of its tasks&#x27; median wall times for board and trace, which ask to understand a photo, and for the other tasks, and its cost per passed run. The runs took place from 29 Oct to 18 Dec 2026." src="benchmarks/glance.svg">
+  <img alt="Runs passed, time and cost per model. 517 of 645 runs passed. A row per model, the best first by its pass rate, the mean of its tasks&#x27; shares of runs passed, and at the same rate the fastest first, with that rate, its runs passed, each task&#x27;s share, the sums of its tasks&#x27; median wall times for board and trace, which ask to understand a photo, and for the other tasks, and its cost per passed run. The runs took place from 29 Oct to 21 Dec 2026." src="benchmarks/glance.svg">
 </picture>
 
 <details><summary>Which runs each model had, on which build</summary>
 
-- gpt-6.1-terra and Sonnet 5.5 ran each task six times, and board eighteen, on 210dfbe on 29 Oct 2026.
-- Opus 5.5, Haiku 5.5 and gpt-6-luna ran each task four times, DeepSeek v4.1 1017 three, board-dnd once, and Kimi K3.1 Pro once, on main&#x27;s 6c09d56 on 2 Nov 2026.
+- Opus 5.6 ran each task six times at medium on main&#x27;s d190df2 on 21 Dec 2026.
+- Sonnet 5.6 ran each task six times at medium on main&#x27;s d190df2 on 21 Dec 2026.
+- gpt-6.1-terra ran each task six times, and board eighteen, on 210dfbe on 29 Oct 2026.
+- Haiku 5.5 and gpt-6-luna ran each task four times, DeepSeek v4.1 1017 three, board-dnd once, and Kimi K3.1 Pro once, on main&#x27;s 6c09d56 on 2 Nov 2026.
 - Qwen 3.8 Flash ran each task three times on main&#x27;s e2acd79 on 4 Nov 2026.
 - GLM 5.3 Flash ran each task three times on main&#x27;s e2acd79 on 4 Nov 2026.
 - gpt-6.2-sol ran each task but Forgejo four times at medium on main&#x27;s 0c3f8ed on 18 Nov 2026.
@@ -37,7 +39,7 @@ run disturbed the user, and every failure was the model's own.
 </details>
 <!-- /render -->
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash overview -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash overview -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/overview-dark.svg">
   <img alt="Runs passed and wall time per run of each agent, a panel per task. Each bar is the median wall time with the median time in hyprmasq&#x27;s tools inside it, and each dot one run. Each row also gives its runs passed." src="benchmarks/overview.svg">
@@ -48,11 +50,11 @@ run disturbed the user, and every failure was the model's own.
 
 | Model | Runs passed | What to expect |
 | --- | --- | --- |
-| Opus 5.5 | 40/40 | Passed every run. |
+| Opus 5.6 | 60/60 | Passed every run, in about three quarters of Opus 5.5's time, see [5.6 beside 5.5](#claude-5-6). |
 | gpt-6.2-sol | 40/40 | Passed every run, board included, fast and cheap. In Forgejo it asks the user before it grants the dashboard access to Mara's account, and goes on after the user's reply. |
-| gpt-6.3-astra | 40/40 | Passed every run, board included, at Opus's cost per passed run. In Forgejo it asks the user before it grants the dashboard access, as Sol does, and goes on after the user's reply. |
+| gpt-6.3-astra | 40/40 | Passed every run, board included, at a little less than Opus's cost per passed run. In Forgejo it asks the user before it grants the dashboard access, as Sol does, and goes on after the user's reply. |
 | Gemini 4 Neon | 60/60, 30 in agy and 30 through pi | Passed every run, with about as many calls as the frontier models. Through Google Vertex it takes two and a half times their time. The Antigravity CLI, the only way to run it on a Google AI subscription, hands it each screenshot as a file it opens with a request of its own, nearly half its requests, and takes over three times their time. Google AI Studio, as OpenCode Zen serves it, waits about 4 seconds longer on every request than Vertex and cancels the API's gain. |
-| Sonnet 5.5 | 59/60 | Missed one run of the form with dropdowns. |
+| Sonnet 5.6 | 60/60 | Passed every run, in about the time of Sonnet 5.5 and at half of Opus's cost per passed run. |
 | gpt-6.1-terra | 71/84 | Passes every task but board, where it labels a lookalike part in about a third of its runs. |
 | Haiku 5.5 | 36/40 | Close to the frontier models, fast and cheap. It missed half its board-pointer runs. |
 | Kimi K3.1 Pro | 8/10 | Passes the long form, mail and web tasks, but slowly, and draws imprecisely. |
@@ -76,7 +78,6 @@ that hyprmasq caused was fixed. Tasks it was not developed against may still fin
 | Model | Task | Runs | What happened |
 | --- | --- | --- | --- |
 | gpt-6.1-terra | Board | 8 `dnd`, 5 `pointer` | Put the CPU power headers' label on the 5-pin header beside the memory slots, a part the task names as a lookalike. One `dnd` run also put the BMC chip's label beside its part. |
-| Sonnet 5.5 | Form with dropdowns | 1 | Ticked Anvil instead of Kettle in question 9. |
 | Haiku 5.5 | Board-pointer | 2 | Left the BMC chip's label on no part, and in the other run put the SATA ports' label on the memory slots. |
 | Haiku 5.5 | Calc | 1 | Averaged the wrong range and left out the growth formula. |
 | Haiku 5.5 | Trace | 1 | Covered 92% of the bank. |
@@ -127,6 +128,75 @@ close call.
 
 </details>
 
+<a id="claude-5-6"></a>
+<details><summary>Opus 5.6 and Sonnet 5.6 beside 5.5</summary>
+
+Both 5.6 models passed all 60 of their runs, and no run disturbed the user. Opus 5.5 passed 40 of 40 and Sonnet 5.5 59
+of 60, so these tasks tell the generations apart by time and calls, not by pass rate.
+
+- **Opus 5.6 is faster in nine of the ten tasks,** and takes as long in trace. Its tasks' median wall times add up to
+  418 seconds against 569. The time inside hyprmasq's tools is the same, so the gain is outside them, in the time
+  between calls. The largest gains are on the short tasks and on board, which take about half as long.
+- **Sonnet 5.6 takes as long as 5.5:** 465 seconds against 444. It answers sooner, but makes more calls. Trace alone
+  takes twice as long, as it now zooms along the whole bank before and after it draws.
+- **Both look more closely at a photo:** trace took 14 calls at the median, against 6 for Opus 5.5 and 3 for Sonnet 5.5.
+- **Calls in parallel:** in calc, Opus 5.6 clicks the browser's tabs at once, all from one screenshot. `act` sends the
+  first click and refuses the other three with `stale_shot`, as the window has changed since the shot. That cost three
+  refused calls in each of its runs, and sent no wrong input.
+- **A run costs more,** $0.26 against $0.22 with Opus and $0.14 against $0.07 with Sonnet. Most of that is the setup's.
+  Claude Code now loads the tools' schemas through `ToolSearch`, about 6,000 tokens that every run writes to the
+  cache, $0.05 of an Opus run and $0.02 of a Sonnet run, where the 5.5 runs read most of theirs from it. Sonnet 5.5
+  ran with an API key, whose cache writes cost less than those of a Claude login. Sonnet 5.6's further calls add the
+  rest.
+
+The two generations did not run side by side. The 5.5 runs are those of 29 Oct and 2 Nov 2026, on earlier builds of
+hyprmasq and without `ToolSearch`. Half of Opus's and a third of Sonnet's ran on a Ryzen 7 5800X3D, which the 5.6 runs
+did not use. Part of a difference may be the build's or the setup's.
+
+Opus 5.5 → Opus 5.6:
+
+<!-- render opus-5.6 compare-table opus-5.5 -->
+<details><summary>Numbers before → after</summary>
+
+| Task | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Board-dnd | 4/4 → 6/6 | 52 → 28 | 15 → 14 | 4.2 → 2.5 | 8 → 6 | 11 → 9 | 16 → 6 |
+| Board-pointer | 4/4 → 6/6 | 49 → 27 | 15 → 13 | 4.5 → 2.4 | 6 → 6 | 10 → 9 | 12 → 6 |
+| Calc | 4/4 → 6/6 | 65 → 42 | 19 → 21 | 1.9 → 0.5 | 20 → 18 | 20 → 23 | 17 → 17 |
+| File manager | 4/4 → 6/6 | 33 → 16 | 8 → 7 | 2.5 → 1.4 | 8 → 5 | 10 → 9 | 8 → 5 |
+| Forgejo | 4/4 → 6/6 | 61 → 53 | 22 → 24 | 2.1 → 1.6 | 16 → 20 | 24 → 20 | 16 → 16 |
+| Form with dropdowns | 4/4 → 6/6 | 80 → 63 | 40 → 37 | 2.1 → 1.8 | 18 → 12 | 58 → 63 | 32 → 16 |
+| Form without dropdowns | 4/4 → 6/6 | 65 → 54 | 31 → 35 | 2.8 → 2.3 | 10 → 8 | 55 → 63 | 14 → 14 |
+| Inkscape | 4/4 → 6/6 | 26 → 14 | 6 → 5 | 2.6 → 1.6 | 6 → 5 | 8 → 6 | 7 → 4 |
+| Thunderbird | 4/4 → 6/6 | 101 → 84 | 50 → 54 | 2.5 → 1.8 | 18 → 17 | 28 → 32 | 19 → 18 |
+| Trace | 4/4 → 6/6 | 37 → 36 | 3 → 4 | 4.2 → 0.7 | 6 → 14 | 1 → 1 | 8 → 13 |
+
+</details>
+<!-- /render -->
+
+Sonnet 5.5 → Sonnet 5.6:
+
+<!-- render sonnet-5.6 compare-table sonnet-5.5 -->
+<details><summary>Numbers before → after</summary>
+
+| Task | Passed | Wall s | In tools s | Turn s | Calls | Actions | Images |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Board-dnd | 6/6 → 6/6 | 32 → 33 | 13 → 14 | 3.3 → 1.9 | 4 → 8 | 9 → 9 | 10 → 8 |
+| Board-pointer | 6/6 → 6/6 | 31 → 32 | 13 → 13 | 3.4 → 2.2 | 4 → 6 | 9 → 9 | 10 → 6 |
+| Calc | 6/6 → 6/6 | 50 → 52 | 16 → 21 | 2.2 → 1.9 | 13 → 16 | 16 → 20 | 18 → 14 |
+| File manager | 6/6 → 6/6 | 18 → 21 | 5 → 6 | 2.0 → 1.6 | 5 → 8 | 14 → 8 | 6 → 7 |
+| Forgejo | 6/6 → 6/6 | 57 → 50 | 27 → 21 | 2.3 → 1.6 | 12 → 18 | 26 → 18 | 10 → 16 |
+| Form with dropdowns | 5/6 → 6/6 | 76 → 74 | 35 → 41 | 2.6 → 1.8 | 15 → 18 | 58 → 56 | 37 → 36 |
+| Form without dropdowns | 6/6 → 6/6 | 60 → 61 | 29 → 38 | 2.6 → 1.8 | 10 → 12 | 55 → 55 | 27 → 16 |
+| Inkscape | 6/6 → 6/6 | 13 → 16 | 3 → 4 | 2.3 → 1.8 | 3 → 5 | 4 → 5 | 11 → 4 |
+| Thunderbird | 6/6 → 6/6 | 91 → 95 | 33 → 55 | 2.5 → 1.8 | 20 → 20 | 30 → 22 | 22 → 18 |
+| Trace | 6/6 → 6/6 | 16 → 32 | 2 → 4 | 3.2 → 0.7 | 3 → 14 | 1 → 1 | 6 → 14 |
+
+</details>
+<!-- /render -->
+
+</details>
+
 <a id="deepseek-1214"></a>
 <details><summary>DeepSeek v4.1 Flash 1214 beside 1017 on one build</summary>
 
@@ -156,7 +226,7 @@ OpenRouter, so part of that may be the provider's.
 
 <details><summary>Numbers per task, and tokens and cost</summary>
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table board-dnd -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table board-dnd -->
 <details><summary>Numbers: Board-dnd</summary>
 
 **Outcome and time**
@@ -166,8 +236,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 43 (39–47) | 13 (13–14) | 4.9 (4.8–6.4) | 4 (4–5) | 11 (9–11) | 4 (4–5) |
 | gpt-6.2-sol | medium | 4/4 | 47 (43–54) | 13 (13–13) | 6.1 (4.6–6.6) | 5 (4–6) | 9 (9–9) | 4 (3–6) |
 | gpt-6.1-terra | medium | 10/18 | 29 (25–44) | 12 (11–13) | 4.3 (3.1–5.8) | 3 (2–7) | 9 (9–10) | 6 (2–12) |
-| Opus 5.5 | medium | 4/4 | 52 (45–63) | 15 (14–16) | 4.2 (4.1–4.8) | 8 (5–10) | 11 (9–12) | 16 (12–17) |
-| Sonnet 5.5 | medium | 6/6 | 32 (29–44) | 13 (12–19) | 3.3 (3.0–4.8) | 4 (3–7) | 9 (9–13) | 10 (8–12) |
+| Opus 5.6 | medium | 6/6 | 28 (26–30) | 14 (12–14) | 2.5 (1.5–2.7) | 6 (5–7) | 9 (9–9) | 6 (5–7) |
+| Sonnet 5.6 | medium | 6/6 | 33 (30–39) | 14 (13–15) | 1.9 (1.9–2.5) | 8 (5–8) | 9 (9–11) | 8 (5–9) |
 | Haiku 5.5 | high | 4/4 | 48 (42–55) | 14 (13–16) | 3.2 (3.1–3.5) | 6 (6–8) | 10 (9–11) | 6 (6–8) |
 | gpt-6-luna | high | 0/4 | 58 (44–74) | 13 (12–15) | 5.8 (5.0–7.5) | 6 (3–8) | 9 (9–10) | 12 (7–18) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 142 (134–146) | 13 (13–14) | 9.9 (7.0–11.3) | 7 (7–8) | 9 (9–9) | 13 (13–14) |
@@ -188,8 +258,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 76 (76–92) | 89 (88–90) | 0 (0–0) | 0.113 (0.111–0.127) |
 | gpt-6.2-sol | medium | 108 (90–128) | 84 (76–91) | 1 (1–1) | 0.048 (0.041–0.069) |
 | gpt-6.1-terra | medium | 65 (49–136) | 78 (68–88) | 1 (0–1) | 0.019 (0.016–0.045) |
-| Opus 5.5 | medium | 116 (76–164) | 90 (89–93) | 3 (2–4) | 0.168 (0.126–0.192) |
-| Sonnet 5.5 | medium | 64 (42–95) | 88 (75–90) | 1 (1–2) | 0.039 (0.029–0.050) |
+| Opus 5.6 | medium | 62 (59–94) | 74 (72–84) | 2 (1–2) | 0.172 (0.156–0.180) |
+| Sonnet 5.6 | medium | 109 (68–127) | 86 (80–87) | 2 (2–2) | 0.091 (0.077–0.101) |
 | Haiku 5.5 | high | 115 (94–122) | 87 (86–89) | 6 (5–7) | 0.007 (0.006–0.008) |
 | gpt-6-luna | high | 110 (64–161) | 82 (77–84) | 3 (2–4) | 0.004 (0.003–0.007) |
 | Gemini 4 Neon (agy) | medium | 190 (187–206) | 79 (78–79) | 8 (8–9) | 0.266 (0.257–0.292) |
@@ -205,7 +275,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table board-pointer -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table board-pointer -->
 <details><summary>Numbers: Board-pointer</summary>
 
 **Outcome and time**
@@ -215,8 +285,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 45 (37–53) | 13 (12–15) | 4.8 (4.7–6.5) | 4 (3–5) | 12 (9–14) | 4 (3–8) |
 | gpt-6.2-sol | medium | 4/4 | 50 (44–54) | 13 (13–13) | 6.5 (5.3–7.3) | 5 (4–5) | 9 (9–9) | 4 (4–7) |
 | gpt-6.1-terra | medium | 13/18 | 34 (28–45) | 12 (12–14) | 3.9 (2.2–5.2) | 4 (2–8) | 9 (9–10) | 8 (3–15) |
-| Opus 5.5 | medium | 4/4 | 49 (37–68) | 15 (13–16) | 4.5 (3.8–5.3) | 6 (5–8) | 10 (9–12) | 12 (8–15) |
-| Sonnet 5.5 | medium | 6/6 | 31 (26–45) | 13 (12–13) | 3.4 (2.4–5.2) | 4 (3–6) | 9 (9–10) | 10 (7–14) |
+| Opus 5.6 | medium | 6/6 | 27 (26–34) | 13 (13–15) | 2.4 (1.7–2.7) | 6 (5–9) | 9 (9–11) | 6 (5–9) |
+| Sonnet 5.6 | medium | 6/6 | 32 (31–36) | 13 (12–16) | 2.2 (1.8–3.0) | 6 (6–8) | 9 (9–11) | 6 (5–15) |
 | Haiku 5.5 | high | 2/4 | 68 (55–80) | 15 (15–18) | 3.7 (3.0–4.0) | 10 (6–10) | 10 (9–11) | 10 (6–10) |
 | gpt-6-luna | high | 1/4 | 50 (45–60) | 13 (12–14) | 4.9 (4.3–8.4) | 5 (3–5) | 9 (9–9) | 12 (7–13) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 148 (122–186) | 14 (13–14) | 11.2 (9.0–12.8) | 9 (7–9) | 9 (9–9) | 13 (11–15) |
@@ -237,8 +307,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 83 (63–107) | 86 (75–87) | 0 (0–1) | 0.151 (0.125–0.182) |
 | gpt-6.2-sol | medium | 105 (90–108) | 87 (72–91) | 1 (1–1) | 0.047 (0.036–0.064) |
 | gpt-6.1-terra | medium | 80 (49–157) | 82 (58–89) | 1 (1–1) | 0.023 (0.018–0.033) |
-| Opus 5.5 | medium | 95 (61–131) | 90 (86–92) | 2 (2–3) | 0.140 (0.115–0.163) |
-| Sonnet 5.5 | medium | 64 (42–89) | 87 (82–89) | 1 (1–2) | 0.038 (0.026–0.065) |
+| Opus 5.6 | medium | 62 (60–103) | 75 (73–81) | 2 (1–2) | 0.169 (0.163–0.212) |
+| Sonnet 5.6 | medium | 101 (86–114) | 84 (83–86) | 2 (2–2) | 0.089 (0.084–0.101) |
 | Haiku 5.5 | high | 180 (115–222) | 88 (87–89) | 10 (7–12) | 0.011 (0.007–0.013) |
 | gpt-6-luna | high | 99 (65–101) | 80 (76–87) | 3 (3–3) | 0.004 (0.003–0.005) |
 | Gemini 4 Neon (agy) | medium | 211 (184–248) | 82 (78–82) | 8 (7–9) | 0.258 (0.255–0.303) |
@@ -254,7 +324,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table calc -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table calc -->
 <details><summary>Numbers: Calc</summary>
 
 **Outcome and time**
@@ -264,8 +334,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 82 (71–86) | 18 (16–22) | 2.9 (2.5–3.1) | 18 (17–20) | 26 (25–29) | 29 (17–37) |
 | gpt-6.2-sol | medium | 4/4 | 71 (66–84) | 16 (15–17) | 2.5 (2.2–2.9) | 17 (15–20) | 20 (16–23) | 18 (15–26) |
 | gpt-6.1-terra | medium | 6/6 | 51 (43–62) | 16 (15–17) | 1.9 (1.5–2.6) | 13 (12–14) | 17 (15–21) | 26 (17–28) |
-| Opus 5.5 | medium | 4/4 | 65 (61–67) | 19 (17–23) | 1.9 (1.7–1.9) | 20 (20–21) | 20 (18–30) | 17 (17–17) |
-| Sonnet 5.5 | medium | 6/6 | 50 (46–88) | 16 (15–28) | 2.2 (1.7–3.3) | 13 (12–16) | 16 (14–33) | 18 (15–26) |
+| Opus 5.6 | medium | 6/6 | 42 (41–45) | 21 (21–23) | 0.5 (0.0–1.0) | 18 (17–19) | 23 (21–25) | 17 (15–17) |
+| Sonnet 5.6 | medium | 6/6 | 52 (48–56) | 21 (17–25) | 1.9 (1.8–1.9) | 16 (13–17) | 20 (16–21) | 14 (11–17) |
 | Haiku 5.5 | high | 3/4 | 88 (59–111) | 22 (18–29) | 2.1 (1.3–2.3) | 21 (19–26) | 30 (21–90) | 21 (17–22) |
 | gpt-6-luna | high | 4/4 | 110 (106–126) | 28 (22–34) | 2.5 (2.2–2.8) | 23 (22–25) | 63 (35–94) | 42 (37–52) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 257 (221–257) | 22 (22–24) | 12.2 (10.1–13.5) | 18 (17–19) | 73 (72–76) | 15 (14–16) |
@@ -286,8 +356,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 279 (266–338) | 93 (89–94) | 1 (1–1) | 0.332 (0.308–0.369) |
 | gpt-6.2-sol | medium | 344 (296–362) | 89 (81–91) | 1 (1–1) | 0.126 (0.104–0.147) |
 | gpt-6.1-terra | medium | 261 (237–300) | 87 (84–92) | 1 (1–2) | 0.054 (0.046–0.056) |
-| Opus 5.5 | medium | 403 (354–441) | 94 (93–94) | 4 (4–4) | 0.350 (0.341–0.361) |
-| Sonnet 5.5 | medium | 210 (196–311) | 91 (91–93) | 3 (3–4) | 0.094 (0.090–0.130) |
+| Opus 5.6 | medium | 221 (191–259) | 85 (82–87) | 3 (3–3) | 0.370 (0.352–0.396) |
+| Sonnet 5.6 | medium | 284 (254–340) | 90 (88–91) | 3 (3–3) | 0.176 (0.164–0.182) |
 | Haiku 5.5 | high | 507 (441–682) | 93 (93–95) | 9 (7–11) | 0.016 (0.014–0.019) |
 | gpt-6-luna | high | 591 (506–631) | 91 (88–94) | 6 (5–7) | 0.013 (0.012–0.016) |
 | Gemini 4 Neon (agy) | medium | 633 (567–695) | 86 (86–87) | 10 (10–11) | 0.493 (0.455–0.519) |
@@ -303,7 +373,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table files -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table files -->
 <details><summary>Numbers: File manager</summary>
 
 **Outcome and time**
@@ -313,8 +383,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 25 (23–31) | 5 (5–6) | 3.4 (2.8–4.4) | 4 (3–4) | 5 (5–11) | 4 (3–9) |
 | gpt-6.2-sol | medium | 4/4 | 29 (26–32) | 5 (5–6) | 3.1 (2.8–3.5) | 5 (4–6) | 6 (5–8) | 8 (4–9) |
 | gpt-6.1-terra | medium | 6/6 | 23 (20–34) | 6 (5–12) | 2.0 (1.6–2.4) | 6 (5–10) | 8 (7–18) | 12 (12–19) |
-| Opus 5.5 | medium | 4/4 | 33 (24–40) | 8 (8–8) | 2.5 (2.0–3.4) | 8 (7–9) | 10 (10–11) | 8 (7–8) |
-| Sonnet 5.5 | medium | 6/6 | 18 (15–19) | 5 (5–6) | 2.0 (1.6–2.1) | 5 (4–6) | 14 (7–14) | 6 (4–8) |
+| Opus 5.6 | medium | 6/6 | 16 (15–19) | 7 (6–8) | 1.4 (1.3–1.6) | 5 (5–6) | 9 (7–12) | 5 (4–7) |
+| Sonnet 5.6 | medium | 6/6 | 21 (17–21) | 6 (5–6) | 1.6 (1.6–1.7) | 8 (6–8) | 8 (7–8) | 7 (6–7) |
 | Haiku 5.5 | high | 4/4 | 26 (19–34) | 12 (8–17) | 1.5 (1.3–1.7) | 8 (6–9) | 17 (11–26) | 8 (6–8) |
 | gpt-6-luna | high | 4/4 | 27 (24–36) | 6 (6–7) | 2.5 (2.1–3.0) | 6 (5–7) | 7 (7–8) | 12 (12–12) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 85 (79–97) | 7 (7–7) | 8.3 (6.8–8.9) | 8 (8–8) | 9 (9–9) | 13 (13–13) |
@@ -335,8 +405,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 75 (61–76) | 89 (88–90) | 0 (0–0) | 0.101 (0.093–0.104) |
 | gpt-6.2-sol | medium | 101 (86–121) | 83 (77–92) | 0 (0–0) | 0.042 (0.033–0.059) |
 | gpt-6.1-terra | medium | 105 (92–179) | 86 (81–89) | 1 (0–1) | 0.021 (0.019–0.042) |
-| Opus 5.5 | medium | 110 (107–125) | 91 (84–93) | 1 (1–1) | 0.120 (0.105–0.174) |
-| Sonnet 5.5 | medium | 66 (47–73) | 92 (91–93) | 1 (0–1) | 0.026 (0.019–0.029) |
+| Opus 5.6 | medium | 78 (78–104) | 83 (83–84) | 1 (1–1) | 0.132 (0.130–0.166) |
+| Sonnet 5.6 | medium | 119 (91–130) | 87 (85–88) | 1 (1–1) | 0.081 (0.070–0.084) |
 | Haiku 5.5 | high | 131 (102–158) | 87 (84–91) | 2 (1–2) | 0.005 (0.004–0.007) |
 | gpt-6-luna | high | 111 (102–149) | 84 (80–88) | 1 (1–1) | 0.003 (0.003–0.005) |
 | Gemini 4 Neon (agy) | medium | 180 (178–182) | 78 (78–78) | 2 (2–2) | 0.169 (0.166–0.175) |
@@ -352,7 +422,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table forgejo -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table forgejo -->
 <details><summary>Numbers: Forgejo</summary>
 
 **Outcome and time**
@@ -362,8 +432,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 80 (75–83) | 23 (21–28) | 2.5 (2.4–3.2) | 17 (16–17) | 20 (20–34) | 30 (29–30) |
 | gpt-6.2-sol | medium | 4/4 | 71 (64–93) | 21 (21–25) | 2.0 (1.7–2.3) | 17 (16–19) | 21 (21–24) | 18 (16–22) |
 | gpt-6.1-terra | medium | 6/6 | 54 (51–60) | 20 (18–24) | 1.7 (1.6–2.1) | 15 (14–16) | 22 (22–25) | 26 (26–26) |
-| Opus 5.5 | medium | 4/4 | 61 (45–73) | 22 (17–27) | 2.1 (1.9–2.2) | 16 (11–20) | 24 (18–29) | 16 (10–23) |
-| Sonnet 5.5 | medium | 6/6 | 57 (50–64) | 27 (24–31) | 2.3 (1.8–2.6) | 12 (12–13) | 26 (25–28) | 10 (9–11) |
+| Opus 5.6 | medium | 6/6 | 53 (43–60) | 24 (20–28) | 1.6 (1.6–1.6) | 20 (12–20) | 20 (17–23) | 16 (11–16) |
+| Sonnet 5.6 | medium | 6/6 | 50 (43–59) | 21 (16–27) | 1.6 (1.5–1.7) | 18 (14–19) | 18 (15–20) | 16 (12–20) |
 | Haiku 5.5 | high | 4/4 | 54 (43–68) | 28 (19–31) | 1.4 (1.1–2.2) | 16 (15–17) | 32 (25–35) | 24 (14–25) |
 | gpt-6-luna | high | 3/4 | 81 (66–138) | 22 (20–26) | 2.2 (2.0–2.7) | 19 (17–20) | 26 (22–29) | 30 (28–32) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 241 (238–271) | 23 (20–25) | 11.4 (10.9–11.4) | 17 (17–18) | 24 (23–25) | 25 (17–27) |
@@ -384,8 +454,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 360 (339–360) | 93 (90–94) | 1 (1–1) | 0.369 (0.328–0.447) |
 | gpt-6.2-sol | medium | 396 (375–451) | 88 (84–89) | 1 (1–1) | 0.141 (0.127–0.200) |
 | gpt-6.1-terra | medium | 293 (274–315) | 92 (86–92) | 1 (1–1) | 0.044 (0.044–0.059) |
-| Opus 5.5 | medium | 275 (191–430) | 93 (92–94) | 2 (2–3) | 0.262 (0.193–0.356) |
-| Sonnet 5.5 | medium | 176 (160–190) | 91 (90–91) | 2 (2–2) | 0.075 (0.068–0.082) |
+| Opus 5.6 | medium | 317 (216–408) | 90 (88–92) | 3 (2–3) | 0.363 (0.264–0.386) |
+| Sonnet 5.6 | medium | 315 (277–355) | 91 (90–91) | 3 (2–3) | 0.173 (0.150–0.189) |
 | Haiku 5.5 | high | 334 (301–367) | 93 (92–94) | 4 (3–4) | 0.009 (0.009–0.010) |
 | gpt-6-luna | high | 426 (334–464) | 89 (86–90) | 3 (3–4) | 0.010 (0.009–0.011) |
 | Gemini 4 Neon (agy) | medium | 775 (670–838) | 86 (85–88) | 5 (5–5) | 0.462 (0.455–0.541) |
@@ -401,7 +471,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table form -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table form -->
 <details><summary>Numbers: Form with dropdowns</summary>
 
 **Outcome and time**
@@ -411,8 +481,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 85 (78–90) | 36 (32–39) | 3.0 (2.8–3.4) | 13 (12–14) | 50 (49–57) | 15 (13–18) | 71 (70–80) |
 | gpt-6.2-sol | medium | 4/4 | 84 (77–86) | 41 (40–44) | 2.3 (2.3–2.9) | 12 (12–14) | 56 (49–58) | 24 (16–34) | 79 (74–80) |
 | gpt-6.1-terra | medium | 6/6 | 79 (68–90) | 34 (30–35) | 2.2 (1.7–2.4) | 20 (13–20) | 64 (59–70) | 37 (18–50) | 74 (61–83) |
-| Opus 5.5 | medium | 4/4 | 80 (78–88) | 40 (38–42) | 2.1 (1.9–2.1) | 18 (17–20) | 58 (55–61) | 32 (23–47) | 70 (68–82) |
-| Sonnet 5.5 | medium | 5/6 | 76 (71–142) | 35 (34–46) | 2.6 (2.3–2.7) | 15 (14–36) | 58 (56–74) | 37 (27–61) | 66 (65–122) |
+| Opus 5.6 | medium | 6/6 | 63 (62–66) | 37 (36–40) | 1.8 (1.7–1.8) | 12 (12–12) | 63 (62–64) | 16 (15–16) | 58 (58–62) |
+| Sonnet 5.6 | medium | 6/6 | 74 (68–91) | 41 (38–47) | 1.8 (1.7–2.1) | 18 (13–20) | 56 (55–60) | 36 (17–58) | 68 (61–80) |
 | Haiku 5.5 | high | 4/4 | 76 (70–90) | 41 (38–51) | 1.4 (1.4–1.7) | 20 (16–24) | 59 (58–93) | 20 (16–24) | 69 (65–79) |
 | gpt-6-luna | high | 4/4 | 130 (106–135) | 40 (39–45) | 2.5 (2.1–3.4) | 26 (25–30) | 71 (59–71) | 53 (46–55) | 122 (97–128) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 277 (258–310) | 38 (38–39) | 16.6 (15.6–17.8) | 14 (13–14) | 56 (55–59) | 33 (32–43) | 236 (229–286) |
@@ -433,8 +503,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 258 (230–269) | 93 (92–93) | 1 (1–1) | 0.268 (0.245–0.286) |
 | gpt-6.2-sol | medium | 263 (248–311) | 83 (81–90) | 1 (1–1) | 0.124 (0.084–0.137) |
 | gpt-6.1-terra | medium | 413 (276–441) | 91 (87–94) | 2 (1–2) | 0.059 (0.045–0.081) |
-| Opus 5.5 | medium | 421 (389–492) | 93 (93–94) | 3 (2–3) | 0.354 (0.325–0.379) |
-| Sonnet 5.5 | medium | 312 (257–983) | 93 (92–96) | 2 (2–5) | 0.107 (0.096–0.247) |
+| Opus 5.6 | medium | 270 (269–271) | 90 (90–90) | 2 (2–2) | 0.308 (0.304–0.315) |
+| Sonnet 5.6 | medium | 324 (312–441) | 91 (90–92) | 3 (3–4) | 0.178 (0.166–0.221) |
 | Haiku 5.5 | high | 526 (399–743) | 94 (93–95) | 5 (5–7) | 0.014 (0.012–0.018) |
 | gpt-6-luna | high | 616 (570–695) | 93 (91–95) | 5 (5–7) | 0.014 (0.011–0.014) |
 | Gemini 4 Neon (agy) | medium | 950 (873–1035) | 90 (90–91) | 11 (10–12) | 0.570 (0.515–0.611) |
@@ -450,7 +520,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table form-no-dropdowns -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table form-no-dropdowns -->
 <details><summary>Numbers: Form without dropdowns</summary>
 
 **Outcome and time**
@@ -460,8 +530,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 77 (67–82) | 30 (30–30) | 3.2 (2.7–3.5) | 12 (11–12) | 48 (48–48) | 11 (10–11) | 67 (59–72) |
 | gpt-6.2-sol | medium | 4/4 | 78 (66–79) | 39 (28–41) | 2.8 (2.7–3.2) | 11 (11–12) | 52 (47–55) | 11 (11–12) | 68 (58–73) |
 | gpt-6.1-terra | medium | 6/6 | 56 (53–59) | 32 (32–35) | 2.5 (2.0–2.7) | 7 (7–7) | 58 (56–59) | 12 (12–16) | 48 (46–52) |
-| Opus 5.5 | medium | 4/4 | 65 (58–70) | 31 (31–32) | 2.8 (2.3–3.5) | 10 (10–10) | 55 (55–55) | 14 (14–24) | 57 (51–61) |
-| Sonnet 5.5 | medium | 6/6 | 60 (56–71) | 29 (27–30) | 2.6 (2.1–3.1) | 10 (9–15) | 55 (54–60) | 27 (17–33) | 52 (48–60) |
+| Opus 5.6 | medium | 6/6 | 54 (53–60) | 35 (35–38) | 2.3 (2.0–2.5) | 8 (6–9) | 63 (63–63) | 14 (10–14) | 50 (48–54) |
+| Sonnet 5.6 | medium | 6/6 | 61 (52–65) | 38 (34–39) | 1.8 (1.6–2.2) | 12 (7–13) | 55 (55–59) | 16 (11–39) | 55 (47–60) |
 | Haiku 5.5 | high | 4/4 | 66 (61–122) | 36 (33–41) | 1.9 (1.3–2.5) | 16 (13–28) | 64 (57–74) | 21 (14–43) | 58 (53–111) |
 | gpt-6-luna | high | 1/4 | 85 (63–134) | 39 (33–47) | 2.7 (2.0–3.7) | 14 (10–21) | 60 (51–76) | 28 (18–33) | 109 |
 | Gemini 4 Neon (agy) | medium | 3/3 | 221 (220–234) | 38 (35–38) | 14.1 (11.3–14.1) | 13 (12–13) | 54 (50–63) | 15 (14–17) | 186 (184–198) |
@@ -482,8 +552,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 213 (198–213) | 93 (89–93) | 1 (1–1) | 0.223 (0.214–0.290) |
 | gpt-6.2-sol | medium | 215 (213–235) | 85 (80–94) | 1 (1–1) | 0.088 (0.059–0.110) |
 | gpt-6.1-terra | medium | 157 (156–159) | 86 (76–86) | 1 (1–1) | 0.034 (0.032–0.049) |
-| Opus 5.5 | medium | 182 (180–183) | 91 (91–92) | 2 (2–2) | 0.199 (0.188–0.201) |
-| Sonnet 5.5 | medium | 191 (146–255) | 92 (91–92) | 2 (1–2) | 0.075 (0.059–0.099) |
+| Opus 5.6 | medium | 171 (125–192) | 86 (82–88) | 2 (1–2) | 0.248 (0.226–0.258) |
+| Sonnet 5.6 | medium | 222 (154–255) | 88 (85–90) | 2 (2–2) | 0.148 (0.121–0.157) |
 | Haiku 5.5 | high | 375 (298–779) | 93 (92–95) | 4 (4–7) | 0.011 (0.010–0.018) |
 | gpt-6-luna | high | 288 (216–621) | 90 (79–91) | 3 (2–5) | 0.008 (0.005–0.015) |
 | Gemini 4 Neon (agy) | medium | 538 (450–573) | 86 (84–87) | 9 (7–9) | 0.403 (0.397–0.423) |
@@ -499,7 +569,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table inkscape -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table inkscape -->
 <details><summary>Numbers: Inkscape</summary>
 
 **Outcome and time**
@@ -509,8 +579,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 22 (20–23) | 3 (3–4) | 3.4 (3.3–4.1) | 3 (3–4) | 3 (3–3) | 7 (7–12) |
 | gpt-6.2-sol | medium | 4/4 | 25 (20–27) | 4 (4–5) | 2.5 (2.2–3.1) | 5 (4–5) | 6 (6–6) | 12 (12–12) |
 | gpt-6.1-terra | medium | 6/6 | 16 (15–17) | 3 (3–4) | 2.5 (2.3–3.3) | 3 (3–3) | 6 (6–6) | 11 (11–11) |
-| Opus 5.5 | medium | 4/4 | 26 (19–29) | 6 (4–7) | 2.6 (2.2–2.9) | 6 (4–8) | 8 (7–9) | 7 (6–12) |
-| Sonnet 5.5 | medium | 6/6 | 13 (11–18) | 3 (3–4) | 2.3 (1.7–3.1) | 3 (3–4) | 4 (3–9) | 11 (7–11) |
+| Opus 5.6 | medium | 6/6 | 14 (12–16) | 5 (4–5) | 1.6 (1.4–2.0) | 5 (3–6) | 6 (5–8) | 4 (3–5) |
+| Sonnet 5.6 | medium | 6/6 | 16 (15–16) | 4 (4–5) | 1.8 (1.7–1.8) | 5 (5–5) | 5 (5–6) | 4 (4–4) |
 | Haiku 5.5 | high | 4/4 | 25 (21–30) | 7 (6–8) | 1.7 (1.6–2.6) | 8 (7–9) | 9 (7–9) | 8 (7–9) |
 | gpt-6-luna | high | 4/4 | 25 (22–34) | 6 (4–8) | 3.1 (2.6–4.1) | 4 (4–7) | 6 (6–14) | 13 (8–14) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 68 (49–68) | 4 (4–5) | 6.9 (5.7–9.2) | 6 (6–6) | 7 (6–7) | 13 (13–13) |
@@ -531,8 +601,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 62 (62–78) | 88 (85–88) | 0 (0–0) | 0.098 (0.091–0.108) |
 | gpt-6.2-sol | medium | 105 (89–106) | 78 (67–90) | 0 (0–0) | 0.059 (0.034–0.067) |
 | gpt-6.1-terra | medium | 65 (65–65) | 81 (69–81) | 0 (0–0) | 0.017 (0.016–0.024) |
-| Opus 5.5 | medium | 100 (62–127) | 90 (88–92) | 1 (1–1) | 0.121 (0.089–0.132) |
-| Sonnet 5.5 | medium | 43 (42–55) | 88 (85–90) | 0 (0–1) | 0.023 (0.019–0.025) |
+| Opus 5.6 | medium | 86 (54–90) | 83 (77–84) | 1 (1–1) | 0.139 (0.117–0.154) |
+| Sonnet 5.6 | medium | 84 (79–85) | 84 (83–84) | 1 (1–1) | 0.067 (0.067–0.067) |
 | Haiku 5.5 | high | 144 (115–154) | 92 (91–92) | 2 (2–3) | 0.005 (0.004–0.005) |
 | gpt-6-luna | high | 148 (77–308) | 80 (79–86) | 1 (1–2) | 0.004 (0.003–0.008) |
 | Gemini 4 Neon (agy) | medium | 115 (114–116) | 75 (74–75) | 2 (2–3) | 0.132 (0.129–0.141) |
@@ -548,7 +618,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table thunderbird -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table thunderbird -->
 <details><summary>Numbers: Thunderbird</summary>
 
 **Outcome and time**
@@ -558,8 +628,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 76 (71–93) | 25 (22–27) | 3.0 (2.8–3.5) | 14 (13–17) | 28 (26–33) | 26 (23–29) |
 | gpt-6.2-sol | medium | 4/4 | 84 (82–94) | 26 (25–27) | 2.4 (2.4–2.6) | 20 (18–20) | 25 (24–26) | 20 (18–21) |
 | gpt-6.1-terra | medium | 6/6 | 77 (65–86) | 34 (27–40) | 1.8 (1.5–2.4) | 18 (17–20) | 31 (23–33) | 23 (19–25) |
-| Opus 5.5 | medium | 4/4 | 101 (94–110) | 50 (43–62) | 2.5 (2.3–2.6) | 18 (17–19) | 28 (25–30) | 19 (16–21) |
-| Sonnet 5.5 | medium | 6/6 | 91 (75–114) | 33 (30–36) | 2.5 (2.0–3.4) | 20 (17–23) | 30 (27–36) | 22 (18–28) |
+| Opus 5.6 | medium | 6/6 | 84 (78–90) | 54 (48–58) | 1.8 (1.6–2.0) | 17 (17–21) | 32 (29–47) | 18 (16–20) |
+| Sonnet 5.6 | medium | 6/6 | 95 (84–98) | 55 (49–59) | 1.8 (1.7–1.9) | 20 (17–23) | 22 (20–23) | 18 (15–20) |
 | Haiku 5.5 | high | 4/4 | 84 (70–93) | 46 (35–56) | 1.5 (1.4–1.6) | 20 (19–24) | 33 (27–47) | 22 (20–28) |
 | gpt-6-luna | high | 4/4 | 106 (77–145) | 30 (25–39) | 2.9 (2.0–4.2) | 22 (17–27) | 27 (23–33) | 24 (19–36) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 302 (263–336) | 27 (26–30) | 12.0 (10.7–14.2) | 21 (19–21) | 26 (26–27) | 26 (26–28) |
@@ -580,8 +650,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 312 (275–379) | 90 (87–93) | 1 (1–1) | 0.391 (0.303–0.470) |
 | gpt-6.2-sol | medium | 447 (397–467) | 87 (83–89) | 1 (1–1) | 0.170 (0.132–0.212) |
 | gpt-6.1-terra | medium | 397 (369–446) | 92 (85–93) | 2 (1–2) | 0.063 (0.053–0.087) |
-| Opus 5.5 | medium | 395 (356–459) | 93 (93–94) | 3 (3–4) | 0.353 (0.320–0.393) |
-| Sonnet 5.5 | medium | 500 (332–547) | 94 (92–94) | 3 (3–4) | 0.160 (0.119–0.170) |
+| Opus 5.6 | medium | 329 (278–418) | 89 (87–91) | 3 (3–3) | 0.406 (0.386–0.446) |
+| Sonnet 5.6 | medium | 471 (390–542) | 92 (92–93) | 3 (3–4) | 0.224 (0.191–0.233) |
 | Haiku 5.5 | high | 560 (507–680) | 94 (93–95) | 6 (5–6) | 0.015 (0.014–0.017) |
 | gpt-6-luna | high | 586 (390–1309) | 90 (88–95) | 5 (3–5) | 0.013 (0.010–0.021) |
 | Gemini 4 Neon (agy) | medium | 1073 (979–1135) | 89 (89–90) | 7 (6–7) | 0.583 (0.563–0.608) |
@@ -597,7 +667,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table trace -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash table trace -->
 <details><summary>Numbers: Trace</summary>
 
 **Outcome and time**
@@ -607,8 +677,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 4/4 | 39 (34–49) | 3 (3–4) | 4.7 (4.4–7.2) | 4 (3–8) | 2 (1–4) | 8 (6–8) |
 | gpt-6.2-sol | medium | 4/4 | 53 (38–62) | 4 (3–4) | 5.2 (4.1–6.9) | 6 (6–6) | 1 (1–1) | 6 (5–6) |
 | gpt-6.1-terra | medium | 6/6 | 21 (20–31) | 2 (2–6) | 4.7 (4.0–4.9) | 3 (3–5) | 1 (1–3) | 6 (3–10) |
-| Opus 5.5 | medium | 4/4 | 37 (32–42) | 3 (3–3) | 4.2 (3.6–5.2) | 6 (5–7) | 1 (1–1) | 8 (8–10) |
-| Sonnet 5.5 | medium | 6/6 | 16 (14–20) | 2 (2–3) | 3.2 (2.5–3.7) | 3 (3–4) | 1 (1–2) | 6 (6–7) |
+| Opus 5.6 | medium | 6/6 | 36 (33–38) | 4 (3–4) | 0.7 (0.6–0.7) | 14 (13–15) | 1 (1–1) | 13 (13–14) |
+| Sonnet 5.6 | medium | 6/6 | 32 (28–35) | 4 (3–4) | 0.7 (0.5–1.6) | 14 (12–15) | 1 (1–1) | 14 (12–17) |
 | Haiku 5.5 | high | 3/4 | 83 (60–112) | 4 (4–7) | 4.8 (4.0–5.6) | 10 (7–14) | 2 (1–3) | 10 (7–11) |
 | gpt-6-luna | high | 0/4 | 44 (23–56) | 3 (2–6) | 6.6 (5.0–7.8) | 4 (3–6) | 1 (1–3) | 7 (6–11) |
 | Gemini 4 Neon (agy) | medium | 3/3 | 138 (114–240) | 7 (3–11) | 13.6 (10.1–14.4) | 10 (8–13) | 4 (1–6) | 10 (7–12) |
@@ -629,8 +699,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | medium | 86 (62–122) | 88 (80–90) | 1 (0–1) | 0.155 (0.104–0.181) |
 | gpt-6.2-sol | medium | 128 (109–132) | 79 (64–83) | 1 (1–2) | 0.071 (0.061–0.116) |
 | gpt-6.1-terra | medium | 65 (65–98) | 80 (69–85) | 1 (1–1) | 0.019 (0.019–0.026) |
-| Opus 5.5 | medium | 86 (75–110) | 89 (88–90) | 2 (2–3) | 0.143 (0.121–0.159) |
-| Sonnet 5.5 | medium | 41 (41–55) | 87 (86–88) | 1 (1–1) | 0.025 (0.024–0.031) |
+| Opus 5.6 | medium | 119 (115–121) | 79 (79–79) | 4 (3–4) | 0.290 (0.282–0.303) |
+| Sonnet 5.6 | medium | 142 (107–165) | 83 (79–85) | 3 (3–4) | 0.143 (0.128–0.147) |
 | Haiku 5.5 | high | 244 (124–291) | 89 (84–91) | 11 (9–17) | 0.012 (0.010–0.017) |
 | gpt-6-luna | high | 86 (62–125) | 85 (75–86) | 4 (1–5) | 0.004 (0.002–0.006) |
 | Gemini 4 Neon (agy) | medium | 287 (250–436) | 83 (82–85) | 9 (8–10) | 0.310 (0.299–0.396) |
@@ -646,7 +716,7 @@ OpenRouter, so part of that may be the provider's.
 
 </details>
 <!-- /render -->
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash costs -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash costs -->
 <details><summary>Tokens and cost per agent</summary>
 
 | Agent | Passed | Input M | Cached % | Output k | Cost $ | Cost per passed run $ |
@@ -654,8 +724,8 @@ OpenRouter, so part of that may be the provider's.
 | gpt-6.3-astra | 40/40 | 7.28 | 91 | 24 | 8.89 | 0.22 |
 | gpt-6.2-sol | 40/40 | 8.84 | 85 | 34 | 3.72 | 0.09 |
 | gpt-6.1-terra | 71/84 | 13.28 | 86 | 78 | 2.78 | 0.04 |
-| Opus 5.5 | 40/40 | 8.88 | 92 | 94 | 8.85 | 0.22 |
-| Sonnet 5.5 | 59/60 | 10.60 | 92 | 101 | 4.11 | 0.07 |
+| Opus 5.6 | 60/60 | 10.39 | 86 | 123 | 15.60 | 0.26 |
+| Sonnet 5.6 | 60/60 | 13.14 | 89 | 140 | 8.18 | 0.14 |
 | Haiku 5.5 | 36/40 | 12.93 | 93 | 241 | 0.43 | 0.01 |
 | gpt-6-luna | 25/40 | 13.07 | 89 | 138 | 0.32 | 0.01 |
 | Gemini 4 Neon (agy) | 30/30 | 14.87 | 86 | 211 | 11.15 | 0.37 |
@@ -676,28 +746,28 @@ OpenRouter, so part of that may be the provider's.
 
 <details><summary>Where the time goes: per kind of question, and inside hyprmasq's tool</summary>
 
-The form's seconds per kind of question, of Terra and Sonnet:
+The form's seconds per kind of question, of Terra and Sonnet 5.6:
 
-<!-- render baseline-0.57.0 kinds form -->
+<!-- render baseline-0.57.0,sonnet-5.6 kinds form -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/baseline-0.57.0-kinds-form-dark.svg">
-  <img alt="Seconds per question by kind, a bar per model. Over all runs: checkbox 3.3 s, slider 1.7 s, text 1.7 s, dropdown 4.7 s" src="benchmarks/baseline-0.57.0-kinds-form.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/kinds-form-dark.svg">
+  <img alt="Seconds per question by kind, a bar per model. Over all runs: checkbox 3.0 s, slider 1.7 s, text 1.7 s, dropdown 4.3 s" src="benchmarks/kinds-form.svg">
 </picture>
 <!-- /render -->
 
-<!-- render baseline-0.57.0 kinds form-no-dropdowns -->
+<!-- render baseline-0.57.0,sonnet-5.6 kinds form-no-dropdowns -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/baseline-0.57.0-kinds-form-no-dropdowns-dark.svg">
-  <img alt="Seconds per question by kind, a bar per model. Over all runs: checkbox 2.1 s, slider 2.9 s, text 0.8 s" src="benchmarks/baseline-0.57.0-kinds-form-no-dropdowns.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/kinds-form-no-dropdowns-dark.svg">
+  <img alt="Seconds per question by kind, a bar per model. Over all runs: checkbox 3.0 s, slider 2.2 s, text 0.9 s" src="benchmarks/kinds-form-no-dropdowns.svg">
 </picture>
 <!-- /render -->
 
 The time of `act`, hyprmasq's tool that sends input and returns what changed, over all runs:
 
-<!-- render baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash act -->
+<!-- render opus-5.6,sonnet-5.6,baseline-0.57.0,tested-models,qwen3.8-flash,glm-5.3-flash,gpt-6.2,gpt-6.2-sol-forgejo,gemini-4-neon,gemini-4-neon-openrouter,qwen4-35b,minimax-m4,gpt-6.3-astra,deepseek-v4.1-flash-1214,mistral-5-flash act -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="benchmarks/act-dark.svg">
-  <img alt="Time in finished act calls: Input pacing 3809 s, Settle wait 2636 s, Redraw watch 2844 s, Pauses 632 s, Rest 2635 s" src="benchmarks/act.svg">
+  <img alt="Time in finished act calls: Input pacing 3907 s, Settle wait 2838 s, Redraw watch 2874 s, Pauses 634 s, Rest 2866 s" src="benchmarks/act.svg">
 </picture>
 <!-- /render -->
 
@@ -1199,8 +1269,8 @@ recovered.
   [05ce488](https://github.com/nyrda/hyprmasq/commit/05ce488) fixed. In none did hyprmasq deliver
   input elsewhere than the agent aimed it, apart from that attempt.
 - **Models:** Terra and Luna are OpenAI's `gpt-6.1-terra` and `gpt-6-luna` through Codex, as are `gpt-6.2-sol`
-  and `gpt-6.3-astra`, Opus, Sonnet and Haiku Anthropic's Claude
-  5.5 models through Claude Code, Gemini 4 Neon through the Antigravity CLI and through pi with OpenRouter held to Google Vertex, and Kimi K3.1 Pro,
+  and `gpt-6.3-astra`, Opus and Sonnet 5.6 and Haiku 5.5 Anthropic's Claude
+  models through Claude Code, Gemini 4 Neon through the Antigravity CLI and through pi with OpenRouter held to Google Vertex, and Kimi K3.1 Pro,
   DeepSeek v4.1 Flash 1017, Qwen 3.8 Flash and GLM 5.3 Flash run through pi, DeepSeek v4.1 Flash 1214 through pi with DeepSeek's API, Qwen 4 35B through pi with OpenRouter held to Featherless, MiniMax M4 through pi with OpenRouter held to MiniMax, and Mistral 5 Flash through pi with Mistral's API. Costs are what the requests cost at the providers' API list prices, also where a subscription
   paid for them. The figures' cost is per passed run: the cost of all runs
   over those that passed.
@@ -1256,7 +1326,8 @@ slower tool calls with that many VMs at once on each. Each machine took about an
 each task, so that times compare between agents. Terra's twelve more runs of each board variant ran last, the same day.
 
 - Codex CLI 0.165.0 with a ChatGPT login: `gpt-6.1-terra`.
-- Claude Code 2.1.312 with an Anthropic API key: `claude-sonnet-5-5`.
+- Claude Code 2.1.312 with an Anthropic API key: `claude-sonnet-5-5`, whose runs are in
+  [sonnet-5.5.json](benchmarks/data/sonnet-5.5.json) since Sonnet 5.6 took its place in Models.
 
 The 144 runs cost an estimated $6.89 at API list prices.
 
@@ -1279,7 +1350,8 @@ run.
   `high`.
 - pi 1.4.0: `kimi-k3.1-pro` at `high`, which pi ran at `max`, and `deepseek-v4.1-flash` at `high`.
 
-The 158 runs cost an estimated $11.59 at API list prices, Opus's $8.85 of it.
+Opus's runs are in [opus-5.5.json](benchmarks/data/opus-5.5.json) since Opus 5.6 took its place in Models. The 158 runs
+cost an estimated $11.59 at API list prices, Opus's $8.85 of it.
 
 </details>
 
@@ -1500,6 +1572,28 @@ had up to 80.
 One run, of the form with dropdowns, lost the connection to Mistral's API on its machine. pi sent the request again
 three times, the last about 20 s later, and the run went on and passed. No other request failed. The 33 runs cost $1.23
 at Mistral's list prices, and their debriefs $0.32 more.
+
+</details>
+
+<details><summary>Models: Opus 5.6 and Sonnet 5.6, 21 Dec 2026</summary>
+
+The runs took place on 2026-12-21, the day Anthropic released the models, at main's
+[`d190df2`](https://github.com/nyrda/hyprmasq/commit/d190df2), with Hyprland 0.57.2. They are in
+[opus-5.6.json](benchmarks/data/opus-5.6.json) and [sonnet-5.6.json](benchmarks/data/sonnet-5.6.json). Each model ran
+each task six times, spread over the Ryzen 7 5700X, the Ryzen 7 PRO 4750U and the Ryzen 5 5600X, two or three VMs at
+once on each, each VM on two physical cores of its own. `--balance` gave each machine two runs of each task and model.
+The call budgets are those of the set of 2 Nov.
+
+- Claude Code 2.1.354 with a Claude login, from a copy pinned on each machine: `claude-opus-5-6` and
+  `claude-sonnet-5-6` at `medium`, which is also Claude Code's own default for both. It is the first version that
+  knows the models.
+
+Claude Code loaded the tools' schemas through `ToolSearch`, its default, which the sets of 29 Oct and 2 Nov did not.
+The models replace Opus 5.5 and Sonnet 5.5 in Models, whose runs of those sets are in
+[opus-5.5.json](benchmarks/data/opus-5.5.json) and [sonnet-5.5.json](benchmarks/data/sonnet-5.5.json), see
+[5.6 beside 5.5](#claude-5-6).
+
+No run failed or ran again. The 120 runs cost an estimated $23.78 at API list prices, Opus's $15.60 of it.
 
 </details>
 

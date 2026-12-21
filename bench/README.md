@@ -68,7 +68,7 @@ See [By hand](#by-hand) to boot that driver and probe MCP without an agent.
 
 ```sh
 python3 bench/run.py                                    # 4 agents × 3 runs, the default
-python3 bench/run.py --agent claude:claude-sonnet-5-5 --reps 1
+python3 bench/run.py --agent claude:claude-sonnet-5-6 --reps 1
 python3 bench/run.py --agent pi:tensorx/deepseek/deepseek-v4.1-flash-1017 --agent claude-api:claude-haiku-5-5
 python3 bench/run.py --out bench/results/my-run         # resumes: runs with a summary.json are skipped
 python3 bench/run.py --source ../hyprmasq-feature       # the plugin and server of another worktree
@@ -165,8 +165,8 @@ slot such a list.
   `@EFFORT`. See [Replaying a recorded run](#replaying-a-recorded-run).
 
 `@EFFORT` sets the reasoning effort, such as `codex:gpt-6.1-sol@high`; see [Effort](#effort). The default is
-`codex:gpt-6.1-sol`, `codex:gpt-6.1-terra`, `codex:gpt-6-astra`, `claude:claude-opus-5-5` and
-`claude:claude-sonnet-5-5`.
+`codex:gpt-6.1-sol`, `codex:gpt-6.1-terra`, `codex:gpt-6-astra`, `claude:claude-opus-5-6` and
+`claude:claude-sonnet-5-6`.
 Repetitions go round the agents, so a slow hour of one API does not land on one agent's runs only.
 
 It needs KVM, Nix, and the harnesses of the agents logged in for the user who runs it; it uses those logins as they
@@ -1268,7 +1268,7 @@ starts.
 
 The debrief resumes at the same effort. Without `@EFFORT`, the harness runs at
 its default for the model: Codex, which ignores the user's config, at its own (`low` for `gpt-6.1-sol`), and Claude
-Code at its own (`medium` for Sonnet 5.5 and Haiku 5.5). pi has no default of the model's own: it starts at its
+Code at its own (`medium` for Opus 5.6, Sonnet 5.6 and Haiku 5.5). pi has no default of the model's own: it starts at its
 `medium`. pi clamps any level, its default or the one given, to what the model's `thinkingLevelMap` in `models.json`
 supports: the DeepSeek models have only `high` and `max`, so a lower level runs at `high`. agy runs a model's
 `high` variant by default, as `gemini-4-neon` without `@EFFORT` runs `gemini-4-neon-high`.

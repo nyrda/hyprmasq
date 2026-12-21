@@ -191,7 +191,7 @@ connection and asks them afterwards where hyprmasq slowed them down. It needs
 KVM and logged-in `claude` and `codex`, and runs outside the Nix sandbox:
 
 ```sh
-python3 bench/run.py --agent claude:claude-sonnet-5-5 --reps 1
+python3 bench/run.py --agent claude:claude-sonnet-5-6 --reps 1
 ```
 
 [bench/README.md](../bench/README.md) describes the setup and the measures,
