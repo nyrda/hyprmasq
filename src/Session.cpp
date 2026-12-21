@@ -759,7 +759,7 @@ namespace hyprmasq::input {
                     // The pointer stays as near to its place as the new size lets it, as a motion would leave it: a
                     // locked pointer gets no motion that could bring it back onto the window, and a release has to
                     // find its surface.
-                    if (!popupAt(w, self->position)) {
+                    if (!overPopup(w, self->position)) {
                         const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
                         self->position  = {std::clamp(self->position.x, 0.0, lastInside(size.x)), std::clamp(self->position.y, 0.0, lastInside(size.y))};
                     }
