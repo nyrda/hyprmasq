@@ -790,6 +790,20 @@ class ScreenTools(unittest.TestCase):
         self.assertEqual(actlog.to_window(batch["shots"][batch["args"]["shot"]], batch["actions"][1]["from"]),
                          (200, 150))
 
+    def test_computer_use_linux_batch_counts_the_steps_that_act(self):
+        steps = {"steps": [{"tool": "activate_window", "args": {}}, {"sleep_ms": 500}, {"tool": "press_key", "args": {}},
+                           {"tool": "drag", "args": {}}, {"tool": "screenshot", "args": {}}]}
+        stopped = {"completed_steps": 4, "ok": False, "results": [
+            {"action": "activate_window", "ok": True}, {"action": "sleep", "ok": True}, {"action": "press_key", "ok": True},
+            {"action": "drag", "ok": False, "error": "Not sent: background delivery cannot drag"}]}
+        log = server_tap(("get_app_state", "run_batch"), ("run_batch", steps, text(stopped)),
+                         ("run_batch", steps, text("invalid arguments")))
+        batch, refused = report.tool_calls(log)
+        self.assertEqual(batch["actions"], ["activate_window", "press_key", "drag"])
+        self.assertEqual((batch["requested"], batch["attempted"], batch["done"]), (3, 3, 2))
+        self.assertEqual(batch["refusals"], ["not_sent"])
+        self.assertEqual((refused["requested"], refused["attempted"], refused["done"]), (3, 0, 0))
+
     def test_computer_use_linux_points_are_capture_pixels_or_the_windows_crop(self):
         place = {"windows": [{"window_id": int(TASK, 16), "bounds": {"x": 0, "y": 0, "width": 1920, "height": 1080}}]}
         log = server_tap(("get_app_state", "click", "drag"),
