@@ -64,9 +64,10 @@ as `hyprmasq-bench-form`.
 
 ## Running it
 
-The gate for PRs is the whole test, which `./dev.sh gate` runs: in
-[containers](#containers) on a machine that allows it, and otherwise in the VM,
-`nix build .#checks.x86_64-linux.vm-test`, which is what `./dev.sh vm-test` runs.
+`./dev.sh vm-test` runs the whole test in the VM,
+`nix build .#checks.x86_64-linux.vm-test`, and `./dev.sh container-test` in
+[containers](#containers). [The test gate](#the-test-gate) for PRs picks the
+areas that a change can affect.
 To iterate on some areas, name them.
 They run in order with the areas they require:
 
@@ -78,6 +79,41 @@ The test copies the screenshots and logs into the build result, for example
 `result/hyprmasq-green.png` after `nix build .#checks.x86_64-linux.vm-test -L`.
 
 `./dev.sh vm-test-interactive` opens the test's interactive driver.
+
+## The test gate
+
+`./dev.sh gate` runs the areas that a PR can affect, in [containers](#containers)
+on a machine that allows it, and otherwise in the VM:
+
+| Command | Runs |
+| --- | --- |
+| `./dev.sh gate` | The areas that the changes since the merge base with `origin/main` can affect, uncommitted ones included. |
+| `./dev.sh gate --since COMMIT` | The areas that the changes since `COMMIT` can affect. After new commits on a PR, `COMMIT` is the one that the gate passed on, and the two runs cover the PR together. |
+| `./dev.sh gate mcp new-windows` | These areas, for a change whose reach you know better than its files tell. |
+| `./dev.sh gate --all` | The whole test. |
+
+`--list` only tells what would run, and options after `--` go to `nix build`.
+The last line says what passed on which commit, for the PR.
+
+`nix/gate.py` picks the areas by the files that changed:
+
+| Changed | Areas |
+| --- | --- |
+| Docs, the Go tests, `bench/`, `packaging/` and CI | none |
+| `mcp/` | those whose code starts `hyprmasq-mcp` or uses the server of an area they require. With the areas those require, they take about three quarters of the VM test's time |
+| `mcp/internal/record/` | those that record |
+| `bench/tasks/form/` | those that drive the form task's app |
+| An area's file | the area and those that require it |
+| Anything else, such as the plugin, `tools/`, `common.py`, `flake.lock` or `VERSION` | all |
+
+Which areas start the server or drive the app comes from their code, so a new
+area needs no entry. A file that no rule knows runs everything.
+`nix/gate_test.py` tests the rules, and CI runs it.
+
+A run of some areas cannot show that areas get into each other's way, as when
+one leaves a window on a workspace that another uses. The container test does
+not show it either, since it splits the areas into groups. Only the whole VM
+test runs all areas in one VM.
 
 ## Containers
 

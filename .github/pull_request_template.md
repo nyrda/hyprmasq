@@ -10,18 +10,23 @@ Record any additional checks here. -->
 
 ## Test gate
 
-CI runs the checks listed above. The test gate is local and runs on the author's machine on the PR's head commit before the PR is opened,
-and again before it is merged whenever the head commit is no longer the one it passed on, after new commits, an amend,
-a rebase or a force-push. It runs the container test on a machine with a GPU and the Nix settings in `docs/vm-test.md`, and otherwise the VM test:
+CI runs the checks listed above. The test gate is local and runs on the author's machine on the PR's head commit before the PR is opened.
+It picks the areas of the test that the change can affect, and runs none for a change such as one of docs alone:
 
 ```sh
 ./dev.sh gate
 ```
 
-- [ ] Passed on the PR's head commit: <!-- commit hash, and the container test or the VM test -->
-- [ ] Before merging: the head commit is still the one above, or the test passed again on it: <!-- commit hash, and the container test or the VM test -->
+After new commits, an amend, a rebase or a force-push, run it again before the PR is merged, for what changed since the commit it passed on:
 
-A PR that changes how the test itself runs in the VM or the container passes both. A PR that changes none of the plugin, its tools, the MCP server, the NixOS module and the test, such as one of docs or `bench/` alone, skips the gate and says so here.
+```sh
+./dev.sh gate --since COMMIT
+```
+
+- [ ] Passed on the PR's head commit: <!-- the last line that the gate printed -->
+- [ ] Before merging: the head commit is still the one above, or the gate passed for what changed since: <!-- its last line -->
+
+Where you named the areas yourself, say here why they are enough. A PR that changes how the test itself runs in the VM or the container passes both tests whole.
 
 ## Notes for reviewers
 

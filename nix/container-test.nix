@@ -3,6 +3,8 @@
 {
   system ? "x86_64-linux",
   pkgs ? import ./pkgs.nix { inherit system; },
+  # The areas to run, as in hyprmasq-vm-test.nix, each in its group. null runs them all.
+  areas ? null,
   ...
 }@args:
 let
@@ -25,9 +27,27 @@ let
   missing = lib.subtractLists grouped expected;
   twice = lib.unique (lib.filter (name: lib.count (n: n == name) grouped > 1) grouped);
   unknown = lib.subtractLists expected grouped;
+  requested =
+    if areas == null then
+      null
+    else if builtins.isList areas then
+      areas
+    else
+      lib.filter (name: name != "") (lib.splitString " " areas);
+  notAreas = lib.subtractLists allAreas requested;
+  # core alone still needs a group to run in.
+  chosen =
+    if requested == null then
+      groups
+    else if lib.remove "core" requested == [ ] then
+      { core = [ "core" ]; }
+    else
+      lib.filterAttrs (_: names: names != [ ]) (lib.mapAttrs (_: lib.intersectLists requested) groups);
 in
 if missing != [ ] || twice != [ ] || unknown != [ ] then
   throw "the groups of nix/container-test.nix must name each area but core once: missing ${toString missing}, more than once ${toString twice}, unknown ${toString unknown}"
+else if requested != null && notAreas != [ ] then
+  throw "unknown VM test areas ${toString notAreas}; the areas are ${toString allAreas}"
 else
   pkgs.linkFarm "hyprmasq-container-test" (
     lib.mapAttrsToList (label: areas: {
@@ -44,5 +64,5 @@ else
           container = true;
         }
       );
-    }) groups
+    }) chosen
   )
