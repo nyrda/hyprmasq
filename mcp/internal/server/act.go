@@ -853,7 +853,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	if out.CaptureError != nil {
 		out.Hint = joinHints(out.Hint, hintCaptureFailed)
 	}
-	if reports && r.captureMode != "none" {
+	if reports {
 		s.noteReported(out.NewWindows, out.LateWindows)
 	}
 	// The zooms of the actions before a scroll come first, as the summary lists them.
