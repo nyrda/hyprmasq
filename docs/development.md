@@ -5,7 +5,7 @@ Run `./dev.sh` from the repository root.
 | Command | Purpose |
 | --- | --- |
 | `./dev.sh build` | Build `hyprmasq.so`, `hyprmasq-input`, `hyprmasq-reaper` and `hyprmasq-launch` inside the flake's dev shell. This is the default command. |
-| `./dev.sh gate` | Run the test gate for PRs: the container test where the machine allows it, and otherwise the VM test. |
+| `./dev.sh gate` | Run the [test gate](vm-test.md#the-test-gate) for PRs: the areas that the changes can affect, in the container test where the machine allows it, and otherwise in the VM test. |
 | `./dev.sh vm-test` | Run the headless NixOS VM integration test. |
 | `./dev.sh container-test` | Run the same test in containers at once, in about a sixth of the time. It needs a GPU and [these Nix settings](vm-test.md#containers). |
 | `./dev.sh vm-test-interactive` | Open the test's interactive driver. |
@@ -38,13 +38,14 @@ three packages. It checks compatibility with Arch builds and runs the PR's
 binary packages in Hyprland on Omarchy's stable, rc and edge channels.
 It publishes nothing.
 
-The test gate, `./dev.sh gate`, is local, and CI does not run it. It runs the
+[The test gate](vm-test.md#the-test-gate), `./dev.sh gate`, is local, and CI does not run it. It runs the
+areas that a change can affect, in the
 [container test](vm-test.md#containers) on a machine with a render node and the
-`uid-range` and `gpu` system features, and otherwise the VM test. It runs on a PR's head
-commit before the PR is opened, and again before merging whenever the head commit is no longer the one it passed on. A
+`uid-range` and `gpu` system features, and otherwise in the VM test. It runs on a PR's head
+commit before the PR is opened, and again before merging, with `--since`, whenever the head commit is no longer the one
+it passed on. A
 PR that changes how the test itself runs in the VM or the container passes both
-tests. A PR that changes none of the plugin, its tools, the MCP server, the NixOS
-module and the test, such as one of docs or `bench/` alone, skips it. The PR
+tests whole. The PR
 template asks for each run.
 
 The flake's dev shell, `nix develop`, has the build inputs of the plugin and
@@ -75,7 +76,7 @@ through the flake, and there is no other supported setup.
 2. Run the checks: `clang-format -i` on changed C and C++ files,
    `gofmt -w` on changed Go files, `go vet ./...` and `go test ./...` in `mcp/`
    (with `-race` when you change concurrency or process handling), the
-   [bench unit tests](#benchmarks), `python3 bench/render.py --check`,
+   [bench unit tests](#benchmarks), `python3 nix/gate_test.py`, `python3 bench/render.py --check`,
    `python3 bench/cua-driver-bench/render.py --check`, and
    `nix build .#checks.x86_64-linux.vm-test-docs`. CI runs them too, apart
    from `go vet` and the race detector.
@@ -85,10 +86,9 @@ through the flake, and there is no other supported setup.
    needs Nix and KVM and takes a while. Add a
    subtest for new behaviour and list it in the
    [subtest tables](vm-test.md#subtests).
-   A PR that changes none of the plugin, its tools, the MCP server, the NixOS
-   module and the test skips it.
-4. Fill in `.github/pull_request_template.md`, including the commit the test
-   passed on and which test ran.
+   It runs the areas that the change can affect, and none for docs alone.
+4. Fill in `.github/pull_request_template.md`, including the last line that the
+   gate printed.
 
 ## hyprmasq-mcp
 

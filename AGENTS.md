@@ -64,13 +64,14 @@ plugins too.
   `python3 bench/tasks/pano/check_test.py`,
   `python3 bench/tasks/steer/check_test.py`,
   `python3 bench/tasks/stock/check_test.py` and
-  `python3 bench/tasks/trace/check_test.py`. The Calc checker needs LibreOffice:
+  `python3 bench/tasks/trace/check_test.py`. The test gate's own are
+  `python3 nix/gate_test.py`. The Calc checker needs LibreOffice:
   `nix-build bench/tasks/calc/check-test.nix`.
-- Test: `./dev.sh gate` runs the test in `nix/vm-test/`, split into areas. It must
+- Test: `./dev.sh gate` runs the test in `nix/vm-test/`, split into areas: those that
+  the changes since `origin/main` can affect. It must
   pass. It runs the areas in containers at once, in about a sixth of the time, on a
-  machine with a GPU and the Nix settings in `docs/vm-test.md`
-  (`.#checks.x86_64-linux.container-test`), and otherwise in a NixOS VM
-  (`.#checks.x86_64-linux.vm-test`). Screenshots and logs from the run land in
+  machine with a GPU and the Nix settings in `docs/vm-test.md`, and otherwise in a NixOS VM.
+  `nix/gate.py` picks the areas, see "The test gate" in `docs/vm-test.md`. Screenshots and logs from the run land in
   `result/`. Add a subtest for new behaviour, and update the
   subtest table in `docs/vm-test.md`, which
   `nix build .#checks.x86_64-linux.vm-test-docs` checks against the code.
@@ -90,8 +91,9 @@ does not run `go test -race`. `.github/workflows/aur.yml` builds the prebuilt pl
 in the test gate section of
 `.github/pull_request_template.md` with that commit and which test ran. Before merging, compare
 the PR's head commit with the one it passed on: after new commits, an amend, a
-rebase or a force-push, run it again on the new head. A PR that changes how the
-test itself runs in the VM or the container passes both tests. A PR that changes none
-of the plugin, its tools, the MCP server, the NixOS module and the test,
-such as one of docs or `bench/` alone, skips the gate and says so in that
-section.
+rebase or a force-push, run `./dev.sh gate --since COMMIT` with that one, which
+runs what changed since can affect. For a change whose reach is smaller than its
+files tell, name the areas, `./dev.sh gate mcp new-windows`, and say why they are enough in that
+section. A PR that changes how the
+test itself runs in the VM or the container passes both tests whole. For a change that
+can affect no area, such as one of docs, the gate runs nothing and says so.
