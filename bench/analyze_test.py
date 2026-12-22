@@ -281,8 +281,8 @@ class CurrentProtocol(unittest.TestCase):
 
     def test_what_a_call_watched_already_shortens_its_watch_where_the_description_says_so(self):
         server = (Path(__file__).resolve().parents[1] / "mcp/internal/server/server.go").read_text()
-        self.assertTrue(analyze.watch_counts_quiet([{"msg": {"result": {"tools": [{"name": "act", "description": server}]}}}]))
-        self.assertFalse(analyze.watch_counts_quiet([{"msg": {"result": {"tools": [{"name": "act"}]}}}]))
+        self.assertTrue(analyze.trims_waits([{"msg": {"result": {"tools": [{"name": "act", "description": server}]}}}]))
+        self.assertFalse(analyze.trims_waits([{"msg": {"result": {"tools": [{"name": "act"}]}}}]))
         click, pause = {"action": "click"}, {"action": "pause", "ms": 1000}
         for actions, quiet, watch in (([click], 200, 0.5), ([click], 500, 0.2), ([click], 1000, 0), ([click, pause], 200, 0.2),
                                       ([pause, click], 200, 0.5)):
@@ -339,6 +339,18 @@ class CurrentProtocol(unittest.TestCase):
         points = [[0, 0], [500, 0], [500, 500]]
         self.assertEqual(analyze.pacing([{"action": "path", "points": points}]), (620, 0))
         self.assertEqual(analyze.pacing([{"action": "path", "points": points, "curve": "spline"}]), (1120, 0))
+        # A spline through two points, also with one repeated, is the line between them.
+        for line in ([[0, 0], [500, 0]], [[0, 0], [0, 0], [500, 0]]):
+            self.assertEqual(analyze.pacing([{"action": "path", "points": line, "curve": "spline"}]), (370, 0))
+
+    def test_a_path_is_paced_as_the_build_that_ran_it_did(self):
+        # 500 px: 25 steps of 20 px, or 50 of 10 in the runs of builds before. A spline's are the same in both.
+        call = {"summary": "1/1 delivered · redraw observed · quiet 200 ms · 230 ms", "hint": "", "seconds": 3}
+        for curve, points, old, new in (("line", [[0, 0], [500, 0]], 0.62, 0.37), ("spline", [[0, 0], [300, 0], [300, 200]], 0.62, 0.62)):
+            with self.subTest(curve=curve):
+                args = {"actions": [{"action": "path", "points": points, "curve": curve}]}
+                self.assertEqual(analyze.split(call, args, {}, 500)["input"], old)
+                self.assertEqual(analyze.split(call, args, {}, 500, True)["input"], new)
 
     def test_clicks_always_wait_for_the_answer(self):
         # move, click, sync, move, click: two normal gaps and the sync's 150 ms minimum.
