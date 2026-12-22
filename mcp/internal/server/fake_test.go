@@ -496,6 +496,8 @@ type fakeHyprland struct {
 	environ map[int]string
 	exe     map[int]string
 	parents map[int]int
+	// What /proc/<pid>/maps of processes holds, asked for at every read.
+	maps map[int]func() string
 	// The tokens of launched processes, by pid. Every launch starts pid 5000. The plugin goes on naming the token of
 	// the windows of a process that has exited.
 	launches map[int]string
@@ -546,7 +548,7 @@ func newFakeHyprland(t *testing.T) *fakeHyprland {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	f := &fakeHyprland{t: t, socket: filepath.Join(dir, ".socket.sock"), scale: 2, iface: hypr.Interface, waits: map[string]chan struct{}{},
-		environ: map[int]string{}, exe: map[int]string{}, parents: map[int]int{}, launches: map[int]string{}, exited: map[int]bool{}}
+		environ: map[int]string{}, exe: map[int]string{}, maps: map[int]func() string{}, parents: map[int]int{}, launches: map[int]string{}, exited: map[int]bool{}}
 	l, err := net.Listen("unix", f.socket)
 	if err != nil {
 		t.Fatal(err)
@@ -1112,6 +1114,14 @@ func (e *testEnv) newServer() *Server {
 				return "", os.ErrNotExist
 			}
 			return exe, nil
+		},
+		Maps: func(pid int) ([]byte, error) {
+			var maps func() string
+			e.fake.with(func() { maps = e.fake.maps[pid] })
+			if maps == nil {
+				return nil, os.ErrNotExist
+			}
+			return []byte(maps()), nil
 		},
 		Alive: func(pid int) bool {
 			var exited bool

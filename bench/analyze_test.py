@@ -282,9 +282,10 @@ class CurrentProtocol(unittest.TestCase):
     def test_what_a_call_watched_already_shortens_its_watch_where_the_description_says_so(self):
         server = (Path(__file__).resolve().parents[1] / "mcp/internal/server/server.go").read_text()
         described = lambda text: analyze.build([{"msg": {"result": {"tools": [{"name": "act", "description": text}]}}}])
-        self.assertEqual(described(server), analyze.Build(True, analyze.DRAG_STEP_PX, analyze.ANSWER_MS))
-        self.assertEqual(described("a time that a longer quiet_ms counts towards"), analyze.Build(True, analyze.DRAG_STEP_PX, 150))
-        self.assertEqual(described(""), analyze.Build(False, 10, 150))
+        self.assertEqual(described(server), analyze.Build(True, analyze.DRAG_STEP_PX, analyze.ANSWER_MS, 0))
+        self.assertEqual(described("also for a page, a mail or a dialog that loads"), analyze.Build(True, analyze.DRAG_STEP_PX, analyze.ANSWER_MS, 300))
+        self.assertEqual(described("a time that a longer quiet_ms counts towards"), analyze.Build(True, analyze.DRAG_STEP_PX, 150, 300))
+        self.assertEqual(described(""), analyze.Build(False, 10, 150, 300))
         click, pause = {"action": "click"}, {"action": "pause", "ms": 1000}
         for actions, quiet, watch in (([click], 200, 0.5), ([click], 500, 0.2), ([click], 1000, 0), ([click, pause], 200, 0.2),
                                       ([pause, click], 200, 0.5)):
@@ -318,7 +319,9 @@ class CurrentProtocol(unittest.TestCase):
         self.assertEqual(analyze.pacing([{"action": "hold", "keys": ["shift", "right"], "ms": 1500},
                                          {"action": "hold", "keys": "s", "ms": 0}]), (1560, 0))
         # After a click it waits as keys do: for the answer, or the 300 ms from the click, whichever is longer.
-        keyed, _ = analyze.pacing([{"action": "click"}, {"action": "key", "keys": ["right"]}])
+        settled = [{"action": "click"}, {"action": "key", "keys": ["right"]}]
+        self.assertEqual(analyze.pacing(settled, analyze.Build(settle_ms=300))[0] - analyze.pacing(settled)[0], 300 - analyze.ANSWER_MS)
+        keyed, _ = analyze.pacing(settled)
         self.assertEqual(analyze.pacing([{"action": "click"}, {"action": "hold", "keys": ["right"], "ms": 100}]),
                          (keyed - analyze.TYPE_HOLD_MS + 100, 0))
         self.assertTrue(analyze.opens_windows([{"action": "hold", "keys": ["right"], "ms": 100}]))

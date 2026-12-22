@@ -67,6 +67,8 @@ LOOK_STEP_PX = SPLINE_STEP_PX = 10
 OLD_DRAG_STEP_PX = 10
 # What a wait's quiet time has to be above to count towards the watch, and the least that pauses at the end leave of it.
 QUIET_MS, PAUSED_WATCH_MS = 200, 200
+# From a click to the keys after it. GTK 4 and Qt apps get them without this time, which a run's log does not tell apart
+# from the others, so the runs of builds that do so count none.
 CLICK_SETTLE_MS = 300
 # A click that more actions follow waits for the window's answer: for a redraw up to 150 ms and then for 60 ms of quiet,
 # so at least that long. The builds before waited for 150 ms of quiet.
@@ -79,9 +81,10 @@ class Build(typing.NamedTuple):
     trims_watch: bool = True
     drag_px: int = DRAG_STEP_PX
     answer_ms: int = ANSWER_MS
+    settle_ms: int = 0
 
 
-OLD_BUILD = Build(False, OLD_DRAG_STEP_PX, OLD_ANSWER_MS)
+OLD_BUILD = Build(False, OLD_DRAG_STEP_PX, OLD_ANSWER_MS, CLICK_SETTLE_MS)
 
 
 def events(run_dir, offset):
@@ -97,9 +100,9 @@ def events(run_dir, offset):
     return out
 
 
-def sender_steps(actions, drag_px=DRAG_STEP_PX):
+def sender_steps(actions, drag_px=DRAG_STEP_PX, settle_ms=0):
     """The sender's steps of a batch, as act's translateBatch makes them: a click, drag or path with a button that more
-    actions follow gets a sync after it, which lasts until keys or text come CLICK_SETTLE_MS after it.
+    actions follow gets a sync after it, which lasts until keys or text come settle_ms after it.
     drag_px is the step of the build's straight paths."""
     steps, sync, since = [], None, 0
     for i, a in enumerate(actions):
@@ -151,7 +154,7 @@ def sender_steps(actions, drag_px=DRAG_STEP_PX):
             if sync is not None:
                 since += ACTION_GAP_MS
                 if step[0] in ("text", "keys", "hold"):
-                    steps[sync][1] = max(0, CLICK_SETTLE_MS - since + ACTION_GAP_MS)
+                    steps[sync][1] = max(0, settle_ms - since + ACTION_GAP_MS)
                     sync = None
                 elif step[0] == "sleep":
                     since += step[1]
@@ -165,7 +168,7 @@ def sender_steps(actions, drag_px=DRAG_STEP_PX):
 def pacing(actions, build=Build()):
     """The least time in ms that the sender takes for the actions at its pace, without the pauses, and the pauses.
     A click waits for the window's answer before the actions after it."""
-    steps = sender_steps(actions, build.drag_px)
+    steps = sender_steps(actions, build.drag_px, build.settle_ms)
     paced = pauses = 0
     for i, step in enumerate(steps):
         verb = step[0]
@@ -246,9 +249,9 @@ def build(tap):
     text = "".join(json.dumps(tool) for entry in tap for tool in ((entry.get("msg") or {}).get("result") or {}).get("tools") or []
                    if tool.get("name") == "act")
     if "also for a page, a mail or a dialog that loads" in text:
-        return Build()
+        return Build() if "until the application has moved the focus" in text else Build(settle_ms=CLICK_SETTLE_MS)
     # The longer drags came with a watch that a longer quiet_ms shortens.
-    return Build(answer_ms=OLD_ANSWER_MS) if "a longer quiet_ms counts towards" in text else OLD_BUILD
+    return Build(answer_ms=OLD_ANSWER_MS, settle_ms=CLICK_SETTLE_MS) if "a longer quiet_ms counts towards" in text else OLD_BUILD
 
 
 def watch_left(watch_ms, actions, settings):

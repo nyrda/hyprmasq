@@ -103,7 +103,8 @@ func checkCapabilities(batch []action, caps hypr.Capabilities, address string) e
 // first key or typed text after it in the same batch. Applications move the keyboard focus a moment after a click, and
 // keys that come sooner may reach the window's shortcuts instead of the field: Spotify, clicked into its empty search
 // field, took a space typed 200 ms after the click as play/pause, and inserted the same space when it came 350 ms after
-// the click.
+// the click. Apps on GTK 4 or Qt take both in order, and get the keys once the window has answered the click, see
+// keysSooner.
 const clickSettleMs = 300
 
 // A click, or a path that holds a button, that more actions of the batch follow gets the window's answer before they
@@ -117,7 +118,7 @@ const (
 	// How long the window has to be quiet after drawing: a CSS transition drew every 16 ms, and so does a menu that
 	// opens in steps. A page that a link loads can pause for up to about 100 ms between its first frames and the new
 	// page, which this does not wait out. The next click was read from the old page all the same, so it would miss
-	// either way, and keys come clickSettleMs after the click at the earliest.
+	// either way, and in a browser keys come clickSettleMs after the click at the earliest.
 	answerQuietMs = 60
 	// The most that the wait takes: a page that a link loaded was quiet 580 to 690 ms after the click, and a 400 ms
 	// transition 530 to 570 ms after it.
