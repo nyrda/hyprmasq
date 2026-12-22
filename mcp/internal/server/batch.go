@@ -114,12 +114,13 @@ const clickSettleMs = 300
 const (
 	// How long the window gets to start drawing, from the start of the wait, before the batch goes on without a redraw.
 	answerExpectMs = 150
-	// How long the window has to be quiet after drawing: a CSS transition drew every 16 ms, while a page that a link
-	// loaded paused for up to about 100 ms between its first frames and the new page, which a quiet time of 150 ms
-	// waited out every time.
-	answerQuietMs = 150
-	// The most that the wait takes: a page that a link loaded was quiet for 150 ms 580 to 690 ms after the click, and
-	// a 400 ms transition 530 to 570 ms after it.
+	// How long the window has to be quiet after drawing: a CSS transition drew every 16 ms, and so does a menu that
+	// opens in steps. A page that a link loads can pause for up to about 100 ms between its first frames and the new
+	// page, which this does not wait out. The next click was read from the old page all the same, so it would miss
+	// either way, and keys come clickSettleMs after the click at the earliest.
+	answerQuietMs = 60
+	// The most that the wait takes: a page that a link loaded was quiet 580 to 690 ms after the click, and a 400 ms
+	// transition 530 to 570 ms after it.
 	answerMaxMs = 1000
 )
 

@@ -411,3 +411,21 @@ func sourceHint(src *sourceOut) string {
 func closedHint(src *sourceOut) string {
 	return joinHints("The window closed.", sourceHint(src), "Any new windows are listed; call windows for the rest.")
 }
+
+// endPauseMin is the least pause at the end of a batch that endPauseHint names.
+const endPauseMin = 500
+
+// endPauseHint tells what a pause at the end of a batch added to the call, once the window had settled.
+func endPauseHint(out *actOut, batch []action) string {
+	if out.Wait == nil || out.Wait.Ended != "quiet" || out.Actions == nil || out.Actions.Delivery != "complete" {
+		return ""
+	}
+	ms := 0
+	for i := len(batch) - 1; i >= 0 && batch[i].Kind == "pause"; i-- {
+		ms += batch[i].Ms
+	}
+	if ms < endPauseMin || ms == 0 || lastKind(batch) == "" {
+		return ""
+	}
+	return fmt.Sprintf("The pause at the end took %d ms of this call. Without it, act returns once the window has drawn the result and settled.", ms)
+}

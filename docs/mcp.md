@@ -120,8 +120,8 @@ One `act` call:
    nothing, and returns a fresh shot to read coordinates from.
 3. **Sends the input** through `hyprmasq-input`.
    After a click, or a path with a button, that more actions follow, it waits
-   for the window to answer before sending the rest, and keys after a click start at
-   least 300 ms after it. A click or a path with a button that comes after keys
+   for the window to answer, up to 150 ms for a redraw and then for 60 ms without one, before sending the rest, and keys
+   after a click start at least 300 ms after it. A click or a path with a button that comes after keys
    or text waits for the window's answer to them too. When the window then has
    a popup open that the press lies outside of, the press is
    [held back](#a-press-outside-an-open-popup).
@@ -334,7 +334,7 @@ page.
 | `shot` | required for coordinates | The shot the coordinates were read from. |
 | `next_page` | absent | After the visible edits, scroll a measured page at `{x,y,direction,shot}`. `x` and `y` are pixels of `shot`, or of the shot that `next_page.shot` names. See [Continuing through a scrollable window](#continuing-through-a-scrollable-window). |
 | `actions` | `[]` | Up to 1000 actions, run in order. An empty list waits for a change since the shot, then captures. |
-| `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000). |
+| `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000), which the schema does not name, see [Waiting longer](#waiting-longer). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
 | `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
@@ -359,6 +359,17 @@ Claude models reach for: `left_click`, `double_click`, `triple_click`,
 `click` with its button and count. Its `hold_key`, with the chord as `text`
 and the seconds as `duration`, is a `hold`. The schema leaves them out, so
 they add nothing to the model's prompt.
+
+### Waiting longer
+
+`act` returns once the window has drawn the result and settled, which says
+nothing about whether loading has finished. An agent that still sees a page
+load calls `act` again with no actions, which returns once the window has
+changed and settled. `wait.quiet_ms` makes every call wait for a longer quiet
+instead. `act` takes it, but its schema leaves it out: Claude's models set it to
+one to three seconds on most calls of a mail task, also where nothing loaded.
+A `pause` that ends a batch takes its whole time too. From 500 ms on, the
+result says so.
 
 A batch saves round trips but runs without looking, so agents batch only
 targets that are visible in the shot. A menu or dialog that opens needs a new

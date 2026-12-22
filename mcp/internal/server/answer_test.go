@@ -96,7 +96,7 @@ func TestKeysAfterAClickWaitForTheWindowsAnswer(t *testing.T) {
 			}
 			// One wait for the answer, from the counter before the input, and the wait after the batch, from the same.
 			waits := e.fake.requestsMatching("j/hyprmasq wait")
-			if len(waits) != 2 || !strings.HasPrefix(waits[0], "j/hyprmasq wait 0xa1 since 10 expect 150 quiet 150 deadline 1000 id ") ||
+			if len(waits) != 2 || !strings.HasPrefix(waits[0], "j/hyprmasq wait 0xa1 since 10 expect 150 quiet 60 deadline 1000 id ") ||
 				!strings.HasPrefix(waits[1], "j/hyprmasq wait 0xa1 since 10 expect 1000 quiet 200 ") {
 				t.Fatalf("waits %q", waits)
 			}
@@ -207,7 +207,7 @@ func TestTheAnswerToAClickKeepsTheDeadline(t *testing.T) {
 	args := waitArgsOf(t, waits[0])
 	deadline, _ := strconv.Atoi(args["deadline"])
 	expect, _ := strconv.Atoi(args["expect"])
-	if args["quiet"] != "150" || deadline < 1 || deadline > 606 || expect != min(answerExpectMs, deadline) {
+	if args["quiet"] != "60" || deadline < 1 || deadline > 606 || expect != min(answerExpectMs, deadline) {
 		t.Errorf("answer wait %q", waits[0])
 	}
 
