@@ -18,17 +18,24 @@ const (
 	splineAlpha = 0.5
 	// Each segment of a spline is measured at this many parameter steps before it is sampled by length.
 	splineTable = 32
-	// The share of the sender's step that the samples of a spline are apart along it at most, so that the sender moves
-	// from one to the next in one step. It measures the path from sample to sample, a little shorter than the curve,
-	// and for a path under 210 or over 20000 pixels makes its steps a share of that length, so a little shorter too.
+	// How far apart the samples of a spline are along it, unless its length needs other steps. Straight lines take the
+	// sender's longer steps, dragStepPx, but the app draws a curve as the lines between its samples.
+	splineStepPx = 10
+	// The share of that step that the samples of a spline are apart at most, so that the sender, whose steps are no
+	// shorter, moves from one to the next in one step. It measures the path from sample to sample, a little shorter than
+	// the curve, and makes the steps of a short path a share of that length, so a little shorter too.
 	splineStepShare = 0.95
 )
 
-// pathStep is the length of hyprmasq-input's steps along a path of total logical pixels, as its pathStep: dragStepPx,
-// shorter for a path that dragMinSteps of them would not cover, and longer for one that would take more than
-// dragMaxSteps.
+// stepLength is the length of hyprmasq-input's steps along total logical pixels, as its stepLength: px, shorter where
+// dragMinSteps of them would not cover it, and longer where it would take more than dragMaxSteps.
+func stepLength(total, px float64) float64 {
+	return max(min(px, total/dragMinSteps), total/dragMaxSteps)
+}
+
+// pathStep is the length of hyprmasq-input's steps along a path of total logical pixels, as its pathStep.
 func pathStep(total float64) float64 {
-	return max(min(dragStepPx, total/dragMinSteps), total/dragMaxSteps)
+	return stepLength(total, dragStepPx)
 }
 
 // segmentMoves is how many steps of step hyprmasq-input takes for a segment of length, as its segmentSteps: at least
@@ -119,7 +126,7 @@ func sampleSpline(points [][2]float64) [][2]float64 {
 	}
 
 	// Each segment is cut into pieces of even length, and ends at its point.
-	step := pathStep(total) * splineStepShare
+	step := stepLength(total, splineStepPx) * splineStepShare
 	out := [][2]float64{p[0]}
 	for i := range tables {
 		t := &tables[i]

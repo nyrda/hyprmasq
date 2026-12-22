@@ -592,7 +592,16 @@ with subtest("hyprmasq-mcp waits out a redraw that follows the input after the w
     time.sleep(1.5)
     waited = mcp.call("act", {"window": late, "capture": "window"})
     assert not waited.is_error and near(pixels(keep(waited, "answer-late-waited"), (100, 100))[0], answer_rgb), waited
-    for window in [soon, late]:
+    # A quiet time of 700 ms sees the answer in the wait itself, and has watched as long as the 500 ms after the default
+    # would: act returns after it, without watching for longer.
+    patient, shot = answer_probe("hm-m-answer-patient", 400)
+    clicked = mcp.call("act", {"window": patient, "shot": shot, "actions": [{"action": "click", "x": 100, "y": 100}], "capture": "window", "wait": {"quiet_ms": 700}})
+    wait = clicked.data["wait"]
+    assert not clicked.is_error and wait["ended"] == "quiet" and wait["quiet_ms"] >= 700 and "again" not in wait, clicked
+    assert near(pixels(keep(clicked, "answer-patient"), (100, 100))[0], answer_rgb), clicked
+    after = (clicked.received - clicked.sent) * 1000 - wait["elapsed_ms"]
+    machine.log(f"hyprmasq-mcp: an act with quiet_ms 700 took {after:.0f} ms besides its wait")
+    for window in [soon, late, patient]:
         assert mcp.call("close", {"window": window}).data["closed"]
 
 with subtest("hyprmasq-mcp waits for the window to answer a click before the actions after it"):

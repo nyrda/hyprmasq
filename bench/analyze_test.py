@@ -248,12 +248,19 @@ class CurrentProtocol(unittest.TestCase):
         sender = (root / "tools/hyprmasq-input.c").read_text()
         names = ("ACTION_GAP_MS", "MOTION_PRESS_MS", "CLICK_HOLD_MS", "CLICK_GAP_MS", "CHORD_MOD_MS",
                  "CHORD_HOLD_MS", "CHORD_GAP_MS", "TYPE_HOLD_MS", "TYPE_GAP_MS", "WHEEL_GAP_MS",
-                 "DRAG_HOLD_MS", "DRAG_STEP_MS", "DRAG_STEP_PX", "DRAG_MIN_STEPS")
+                 "DRAG_HOLD_MS", "DRAG_STEP_MS", "DRAG_STEP_PX", "DRAG_MIN_STEPS", "LOOK_STEP_PX")
         constants = dict(re.findall(r"^#define\s+(\w+)\s+(\d+)\b", sender, re.MULTILINE))
         for name in names:
             with self.subTest(name=name):
                 self.assertEqual(getattr(analyze, name), int(constants[name]))
         self.assertEqual(analyze.DRAG_MAX_STEPS, int(constants["MAX_DRAG_STEPS"]))
+        for file, name, copied in (("path.go", "splineStepPx", analyze.SPLINE_STEP_PX), ("act.go", "defaultQuietMs", analyze.QUIET_MS),
+                                   ("newwindows.go", "pausedGraceMin", analyze.PAUSED_WATCH_MS)):
+            with self.subTest(name=name):
+                source = (root / "mcp/internal/server" / file).read_text()
+                match = re.search(r"\b" + name + r"\s*=\s*(\d+)\b", source)
+                self.assertIsNotNone(match, f"Missing server constant {name}")
+                self.assertEqual(copied, int(match.group(1)))
         server = (root / "mcp/internal/server/batch.go").read_text()
         for name, copied in (("clickSettleMs", analyze.CLICK_SETTLE_MS),
                              ("answerExpectMs", analyze.ANSWER_MS), ("answerQuietMs", analyze.ANSWER_MS)):
@@ -271,6 +278,22 @@ class CurrentProtocol(unittest.TestCase):
             analyze.act_tool(tap)
         with self.assertRaisesRegex(ValueError, "Missing act tool description"):
             analyze.act_tool([])
+
+    def test_what_a_call_watched_already_shortens_its_watch_where_the_description_says_so(self):
+        server = (Path(__file__).resolve().parents[1] / "mcp/internal/server/server.go").read_text()
+        self.assertTrue(analyze.trims_waits([{"msg": {"result": {"tools": [{"name": "act", "description": server}]}}}]))
+        self.assertFalse(analyze.trims_waits([{"msg": {"result": {"tools": [{"name": "act"}]}}}]))
+        click, pause = {"action": "click"}, {"action": "pause", "ms": 1000}
+        for actions, quiet, watch in (([click], 200, 0.5), ([click], 500, 0.2), ([click], 1000, 0), ([click, pause], 200, 0.2),
+                                      ([pause, click], 200, 0.5)):
+            with self.subTest(actions=actions, quiet=quiet):
+                call = {"summary": f"{len(actions)}/{len(actions)} delivered · redraw observed · quiet {quiet} ms · {quiet + 30} ms",
+                        "hint": "", "seconds": 3}
+                args = {"actions": actions, "wait": {"quiet_ms": quiet}}
+                self.assertEqual(analyze.split(call, args, {}, 500, True)["watch"], watch)
+                self.assertEqual(analyze.split(call, args, {}, 500)["watch"], 0.5)
+        missed = {"summary": "1/1 delivered · no redraw within 1000 ms", "hint": "", "seconds": 3}
+        self.assertEqual(analyze.split(missed, {"actions": [click], "wait": {"quiet_ms": 900}}, {}, 500, True)["watch"], 0.5)
 
     def test_unparseable_delivery_and_wait_are_reported(self):
         for summary in ("new delivery wording", "1/1 delivered · new wait wording"):
@@ -311,8 +334,23 @@ class CurrentProtocol(unittest.TestCase):
         # window's centre before it and the button's 50 ms before and after.
         self.assertEqual(analyze.pacing([{"action": "look", "dx": 300, "dy": 400, "button": "none"}]), (490, 0))
         self.assertEqual(analyze.pacing(report.named_actions({"actions": [["look", "300", 400]]})), (640, 0))
-        # Two segments of 500 px: 100 steps of DRAG_STEP_PX, the press after the motion and the holds.
-        self.assertEqual(analyze.pacing([{"action": "path", "points": [[0, 0], [500, 0], [500, 500]]}]), (1120, 0))
+        # Two segments of 500 px: 50 steps of DRAG_STEP_PX, the press after the motion and the holds. The samples of a
+        # spline are closer together.
+        points = [[0, 0], [500, 0], [500, 500]]
+        self.assertEqual(analyze.pacing([{"action": "path", "points": points}]), (620, 0))
+        self.assertEqual(analyze.pacing([{"action": "path", "points": points, "curve": "spline"}]), (1120, 0))
+        # A spline through two points, also with one repeated, is the line between them.
+        for line in ([[0, 0], [500, 0]], [[0, 0], [0, 0], [500, 0]]):
+            self.assertEqual(analyze.pacing([{"action": "path", "points": line, "curve": "spline"}]), (370, 0))
+
+    def test_a_path_is_paced_as_the_build_that_ran_it_did(self):
+        # 500 px: 25 steps of 20 px, or 50 of 10 in the runs of builds before. A spline's are the same in both.
+        call = {"summary": "1/1 delivered · redraw observed · quiet 200 ms · 230 ms", "hint": "", "seconds": 3}
+        for curve, points, old, new in (("line", [[0, 0], [500, 0]], 0.62, 0.37), ("spline", [[0, 0], [300, 0], [300, 200]], 0.62, 0.62)):
+            with self.subTest(curve=curve):
+                args = {"actions": [{"action": "path", "points": points, "curve": curve}]}
+                self.assertEqual(analyze.split(call, args, {}, 500)["input"], old)
+                self.assertEqual(analyze.split(call, args, {}, 500, True)["input"], new)
 
     def test_clicks_always_wait_for_the_answer(self):
         # move, click, sync, move, click: two normal gaps and the sync's 150 ms minimum.

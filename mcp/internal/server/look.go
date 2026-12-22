@@ -43,11 +43,11 @@ func batchLooks(batch []action) bool {
 	return false
 }
 
-// lookMoves is how many steps hyprmasq-input takes for a look of dx,dy, as its lookSteps: those of a path of two points
-// as far apart.
+// lookMoves is how many steps hyprmasq-input takes for a look of dx,dy, as its lookSteps: of lookStepPx
+// units each, as many as dragMinSteps to dragMaxSteps.
 func lookMoves(dx, dy float64) int {
 	length := math.Hypot(dx, dy)
-	return segmentMoves(length, pathStep(length))
+	return segmentMoves(length, stepLength(length, lookStepPx))
 }
 
 // lookAfter tells whether the action after the sync at step is a look that holds a button, which the motion to the

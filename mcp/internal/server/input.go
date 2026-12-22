@@ -72,7 +72,8 @@ const (
 	wheelGapMs    = 20
 	dragHoldMs    = 50
 	dragStepMs    = 10
-	dragStepPx    = 10
+	dragStepPx    = 20
+	lookStepPx    = 10
 	dragMinSteps  = 21
 	dragMaxSteps  = 2000
 )

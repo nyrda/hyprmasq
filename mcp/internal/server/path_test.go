@@ -72,10 +72,14 @@ func TestSampleSpline(t *testing.T) {
 			for i, p := range out {
 				rounded[i] = [2]float64{roundLogical(p[0]), roundLogical(p[1])}
 			}
-			// As many steps as a straight path as long as the curve, at least dragMinSteps and at most dragMaxSteps, and up to a tenth
+			// A step for each sample: as many as splineStepPx along the curve, at least dragMinSteps and at most dragMaxSteps, and up to a tenth
 			// more for the samples' margin and one more for each segment, whose end a step need not reach exactly.
-			length := polylineLength(out)
-			least := min(max(dragMinSteps, int(length/dragStepPx)), dragMaxSteps)
+			// Two points make a line, which has the sender's longer steps.
+			length, px := polylineLength(out), splineStepPx
+			if len(out) == 2 {
+				px = dragStepPx
+			}
+			least := min(max(dragMinSteps, int(length/float64(px))), dragMaxSteps)
 			if moves := pathMoves(rounded); moves < least || moves > least*11/10+len(c.points) {
 				t.Errorf("%d steps for %.0f px, want %d to %d", moves, length, least, least*11/10+len(c.points))
 			}

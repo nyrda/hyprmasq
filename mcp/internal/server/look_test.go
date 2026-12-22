@@ -109,7 +109,7 @@ func TestLooksOfABatch(t *testing.T) {
 	}
 }
 
-// A look takes the steps of a path as long as it turns, 10 ms apart, and a button, also one that the sender may hold,
+// A look takes steps of 10 units, 21 to 2000 of them, 10 ms apart, and a button, also one that the sender may hold,
 // its 50 ms before and after them.
 func TestLookSendTime(t *testing.T) {
 	for _, c := range []struct {

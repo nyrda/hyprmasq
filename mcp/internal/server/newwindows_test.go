@@ -194,6 +194,57 @@ func TestNewWindowAfterTheWait(t *testing.T) {
 	}
 }
 
+// What the call has watched already comes off the grace period after its wait: quiet time beyond the default, and the
+// pauses that end the batch, which leave 200 ms, since a hidden window gets no frame callbacks during a pause. A wait that
+// saw no redraw, and a pause that more input follows, take nothing off.
+func TestGraceLeft(t *testing.T) {
+	const key = `{"action":"key","keys":["ctrl","r"]}`
+	for _, c := range []struct {
+		name, actions, wait, ended string
+		// The longest that the watch may wait for a redraw, or 0 for no watch.
+		most int
+	}{
+		{"the default", key, `{}`, "quiet", 500},
+		{"a shorter quiet time", key, `{"quiet_ms":50}`, "quiet", 500},
+		{"a longer quiet time", key, `{"quiet_ms":500}`, "quiet", 200},
+		{"a quiet time past the grace", key, `{"quiet_ms":1000}`, "quiet", 0},
+		{"a longer quiet time without a redraw", key, `{"quiet_ms":1000}`, "no_redraw", 500},
+		{"a short pause at the end", key + `,["pause",100]`, `{}`, "quiet", 400},
+		{"long pauses at the end", key + `,["pause",400],["pause",400]`, `{}`, "quiet", 200},
+		{"a pause before more input", `["pause",1000],` + key, `{}`, "quiet", 500},
+		{"a pause and a longer quiet time", key + `,["pause",1000]`, `{"quiet_ms":600}`, "quiet", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.server.cfg.NewWindowGrace = 500 * time.Millisecond
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Commits = 10 })
+			var expects []int
+			e.fake.with(func() {
+				e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+					expect, _ := strconv.Atoi(args["expect"])
+					expects = append(expects, expect)
+					ended := c.ended
+					if len(expects) > 1 {
+						ended = "no_redraw"
+					}
+					return jsonReply(map[string]any{"ok": true, "ended": ended, "commits": 10, "redrawObserved": ended == "quiet", "commitsSince": 1, "quietMs": 200, "elapsedMs": 300})
+				}
+			})
+			res := e.act(`{"window":"0xa1","actions":[` + c.actions + `],"wait":` + c.wait + `,"capture":"none"}`)
+			if res.IsError {
+				t.Fatal(text(res))
+			}
+			watched := 0
+			if len(expects) > 1 {
+				watched = expects[1]
+			}
+			if watched > c.most || c.most > 0 && watched < c.most-90 {
+				t.Errorf("watched for %d ms, want up to %d", watched, c.most)
+			}
+		})
+	}
+}
+
 // A new window on a hidden workspace that waits for frame callbacks gets them from the wait of its capture, with no wait
 // of its own before, and its shot says that it may show an older frame when it did not draw.
 func TestShotOfAStarvedNewWindow(t *testing.T) {
