@@ -6,7 +6,7 @@ Every table behind [the comparison](comparison.md), generated from [comparison/d
 
 A tool's pass rate with its 95 % interval, per agent and kind of task. The mean of both agents is never a pool.
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium,v3-failures headline -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium,v4-failures headline -->
 <details><summary>Numbers: pass rates with their intervals, per agent and kind of task</summary>
 
 | Tool | Agent | All 16 units | Apps | Image tasks | Firefox | Chromium | Failed because of the tool |
@@ -30,11 +30,11 @@ A tool's pass rate with its 95 % interval, per agent and kind of task. The mean 
 ## Time
 
 A time ratio is the geometric mean over tasks of a tool's median over hyprmasq's, within each agent, on the tasks
-where both passed at least 3 of 6 runs. `hyprmasq`, Cua Driver and `hypruse` ran in rootless GPU containers on one host
-(Ryzen 7 5800X3D), and `computer-use-linux` in KVM VMs (required for `/dev/uinput` on Hyprland): on that host for Sol,
-and on a second host (Ryzen 5 5600X) for Opus.
+where both passed at least 3 of 6 runs. `hyprmasq`, Cua Driver and `hypruse` ran in rootless GPU containers, rounds 1 to 5
+on a Ryzen 7 5700X and round 6 on a Ryzen 5 5600X, and `computer-use-linux` in KVM VMs (required for `/dev/uinput` on
+Hyprland) on the Ryzen 5 5600X.
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium headline-time -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium headline-time -->
 <details><summary>Time against hyprmasq, and the task units that entered it</summary>
 
 | Tool | Agent | Time, times hyprmasq's | In tools, times hyprmasq's | Task units | Left out, too few passed runs |
@@ -58,7 +58,7 @@ computer-use-linux). Net end cursor displacement compares start and end pointer 
 warps the pointer back onto the user's window when focus returns, so a run that moved the pointer can still end at
 0 px).
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium user -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium user -->
 <details><summary>Numbers: the user's view, beside the result</summary>
 
 | Tool | Agent | Passed | No view change, all runs | No view change, passed runs | Runs with input to the user's window | Runs with compositor shortcuts | Net end cursor disp. ≠0 (med px) | Forgejo: user's work kept | Forgejo: characters lost |
@@ -77,7 +77,7 @@ warps the pointer back onto the user's window when focus returns, so a run that 
 
 ## Why runs failed
 
-One verdict per failed run. [The failure verdicts](comparison/data/v3-failures.json) have every verdict, both
+One verdict per failed run. [The failure verdicts](comparison/data/v4-failures.json) have every verdict, both
 reviews and their evidence.
 
 <details><summary>Earlier VM reference: what hyprmasq and Cua Driver 0.42.1 could do on Hyprland 0.56.2</summary>
@@ -142,7 +142,7 @@ machine's table.
 
 </details>
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium,v3-cua-attach,v3-failures attribution-table -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium,v4-failures attribution-table -->
 <details><summary>Each task's failed runs, with the reasons for unclear</summary>
 
 | Task | Tool | Agent | Passed | Model mistake | Tool problem | Unclear | Why unclear |
@@ -171,7 +171,7 @@ machine's table.
 
 ## Every task, tool and agent
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium comparison-table -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium comparison-table -->
 <details><summary>Numbers</summary>
 
 **Outcome and time**
@@ -445,9 +445,10 @@ machine's table.
 
 ## Side checks
 
-Cua Driver 0.56.0 with the user's Chromium started with `--remote-debugging-port=0`, on the 5 Chromium units where
-attaching applies (never pooled with the primary runs). Its Opus ran on eager MCP schemas, so it stands beside the Cua
-Driver 0.56.0 runs of the earlier headline (`v3-eager-cua`), whose Opus did too.
+Both side checks are of November, with Opus 5.5 and GPT-6.2 Sol. The first is Cua Driver 0.56.0 with the user's Chromium
+started with `--remote-debugging-port=0`, on the 5 Chromium units where attaching applies (never pooled with other runs).
+Its Opus ran on eager MCP schemas, so it stands beside the Cua Driver 0.56.0 runs of that time (`v3-eager-cua`), whose
+Opus did too.
 
 <!-- render v3-eager-cua,v3-eager-cua-chromium,v3-cua-attach attach -->
 <details><summary>Numbers: Cua Driver with and without the debugging port</summary>
@@ -468,10 +469,10 @@ Driver 0.56.0 runs of the earlier headline (`v3-eager-cua`), whose Opus did too.
 </details>
 <!-- /render -->
 
-One full round of hyprmasq (32 runs across all 16 units and both agents, `n = 1` per unit/agent) in the exact same
-3 × 2-core KVM VM setup as computer-use-linux, measuring VM vs GPU-container overhead directly (never pooled with the
-primary runs). Its Opus ran on eager MCP schemas, so it stands beside the hyprmasq runs of the earlier headline
-(`v3-eager-hyprmasq`), whose Opus did too. Because `n = 1` per cell, single-unit ratios span 0.68–2.60× (Forgejo Sol had a 143 s API stall), so the
+The second is one full round of hyprmasq (32 runs across all 16 units and both agents, `n = 1` per unit/agent) in the
+3 × 2-core KVM VM setup that computer-use-linux had then, measuring VM vs GPU-container overhead directly (never pooled
+with other runs). It stands beside the hyprmasq runs of that time (`v3-eager-hyprmasq`), whose Opus ran on eager MCP
+schemas too. Because `n = 1` per cell, single-unit ratios span 0.68–2.60× (Forgejo Sol had a 143 s API stall), so the
 pooled VM medians sit slightly below the container medians while the per-unit geometric means are 1.03× / 1.07×.
 
 <!-- render v3-eager-hyprmasq,v3-eager-hyprmasq-chromium,v3-hyprmasq-vm,v3-hyprmasq-vm-chromium vm-overhead -->
@@ -488,11 +489,11 @@ pooled VM medians sit slightly below the container medians while the per-unit ge
 ## Accessibility walks and frames
 
 In container mode on the host GPU, Cua Driver's accessibility walks run well below its 1,000 ms budget (median of
-per-run medians 170–174 ms, 0 first walks cut, 27 of 2,142 walks cut by a time budget). The frames table holds flags, not failures: a
-first screenshot under half the encoded size of the later ones, as an undrawn window is mostly blank or a page filled
-in later, and screenshots unchanged after input.
+per-run medians 176–193 ms, 0 first walks cut, 22 of 3,245 walks cut by a time budget). The frames table holds flags,
+not failures: a first screenshot under half the encoded size of the later ones, as an undrawn window is mostly blank or
+a page filled in later, and screenshots unchanged after input.
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium walks -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium walks -->
 <details><summary>Numbers: Cua Driver's accessibility walks</summary>
 
 | Tool | Agent | Walks | Cut by time | Cut at elements | Cut at containers | Median ms | Runs whose first walk was cut | Runs that named a budget | Runs |
@@ -503,7 +504,7 @@ in later, and screenshots unchanged after input.
 </details>
 <!-- /render -->
 
-<!-- render v3-hyprmasq,v3-hyprmasq-chromium,v3-cua,v3-cua-chromium,v3-hypruse,v3-hypruse-chromium,v3-computer-use-linux,v3-computer-use-linux-chromium frames -->
+<!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium frames -->
 <details><summary>Numbers: first frames and unchanged frames, per task</summary>
 
 | Task | hyprmasq: small first frame, unchanged frames | Cua Driver: small first frame, unchanged frames | hypruse: small first frame, unchanged frames | computer-use-linux: small first frame, unchanged frames |

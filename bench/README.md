@@ -212,7 +212,7 @@ What stays different from the real machine, and whether it matters, is in [capab
 documentation sets it up on Linux and Hyprland, for comparing the two on the whole suite. The task, its VM, its
 grading and the measures are the same: only the desktop tool differs.
 
-- **Release:** Cua Driver 0.79.0, tag `cua-driver-rs-v0.79.0`, commit `04de46ae4e3cba2807b107f4cf40903d6aba5bd8`, from
+- **Release:** Cua Driver 0.83.0, tag `cua-driver-rs-v0.83.0`, commit `7850821ec859224702479bab8615ec05aa2927be`, from
   the tag's source, unchanged ([cua/default.nix](cua/default.nix)). v3's first Cua runs had `0.56.0` and v2's
   `0.42.1`. The driver is built
   by Cua's own Nix package with the features of its Linux release binary (`portal-input`), the plugin with CMake as its
@@ -375,7 +375,7 @@ by v2 and now v3 in [docs/comparison.md](../docs/comparison.md)). This was its s
 `--backend hypruse` and `--backend computer-use-linux` run the task with one of two Linux computer-use MCP servers that
 claim Hyprland support, in place of hyprmasq, each set up as its own documentation sets it up on Hyprland, for a
 comparison on the whole suite with `--prompt comparison`. Both run as released and without hyprmasq's plugin or any
-other, on the Hyprland of `--source` (0.57.2 in the current v3 comparison series, 0.56.2 in the superseded v2 series),
+other, on the Hyprland of `--source` (0.57.2 in the current v4 comparison series and in v3, 0.56.2 in v2),
 on Omarchy's desktop. They keep their defaults, but for computer-use-linux's
 Hyprland background mode below. The task, its VM, its grading, the timeouts (the
 agent's, and 600 s a tool call) and the agent's isolation are the same as for the other backends: no shell, and the
@@ -386,13 +386,13 @@ tool's documentation says, and what the suite does, with every difference and it
 
 | Aspect | Its documentation | The suite | Difference and why |
 | --- | --- | --- | --- |
-| Release | PyPI `hypruse`, run with `uvx hypruse` | 0.16.0 (upgraded from v3's first 0.15.1 and v2's 0.13.0), from its PyPI sdist, unchanged, built with Python 3.14 against the guest's `mcp` 2.3.0, the version its `uv.lock` resolves, 1,681 unit tests passing | Nix in place of uv, as the guest is offline. 0.15.1 ran pinned to `mcp` 1.30.0, as `mcp` 2 then stripped its refusal messages. 0.15.3 fixed that |
+| Release | PyPI `hypruse`, run with `uvx hypruse` | 0.17.0 (v3 had 0.15.1 and then 0.16.0, v2 0.13.0), from its PyPI sdist, unchanged, built with Python 3.14 against the guest's `mcp`, 2,351 unit tests passing | Nix in place of uv, as the guest is offline. 0.15.1 ran pinned to `mcp` 1.30.0, as `mcp` 2 then stripped its refusal messages. 0.15.3 fixed that |
 | Hyprland | 0.54+ for a window's own screenshot, both config managers | The Hyprland of `--source` with the Lua configuration. Its `doctor` passes every check | None |
 | Programs | `grim` (1.5+), `wtype`, `busctl`, optional ImageMagick for `marks` and `wl-clipboard` for the opt-in clipboard tool | grim 1.5.0, wtype 0.4, systemd's busctl and ImageMagick with Ghostscript on its PATH | ImageMagick's build with Ghostscript, whose fonts draw the marks' numbers, which the build without cannot. No wl-clipboard, as the clipboard tool is off by default |
 | libxkbcommon | Found with `ctypes.util.find_library`, through ldconfig on other distributions | The wrapper gives `LD_LIBRARY_PATH` and `ld`, with which Python finds it on NixOS | NixOS has no ldconfig cache. Without it, keys to a hidden window are refused |
 | Server | `claude mcp add -s user hypruse -- uvx hypruse`, a stdio server named `hypruse` | `hypruse` on the container Unix socket (or VM vsock), named `hypruse` for the agent, with the session's variables | None |
 | Screenshots | `HYPRUSE_SCREENSHOT_MODE=image` by default since 0.16.0, inline images at most 1568 px on the long edge, for Claude Code, Claude Desktop and Codex. `file` for a client that shows the agent no image | `image` for both harnesses | None. 0.15.1's README made `file` the default for Claude Code, and its series gave Claude Code `file` mode with a `Read` scoped to the shared screenshot directory |
-| Background mode | Automatic by default: actions on a window other than the user's run in the background, the pointer is refused there unless `background=false` | Automatic, unset | None |
+| Background mode | Automatic by default: actions on a window other than the user's run in the background, the pointer is refused there unless `background=false`, but for scrolls since 0.17.0 | Automatic, unset | None |
 | Other settings | All opt-in: read-only, confinement, strict, mark, journal, dry run, clipboard. The authentication guard on | Defaults | None |
 | Skill | A skill that teaches its shell verbs, "for agents that run shell commands", installed with `hypruse skill install` | Not given. The server's own instructions reach the agent | The agent has the MCP server and no shell, and the skill's verbs need one |
 | `launch` | Runs a command through a shell, behind the client's approval | Kept, as in its default tool set | hyprmasq's `launch` also starts any program. The tasks' apps are running already |
@@ -402,7 +402,7 @@ tool's documentation says, and what the suite does, with every difference and it
 
 | Aspect | Its documentation | The suite | Difference and why |
 | --- | --- | --- | --- |
-| Release | `cargo install computer-use-linux`, its plugins, npm or prebuilt binaries | 0.7.59 (upgraded from v2's 0.7.47), its crate from crates.io (tag `v0.7.59`, commit `34bee24`), unchanged, built as `cargo install` builds it with the crate's `Cargo.lock`, all three binaries in one directory | Nix in place of cargo, as the VM is offline. Runs in KVM VMs (not `--container`) because on Hyprland its pointer uses kernel `/dev/uinput`. The skill comes from the release's tag, as the crate no longer holds the plugin |
+| Release | `cargo install computer-use-linux`, its plugins, npm or prebuilt binaries | 0.7.73 (v3 had 0.7.59, v2 0.7.47), its crate from crates.io (tag `v0.7.73`, commit `e70ac35`), unchanged, built as `cargo install` builds it with the crate's `Cargo.lock`, all three binaries in one directory | Nix in place of cargo, as the VM is offline. Runs in KVM VMs (not `--container`) because on Hyprland its pointer uses kernel `/dev/uinput`. The skill comes from the release's tag, as the crate no longer holds the plugin |
 | Hyprland | Window targeting with `hyprctl clients -j` and `hyprctl dispatch`. Since 0.7.35, `COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1` to work on a window without focusing it, opt-in: its README's support matrix and settings and its skill name it, its Codex plugin forwards it, and its quick start does not set it | The Hyprland of `--source`. Its `doctor` reports no blocker, and the Hyprland backend lists and focuses windows. **Background mode on** | The docs leave it to the user. A comparison's prompt says the user prefers that their window stays alone, so a user who read the docs for this would set it, and it is the tool's best shot: a hidden window's screenshot and keys work without moving the focus, shown by the form's own events in a VM without an agent. Its pointer still goes through the user's pointer and focuses the window |
 | Pointer | The absolute uinput pointer: `/dev/uinput` for the user, through the `input` group, the udev rule its `install.sh` prints, and the module loaded | All three: the rule, alice in `input`, `uinput` loaded at boot | None |
 | Keys | A keyboard-capable RemoteDesktop portal, xdotool on X11, or ydotool 1.0.3+ with `ydotoold` as the user service its `install.sh` writes | ydotool 1.0.4 and that service, unchanged. xdg-desktop-portal-hyprland has no RemoteDesktop portal | alice gets a group of her own number, 1000: the service's `--socket-own=%U:%U` names it, as on the distributions `install.sh` supports, where each user has one, and NixOS's alice is in `users` |
@@ -1068,10 +1068,11 @@ python3 bench/startcheck.py --tool cua --series main --source ../hyprland-0.56 -
 
 ## The comparison series
 
-[comparison-series-v3.json](comparison-series-v3.json) holds the rules of the current v3 comparison (Hyprland 0.57.2,
-Opus 5.5 and GPT-6.2 Sol, rootless GPU containers for hyprmasq, Cua Driver 0.79.0 (0.56.0 in its first series) and
-hypruse 0.16.0 (0.15.1 in its first series), KVM VMs on the same machine C for computer-use-linux 0.7.59 plus a 1-round `hyprmasq-vm` calibration). Pass `--rules
-bench/comparison-series-v3.json` to `series.py`. [comparison-series.json](comparison-series.json) holds the frozen v2
+[comparison-series-v4.json](comparison-series-v4.json) holds the rules of the current v4 comparison (Hyprland 0.57.2,
+Opus 5.6 and GPT-6.3 Astra, rootless GPU containers for hyprmasq, Cua Driver 0.83.0 and hypruse 0.17.0, KVM VMs for
+computer-use-linux 0.7.73). Pass `--rules bench/comparison-series-v4.json` to `series.py`.
+[comparison-series-v3.json](comparison-series-v3.json) holds v3's (Opus 5.5 and GPT-6.2 Sol, November and December
+2026), described below too. [comparison-series.json](comparison-series.json) holds the frozen v2
 rules (Hyprland 0.56.2 VMs, Sonnet 5.5 and GPT-6.1 Terra) described below: the tools with their versions and commits,
 the models and efforts, the prompt, the sets of tasks, the series with their machine and repetitions, the workers, the
 limits per subscription, the order of the rounds, and what allows a rerun. `series.py` carries them out. The rules give
@@ -1087,7 +1088,18 @@ python3 bench/series.py status main       # what is done, passed and excluded
 python3 bench/series.py estimate main     # how many runs, and how long
 ```
 
-The v3 rules ([comparison-series-v3.json](comparison-series-v3.json)) hold the active series on machine C:
+The v4 rules hold three series: `main` (hyprmasq, Cua Driver and hypruse interleaved in containers on machine E, rounds 1
+to 5), `main-round-6` (their round 6 on machine D, as other work kept loading machine E) and `computer-use-linux` (its 6
+rounds in 2 × 2-core KVM VMs on machine D). Every row was run anew with both models, so v4 takes the benchmark, hyprmasq
+and the Hyprland of `main` at #208 and pools nothing with v3. A container run whose `max_load1` was above 5 ran again.
+`series.py` does not check that limit, which the amendments give. The datasets are exported per tool:
+
+```sh
+python3 bench/series_export.py --rules bench/comparison-series-v4.json --setup cua \
+    --out docs/comparison/data/v4-cua --tree TREE main:cua main-round-6:cua
+```
+
+The v3 rules ([comparison-series-v3.json](comparison-series-v3.json)) held these series on machine C:
 `main` (interleaved hyprmasq and Cua Driver, 6 reps × 16 units), `forgejo-user-reply` (replacing `main`'s Forgejo unit
 with `--user-reply`), `cua-firefox-r1-clean` (replacing `main/cua/firefox` round 1 after an outside host load storm),
 `cua-attach` (Cua Driver on the 5 Chromium units with `--remote-debugging-port=0`, never pooled with `main`),
@@ -1100,7 +1112,7 @@ with `main`). To export v3 from raw results, assemble a symlink tree per setup e
 --rules bench/comparison-series-v3.json` (passing `--allow-source-commits` for `v3-cua.json` and `v3-hypruse.json`
 where a replacement slice ran on a later harness commit with identical tool/compositor binaries).
 
-The published headline is GPT-6.2 Sol and Opus 5.5 with `ToolSearch`, Claude Code's default deferred tool loading:
+v3's last headline was GPT-6.2 Sol and Opus 5.5 with `ToolSearch`, Claude Code's default deferred tool loading:
 `main`, `forgejo-user-reply` and `computer-use-linux` for Sol, `claude-toolsearch` and
 `claude-toolsearch-cul` for Opus, and hypruse 0.16.0's own series: `hypruse-0.16-sol` (round 1) and
 `hypruse-0.16-sol-rest` (rounds 2 to 6) for Sol, and `hypruse-0.16-opus` for Opus with `ToolSearch`, which ran on
