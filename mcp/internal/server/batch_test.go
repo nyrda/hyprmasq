@@ -311,18 +311,17 @@ func TestMinSendTime(t *testing.T) {
 	}{
 		{steps([]string{"move", "1", "2"}, []string{"click", "left", "1", "-"}), 100},
 		{steps([]string{"click", "left", "2", "ctrl"}), 190},
-		// A path of two points takes the steps of the drag it replaced: 50 of 10 px, or 21 for a short one, with the
-		// modifiers' 10 ms.
-		{steps([]string{"path", "2", "0", "0", "300", "400", "left", "-"}), 620},
+		// A path of two points takes 25 steps of 20 px, or 21 for a short one, with the modifiers' 10 ms.
+		{steps([]string{"path", "2", "0", "0", "300", "400", "left", "-"}), 370},
 		{steps([]string{"path", "2", "0", "0", "5", "0", "left", "shift"}), 340},
-		// 30 and 40 steps of 10 px, as two drags would take, between one press and release.
-		{steps([]string{"path", "3", "0", "0", "300", "0", "300", "400", "left", "-"}), 820},
+		// 15 and 20 steps of 20 px, as two drags would take, between one press and release.
+		{steps([]string{"path", "3", "0", "0", "300", "0", "300", "400", "left", "-"}), 470},
 		// 21 steps as for a short drag, and one for the segment that does not move.
 		{steps([]string{"path", "3", "0", "0", "100", "0", "100", "0", "left", "-"}), 340},
 		// Without a button, 21 steps 10 ms apart, the first one 10 ms after the first point, and the modifiers' 10 ms.
 		{steps([]string{"path", "2", "0", "0", "5", "0", "none", "shift"}), 220},
 		// At most 2000 steps, as for a drag, and a step for each segment that does not move.
-		{steps([]string{"path", "2", "0", "0", "30000", "0", "left", "-"}), 20120},
+		{steps([]string{"path", "2", "0", "0", "60000", "0", "left", "-"}), 20120},
 		{steps([]string{"path", "3", "0", "0", "0", "0", "0", "0", "left", "-"}), 140},
 		// Five notches, 20 ms apart and 20 ms after the last, which XWayland needs before the sender's end leaves.
 		{steps([]string{"wheel", "2", "-3"}), 100},

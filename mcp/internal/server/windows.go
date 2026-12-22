@@ -243,8 +243,9 @@ type windowsOut struct {
 }
 
 // windowsWaitOut is how the wait of wait_ms ended: found when a window that it waits for was there, at once or once it
-// had mapped, timeout when none came within wait_ms, and nothing when no window can come: without match, when no act
-// of the session within lateWatch sent input that can open a window.
+// had mapped, timeout when none came within wait_ms, nothing when no window can come: without match, when no act of the
+// session within lateWatch sent input that can open a window, and reported when, without match, the act that the call was
+// sent together with has reported the window, see reportedWith.
 type windowsWaitOut struct {
 	Ended     string `json:"ended"`
 	ElapsedMs int    `json:"elapsed_ms"`
@@ -257,7 +258,39 @@ const (
 	maxWindowsWait = 10 * time.Second
 	// How often windows lists the windows while it waits, when Hyprland's event socket cannot be read.
 	windowsPoll = 100 * time.Millisecond
+	// How soon after an act's result a windows call comes that the client sent together with the act: such calls came 10
+	// to 20 ms after it in the benchmark of 2026-12-21, and one that a model sends after it has read the result takes it
+	// most of a second at least.
+	sentTogether = 300 * time.Millisecond
 )
+
+// noteReported keeps the windows that an act's result reports as opened by input, for reportedWith.
+func (s *Server) noteReported(lists ...[]newWindowOut) {
+	var keys []string
+	for _, windows := range lists {
+		keys = append(keys, newWindowKeys(windows, nil, true)...)
+	}
+	if len(keys) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reported, s.reportedAt = keys, time.Now()
+}
+
+// reportedWith returns the windows among windows, the windows open now, that the act before a call that started at start
+// reported as opened by input, when the client sent the two together. An agent that expects a dialog sends the click and
+// a windows call that waits for it in one turn. When the dialog maps while the act still runs, the act reports it, and
+// waiting for another one takes all of wait_ms in vain: in that benchmark, each of the 13 such waits did. A call that
+// comes later is of an agent that has read the act's result, and waits for another window.
+func (s *Server) reportedWith(start time.Time, windows []hypr.Window) []hypr.Window {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if start.Sub(s.reportedAt) >= sentTogether {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(windows), func(w hypr.Window) bool { return !slices.Contains(s.reported, windowKey(w)) })
+}
 
 // A mapWatch tells when a window may have mapped, and with titles when one may have changed its title: on Hyprland's
 // events, or every windowsPoll when its event socket cannot be read or has dropped the connection.
@@ -352,7 +385,11 @@ func (s *Server) windowsTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	// act or screenshot, so that the agent sees them before it acts again.
 	late := s.claimLate(ctx, clients)
 	var waited *windowsWaitOut
+	var reported []hypr.Window
 	if wait > 0 {
+		if args.Match == "" {
+			reported = s.reportedWith(start, clients)
+		}
 		found := func() bool {
 			if args.Match != "" {
 				return len(listed()) > 0
@@ -364,6 +401,8 @@ func (s *Server) windowsTool(ctx context.Context, c *call) *mcp.CallToolResult {
 		case found():
 		case args.Match == "" && !s.watching():
 			waited.Ended = "nothing"
+		case len(reported) > 0:
+			waited.Ended = "reported"
 		default:
 			// Hyprland accepts the event socket's connection on its main thread, possibly in the same pass in which it
 			// answered the first listing, after it, so a window that mapped between the two sent its event to no one. The
@@ -464,7 +503,7 @@ func (s *Server) windowsTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	case len(out.Windows) == 0:
 		notes = append(notes, fmt.Sprintf("no window has %q in its class or title, of %d windows", args.Match, len(clients)))
 	}
-	if note := windowsWaitText(waited, args.Match, waitMs); note != "" {
+	if note := windowsWaitText(waited, args.Match, waitMs, reported); note != "" {
 		notes = append(notes, note)
 	}
 	// A late window that the match leaves out of the list is named as in the other results.
@@ -484,12 +523,18 @@ func (s *Server) windowsTool(ctx context.Context, c *call) *mcp.CallToolResult {
 }
 
 // windowsWaitText is the summary's line about the wait of wait_ms, or "" when it found a window at once or did not wait.
-func windowsWaitText(w *windowsWaitOut, match string, waitMs int) string {
+func windowsWaitText(w *windowsWaitOut, match string, waitMs int, reported []hypr.Window) string {
 	switch {
 	case w == nil:
 		return ""
 	case w.Ended == "nothing":
 		return "did not wait: no act of yours in the last 2 minutes sent input that can open a window; give match to wait for another window"
+	case w.Ended == "reported":
+		var names []string
+		for _, r := range reported {
+			names = append(names, fmt.Sprintf("%s %q", r.Address, r.Title))
+		}
+		return "did not wait: the act before this call has reported the window that your input opened, " + strings.Join(names, " and ") + "; call again to wait for another"
 	case w.Ended == "timeout" && match != "":
 		return fmt.Sprintf("waited %d ms: no window with %q in its class or title mapped", waitMs, match)
 	case w.Ended == "timeout":

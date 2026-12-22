@@ -82,6 +82,10 @@ type Server struct {
 	// The windows that a wait found redrawing whole, by address, see steadyWait.
 	drawingMu sync.Mutex
 	drawing   map[string]steadyDraw
+	// The windows that the last act that reported any said its input or an earlier act's had opened, by windowKey, and
+	// when its result was ready, see reportedWith. Under mu.
+	reported   []string
+	reportedAt time.Time
 	// StateDir, and the directory of this server's shots in it, StateDir/mcp/<pid>.
 	stateDir  privatePath
 	shotDir   string
@@ -391,7 +395,7 @@ var actionsDescription = "Run in order. An empty list waits for a change since t
 func actSchema(grace time.Duration) json.RawMessage {
 	watch := ""
 	if grace > 0 {
-		watch = fmt.Sprintf("after a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled, but ", grace.Milliseconds())
+		watch = fmt.Sprintf("after a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled, a time that a longer quiet_ms counts towards, but ", grace.Milliseconds())
 	}
 	quiet, _ := json.Marshal("How long the window must stay quiet to count as settled. Quiet means nothing was redrawn for this long, not that loading finished: " +
 		watch + "if the shot still shows loading, act again with no actions.")

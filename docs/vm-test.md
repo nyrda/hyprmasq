@@ -64,9 +64,10 @@ as `hyprmasq-bench-form`.
 
 ## Running it
 
-The gate for PRs is the whole test, which `./dev.sh gate` runs: in
-[containers](#containers) on a machine that allows it, and otherwise in the VM,
-`nix build .#checks.x86_64-linux.vm-test`, which is what `./dev.sh vm-test` runs.
+`./dev.sh vm-test` runs the whole test in the VM,
+`nix build .#checks.x86_64-linux.vm-test`, and `./dev.sh container-test` in
+[containers](#containers). [The test gate](#the-test-gate) for PRs picks the
+areas that a change can affect.
 To iterate on some areas, name them.
 They run in order with the areas they require:
 
@@ -78,6 +79,41 @@ The test copies the screenshots and logs into the build result, for example
 `result/hyprmasq-green.png` after `nix build .#checks.x86_64-linux.vm-test -L`.
 
 `./dev.sh vm-test-interactive` opens the test's interactive driver.
+
+## The test gate
+
+`./dev.sh gate` runs the areas that a PR can affect, in [containers](#containers)
+on a machine that allows it, and otherwise in the VM:
+
+| Command | Runs |
+| --- | --- |
+| `./dev.sh gate` | The areas that the changes since the merge base with `origin/main` can affect, uncommitted ones included. |
+| `./dev.sh gate --since COMMIT` | The areas that the changes since `COMMIT` can affect. After new commits on a PR, `COMMIT` is the one that the gate passed on, and the two runs cover the PR together. |
+| `./dev.sh gate mcp new-windows` | These areas, for a change whose reach you know better than its files tell. |
+| `./dev.sh gate --all` | The whole test. |
+
+`--list` only tells what would run, and options after `--` go to `nix build`.
+The last line says what passed on which commit, for the PR.
+
+`nix/gate.py` picks the areas by the files that changed:
+
+| Changed | Areas |
+| --- | --- |
+| Docs, the Go tests, `bench/`, `packaging/` and CI | none |
+| `mcp/` | those whose code starts `hyprmasq-mcp` or uses the server of an area they require. With the areas those require, they take about three quarters of the VM test's time |
+| `mcp/internal/record/` | those that record |
+| `bench/tasks/form/` | those that drive the form task's app |
+| An area's file | the area and those that require it |
+| Anything else, such as the plugin, `tools/`, `common.py`, `flake.lock` or `VERSION` | all |
+
+Which areas start the server or drive the app comes from their code, so a new
+area needs no entry. A file that no rule knows runs everything.
+`nix/gate_test.py` tests the rules, and CI runs it.
+
+A run of some areas cannot show that areas get into each other's way, as when
+one leaves a window on a workspace that another uses. The container test does
+not show it either, since it splits the areas into groups. Only the whole VM
+test runs all areas in one VM.
 
 ## Containers
 
@@ -214,8 +250,8 @@ and the code drift apart.
 | --- | --- |
 | hyprmasq-input paces clicks and key chords and reports JSON | In `wev` on a hidden workspace: a click presses 50 ms after the move before it, the gap between actions, and holds the button 50 ms, the clicks of a double click are 80 ms apart, and `--no-pace` sends them at once. A chord presses its modifiers first and the key 10 ms later, holds it 15 ms and releases in reverse. Aliases and keysym names ignore case, and a capital letter is its key without Shift. Repeats of a key without modifiers have a 1 ms gap between distinct press/release pairs, and those of a chord with modifiers 15 ms apart. Actions are 50 ms apart. The mixed-key batch reports a resolved budget of 577 ms, pinning the sender's pacing alongside the Go estimates. Each run reports complete delivery in `--json`. |
 | hyprmasq-input holds a chord for its time, also without pacing, and lets it go on SIGTERM | In `wev`: `hold shift+right 400` presses Shift, Right 10 ms later, releases Right 400 ms after its press and then Shift, and reports a resolved budget of 410 ms. With `--no-pace`, `hold a 300` still holds for 300 ms, and the resolved budget of the hold and the key after it is 300 ms. Two holds of 400 ms under a `--budget` of 500 are refused with `too_long` and `paceMs` 850, and a hold without its time, of more than an hour, of an unknown key name and of a key that the keymap lacks exit 2: `wev` gets nothing. SIGTERM half a second into a hold of 20 s releases the keys in reverse within its second, and the sender reports `cancelled` with partial delivery. |
-| hyprmasq-input scrolls in wheel notches and drags in steps | `wheel` sends one notch per frame, 20 ms apart, on both axes. A `path` of two points, a drag, presses at least 30 ms after its first motion, moves in steps of at most 10 pixels over at least 200 ms, and releases at the end point. |
-| hyprmasq-input moves through the points of a path in one press, or without one | In `wev`: `path` through four points presses once, at least 30 ms after its first motion, moves straight along the segments in 50 steps of at most 10 pixels, through every point, and releases at the last one, after at least 80% of its paced time. With `none`, a path through three points moves the pointer in 22 steps along its segments, and no button goes down. |
+| hyprmasq-input scrolls in wheel notches and drags in steps | `wheel` sends one notch per frame, 20 ms apart, on both axes. A `path` of two points, a drag, presses at least 30 ms after its first motion, moves in steps of at most 20 pixels over at least 200 ms, and releases at the end point. |
+| hyprmasq-input moves through the points of a path in one press, or without one | In `wev`: `path` through four points presses once, at least 30 ms after its first motion, moves straight along the segments in 26 steps of at most 20 pixels, through every point, and releases at the last one, after at least 80% of its paced time. With `none`, a path through three points moves the pointer in 22 steps along its segments, and no button goes down. |
 | hyprmasq-input waits at a sync for its caller's answer, at least MIN and at most MAX | `keys a sync MIN MAX keys b` into `wev` prints `{"sync":1}` before its JSON result, and goes on after MIN when its stdin is closed, after MAX without an answer, and only at the answer with its number, not at one with another number. |
 | hyprmasq-input types 2000 characters of paced literal text exactly into a hidden shell | `text` types tags, escapes, quotes, a tab and a line break as they are, and 2000 random characters exactly, into hidden shells. |
 | hyprmasq-input sends nothing for an invalid batch | Unknown key names, untypeable characters, a click count of 4, a malformed point, a point outside the pointer regions and a button code below `BTN_MOUSE` exit 2 with delivery `none`, the failed index and its code, and `wev` gets nothing. |
@@ -451,6 +487,7 @@ goes away.
 | windows that input opens open on the workspace of the window that got it, without the focus | focus-probe's opener mode, on a hidden workspace, opens a toplevel without a parent, a dialog with one, and through another process a dialog that names its parent through xdg-foreign after Hyprland created it, as a portal's file chooser does, in response to one `act`: all three open on its workspace, `state` names the probe's window, with its `stableId`, as their source, which placed them, and the active workspace and window stay unchanged. The toplevel floats at the size it asks for, and the probe's window keeps its size. The result lists all three, on that workspace, with a shot of each after the probe's, and a click in the dialog's shot reaches it. The toplevel stays blank until its first frame callback, so its shot shows it green, without `may_be_stale`, only because the capture fed it frame callbacks first. |
 | a window that maps after the wait has ended is still reported by that act | A toplevel that maps 300 ms after the key, after a wait with a quiet time of 100 ms, is in that `act`'s result with its shot, on the probe's workspace. |
 | a window that an app opens once the dialog that got the input has closed opens next to it | S in a dialog of the probe closes the dialog, and the probe opens a toplevel 300 ms later, when no window of the probe that is still open got input within 5 seconds: it opens floating on the dialog's workspace without the focus, `state` names the closed dialog as its source, without a `stableId` once it is gone, and that `act` returns it with a shot. |
+| windows sent together with the act that reported the window returns at once | L opens a toplevel while the `act` with the key still runs, which reports it. `windows` with `wait_ms` 5000 right after its result returns within 2 seconds, with `wait.ended` `reported`, and names the window. Half a second later, `windows` with `wait_ms` waits its whole time for another one, `timeout`. |
 | a window that input opens after its act has returned comes with the next windows, screenshot or act | A dialog that a middle click in the probe's window opens 1.5 s later, after the `act` has returned, is not in that act's result. The next `windows` returns it in `late_windows`, placed on that workspace, with a green shot and a hint that names it, marks its line as opened by the input to the probe's window, and returns no shot of the other windows. The next `screenshot` and `windows` do not report it again. Another such dialog comes with the next `screenshot` of the probe's window, and one more with the next `act`, one without actions. |
 | windows waits for a window that input opens after its act, and returns the shot of the one window it lists | Right after such a middle click, `windows` does not list the dialog, or, if it has mapped already, returns it with its shot. `windows` with `wait_ms` then returns it. Called right after the click, `windows` with `wait_ms` 5000 returns once the dialog has mapped, about 1.5 s after the click and within 2.5 s of the map, with `wait.ended` `found`, `found after waiting N ms` and the dialog's shot. With `match` and `wait_ms`, the next dialog is the one window listed, with the shot of its late window. `match` on its title then returns its shot as `screenshot` would: a click at its pixels reaches the dialog there, and the result compares with it. |
 | input that closes its window after the wait has ended is delivered, and returns the window it came from | Enter in a dialog of the probe redraws it and closes it 300 ms later, after the wait has ended quiet with a quiet time of 100 ms: the result is `1/1 delivered`, complete, with `wait.ended` `quiet`, `window closed` and `window_closed`, without a shot or a failed capture, and names the probe's window, which the dialog came from, as `back to …`, with a shot of it that takes coordinates. |
@@ -487,7 +524,7 @@ goes away.
 | hyprmasq-mcp types through the Compose table of the window's locale | A server in `pt_BR.UTF-8` types `ć` under a German keymap into a foot in `en_US.UTF-8`, through that window's table, without a hint about Compose, and into a foot in a locale without a table, through that of `en_US.UTF-8`, with a hint that says so. |
 | hyprmasq-mcp gives a window time to catch up with a resize, and takes no coordinates from an older frame | `launch` and `close` of a tiled neighbour name focus-probe's window as resized. While the probe holds back its new size, `windows` lists it as resizing, a screenshot waits 1.5 s, then returns the older frame marked `resizing` with a hint, `act` refuses coordinates from it with `stale_shot` and sends nothing, and an `act` whose wait times out says `still resizing`, with only the hint about the older frame. A screenshot that is waiting when the probe answers returns the frame at the new size, whose coordinates reach the window. |
 | hyprmasq-mcp lets a starved window draw before its first shot, and says when it did not |  |
-| hyprmasq-mcp waits out a redraw that follows the input after the window settled | focus-probe's answer mode on hidden workspaces draws itself dark gray on a click and its answer, blue, later, only in a frame callback. An answer 400 ms after the click comes after the wait settled: `act` goes on waiting through its grace for new windows, says `drew again, settled N ms later`, and its shot shows the answer. One 1500 ms after it is not waited for: the shot shows the pressed color, and an `act` without actions then shows the answer. |
+| hyprmasq-mcp waits out a redraw that follows the input after the window settled | focus-probe's answer mode on hidden workspaces draws itself dark gray on a click and its answer, blue, later, only in a frame callback. An answer 400 ms after the click comes after the wait settled: `act` goes on waiting through its grace for new windows, says `drew again, settled N ms later`, and its shot shows the answer. One 1500 ms after it is not waited for: the shot shows the pressed color, and an `act` without actions then shows the answer. With `quiet_ms` 700, the wait itself sees an answer 400 ms after the click, and no redraw is waited for after it. |
 | hyprmasq-mcp waits for the window to answer a click before the actions after it | focus-probe's menu mode draws itself dark gray on a click, opens its menu over 500 ms in frame callbacks, and takes Down and Enter only once it is open. One `act` with a click, Down, Down and Enter picks the second entry, three times on a hidden workspace and once on a visible one: the keys come after the menu has opened, 500 ms to 1300 ms after the click's release, and none is ignored. |
 | hyprmasq-mcp sends no click at a target that moved since its shot, and one after a change elsewhere | focus-probe's shift mode on a hidden workspace moves its button 60 pixels down 200 ms after a SIGUSR1. A click at the button in the shot from before is refused with `stale_shot`, names `actions[0] (click)`, sends nothing, and returns a shot with the button where it is now, where a click reaches it. After a SIGUSR2 draws a block far from the button, a click from the same shot is sent. |
 | hyprmasq-mcp takes coordinates from shots taken while a window pops in | With slow window animations, `launch` returns shots of a focus-probe and an `xev` window that pop in on hidden workspaces at their size, and clicks at the probe's edge and in the middle of xev's inner window in those shots reach them there. |

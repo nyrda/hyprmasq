@@ -168,7 +168,7 @@ with subtest("hyprmasq-input scrolls in wheel notches and drags in steps"):
     discrete = [e[1:] for e in wev_events(offset, {"discrete"})]
     assert value120 == [(a, v * 120) for a, v in notches] or discrete == notches, (value120, discrete)
 
-    # Press, then motion in steps of at most 10 pixels over at least 200 ms, then release. The press comes at least
+    # Press, then motion in steps of at most 20 pixels over at least 200 ms, then release. The press comes at least
     # 30 ms after the first motion, within the one action.
     offset = log_size("hm-i-wev")
     assert input_json(input_path, "path", 2, 100, 100, 300, 150) == (0, complete(1))
@@ -190,7 +190,7 @@ with subtest("hyprmasq-input moves through the points of a path in one press, or
             for a, b in zip(corners, corners[1:])
         )
 
-    # One press, motion straight from point to point in steps of 10 pixels, 20, 15 and 15 of them, and one release.
+    # One press, motion straight from point to point in steps of 20 pixels, 10, 8 and 8 of them, and one release.
     offset = log_size("hm-i-wev")
     corners = [(100, 100), (300, 100), (300, 250), (150, 250)]
     assert input_json(input_path, "path", len(corners), *[v for p in corners for v in p]) == (0, complete(1))
@@ -200,11 +200,11 @@ with subtest("hyprmasq-input moves through the points of a path in one press, or
     assert events[1][1] - events[0][1] >= 25, events
     steps = [e[2:] for e in events if e[0] == "motion"]
     remaining = iter(steps)
-    assert len(steps) == 51 and all(corner in remaining for corner in corners), steps
+    assert len(steps) == 27 and all(corner in remaining for corner in corners), steps
     assert steps[0] == corners[0] and steps[-1] == corners[-1] and all(on_segments(p, corners) for p in steps), steps
-    assert all(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 <= 10.5 for a, b in zip(steps, steps[1:])), steps
-    # The press is held 50 ms before the first step and after the last, with the 49 steps 10 ms apart between them.
-    assert events[-1][1] - events[1][1] >= 0.8 * (50 + 49 * 10 + 50), events
+    assert all(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5 <= 20.5 for a, b in zip(steps, steps[1:])), steps
+    # The press is held 50 ms before the first step and after the last, with the 25 steps 10 ms apart between them.
+    assert events[-1][1] - events[1][1] >= 0.8 * (50 + 25 * 10 + 50), events
 
     # Without a button, only the pointer moves: 200 pixels take 21 steps as a drag, and with two segments 22.
     offset = log_size("hm-i-wev")
@@ -686,11 +686,11 @@ with subtest("a window that moves keeps its pointer and the button that its send
     offset = log_size("hm-i-wev")
     run_input_background("hm-i-moved", input_path, "move", 40, 40, "down", "left", "sleep", 4000, "move", 60, 50, "up", "left")
     wait_wev(offset, {"button"}, lambda e: len(e) >= 1)
-    pressed = time.monotonic()
+    pressed_at = time.monotonic()
     for at in ([120, 100], [160, 130]):
         dispatch(f'hl.dsp.window.move({{ window = "address:{input_wev}", x = {at[0]}, y = {at[1]} }})')
         wait_for(f"wev at {at}", lambda: geometry(input_wev)[0] == at)
-    assert time.monotonic() - pressed < 3.5
+    assert time.monotonic() - pressed_at < 3.5
     status, result = input_result("hm-i-moved")
     assert (status, result) == (0, complete(5)), (status, result)
     events = wev_events(offset, {"motion", "button"})

@@ -68,7 +68,8 @@
 #define WHEEL_GAP_MS    20
 #define DRAG_HOLD_MS    50
 #define DRAG_STEP_MS    10
-#define DRAG_STEP_PX    10
+#define DRAG_STEP_PX    20
+#define LOOK_STEP_PX    10
 // 20 intervals of DRAG_STEP_MS spread a path over at least 200 ms.
 #define DRAG_MIN_STEPS 21
 
@@ -1931,11 +1932,11 @@ static double segmentLength(const struct action* a, long i) {
     return hypot(pathX(a, i) - pathX(a, i - 1), pathY(a, i) - pathY(a, i - 1));
 }
 
-// The length of a path's steps: DRAG_STEP_PX, shorter for a path that DRAG_MIN_STEPS of them would not cover, and longer
-// for one that would take more than MAX_DRAG_STEPS. hyprmasq-mcp counts them as pathStep and
+// The length of the steps of a path or a look: px, shorter for one that DRAG_MIN_STEPS of them would not cover, and longer
+// for one that would take more than MAX_DRAG_STEPS. hyprmasq-mcp counts them as stepLength and
 // segmentMoves in mcp/internal/server/path.go do.
-static double stepLength(double length) {
-    const double step = length / DRAG_MIN_STEPS < DRAG_STEP_PX ? length / DRAG_MIN_STEPS : DRAG_STEP_PX;
+static double stepLength(double length, double px) {
+    const double step = length / DRAG_MIN_STEPS < px ? length / DRAG_MIN_STEPS : px;
     return length / MAX_DRAG_STEPS > step ? length / MAX_DRAG_STEPS : step;
 }
 
@@ -1943,7 +1944,7 @@ static double pathStep(const struct action* a) {
     double length = 0;
     for (long i = 1; i < a->count; ++i)
         length += segmentLength(a, i);
-    return stepLength(length);
+    return stepLength(length, DRAG_STEP_PX);
 }
 
 // The steps of a segment of a path: at least one, so that every point is reached.
@@ -1959,11 +1960,11 @@ static long pathSteps(const struct action* a) {
     return steps;
 }
 
-// The steps of a look: those of a path of two points as far apart as it turns. hyprmasq-mcp counts them as lookMoves in
-// mcp/internal/server/input.go does.
+// The steps of a look, of LOOK_STEP_PX units each, as many as DRAG_MIN_STEPS to MAX_DRAG_STEPS. hyprmasq-mcp counts them
+// as lookMoves in mcp/internal/server/look.go does.
 static long lookSteps(const struct action* a) {
     const double length = hypot(a->x, a->y);
-    return segmentSteps(length, stepLength(length));
+    return segmentSteps(length, stepLength(length, LOOK_STEP_PX));
 }
 
 // How far a look has turned on an axis after `step` of its steps: whole units for a whole distance, as a mouse counts
