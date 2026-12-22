@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="279" viewBox="0 0 880 279" role="img" aria-label="Seconds per question by kind, a bar per model. Over all runs: checkbox 3.0 s, slider 1.7 s, text 1.7 s, dropdown 4.3 s">
+<title>Seconds per question by kind, a bar per model. Over all runs: checkbox 3.0 s, slider 1.7 s, text 1.7 s, dropdown 4.3 s</title>
+<style>text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;font-variant-numeric:tabular-nums}.t{fill:#f0f6fc}.t2{fill:#9198a1}.m{fill:#7d8590}.bg{fill:#0d1117;stroke:#3d444d}.grid{stroke:#1c2128;stroke-width:1}.axis{stroke:#3d444d;stroke-width:1}.tools{fill:#3987e5}.out{fill:#454c56}.dot{fill:#d1d7e0;stroke:#0d1117;stroke-width:1.5}.miss{fill:#0d1117;stroke:#f85149;stroke-width:1.75}.pass{fill:#3fb950}.fail{fill:#0d1117;stroke:#f85149;stroke-width:1.75}.cut{stroke:#0d1117;stroke-width:2}.s0{fill:#3987e5}.s1{fill:#d95926}.s2{fill:#199e70}.s3{fill:#c98500}.s4{fill:#d55181}.s5{fill:#008300}.s6{fill:#9085e9}.s7{fill:#e66767}</style>
+<rect x="0.5" y="0.5" width="879" height="278" rx="6" class="bg"/>
+<text x="24" y="34" class="t" font-size="15" font-weight="600">Seconds per question by kind</text>
+<text x="24" y="53" class="t2" font-size="12.5">The time from the previous answer to this one. Medians of each model&#x27;s passed runs.</text>
+<rect x="24" y="70" width="12" height="10" class="s0" rx="2"/>
+<text x="42" y="79" class="t2" font-size="12">gpt-6.1-terra</text>
+<rect x="130" y="70" width="12" height="10" class="s1" rx="2"/>
+<text x="148" y="79" class="t2" font-size="12">Sonnet 5.6</text>
+<line x1="174" y1="103" x2="174" y2="245" class="axis"/>
+<text x="174" y="261" class="m" font-size="11">0</text>
+<line x1="443.4" y1="103" x2="443.4" y2="245" class="grid"/>
+<text x="443.4" y="261" class="m" font-size="11" text-anchor="middle">2</text>
+<line x1="712.7" y1="103" x2="712.7" y2="245" class="grid"/>
+<text x="712.7" y="261" class="m" font-size="11" text-anchor="middle">4 s</text>
+<text x="24" y="117.5" class="t" font-size="13" font-weight="600">Checkbox</text>
+<text x="24" y="133.5" class="t2" font-size="12">3.0 s over all runs</text>
+<path d="M174 109H679Q682 109 682 112V114Q682 117 679 117H174Z" class="s0"/>
+<text x="688" y="116.5" class="t2" font-size="11">3.8</text>
+<path d="M174 120H568.3Q571.3 120 571.3 123V125Q571.3 128 568.3 128H174Z" class="s1"/>
+<text x="577.3" y="127.5" class="t2" font-size="11">3.0</text>
+<text x="24" y="154.5" class="t" font-size="13" font-weight="600">Slider</text>
+<text x="24" y="170.5" class="t2" font-size="12">1.7 s over all runs</text>
+<path d="M174 146H401.1Q404.1 146 404.1 149V151Q404.1 154 401.1 154H174Z" class="s0"/>
+<text x="410.1" y="153.5" class="t2" font-size="11">1.7</text>
+<path d="M174 157H375.3Q378.3 157 378.3 160V162Q378.3 165 375.3 165H174Z" class="s1"/>
+<text x="384.3" y="164.5" class="t2" font-size="11">1.5</text>
+<text x="24" y="191.5" class="t" font-size="13" font-weight="600">Text</text>
+<text x="24" y="207.5" class="t2" font-size="12">1.7 s over all runs</text>
+<path d="M174 183H367.4Q370.4 183 370.4 186V188Q370.4 191 367.4 191H174Z" class="s0"/>
+<text x="376.4" y="190.5" class="t2" font-size="11">1.5</text>
+<path d="M174 194H496.5Q499.5 194 499.5 197V199Q499.5 202 496.5 202H174Z" class="s1"/>
+<text x="505.5" y="201.5" class="t2" font-size="11">2.4</text>
+<text x="24" y="228.5" class="t" font-size="13" font-weight="600">Dropdown</text>
+<text x="24" y="244.5" class="t2" font-size="12">4.3 s over all runs</text>
+<path d="M174 220H788.3Q791.3 220 791.3 223V225Q791.3 228 788.3 228H174Z" class="s0"/>
+<text x="797.3" y="227.5" class="t2" font-size="11">4.6</text>
+<path d="M174 231H715.4Q718.4 231 718.4 234V236Q718.4 239 715.4 239H174Z" class="s1"/>
+<text x="724.4" y="238.5" class="t2" font-size="11">4.0</text>
+</svg>

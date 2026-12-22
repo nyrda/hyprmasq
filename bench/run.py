@@ -44,7 +44,7 @@ import report
 
 BENCH = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_AGENTS = ["codex:gpt-6.1-sol", "codex:gpt-6.1-terra", "codex:gpt-6-astra",
-                  "claude:claude-opus-5-5", "claude:claude-sonnet-5-5"]
+                  "claude:claude-opus-5-6", "claude:claude-sonnet-5-6"]
 
 HARNESSES = ("agy", "claude", "claude-api", "codex", "pi", "replay")
 # The harness that is no agent: it sends a recorded run's tool calls again, with no model, login or program of its own.
