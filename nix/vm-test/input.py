@@ -686,11 +686,11 @@ with subtest("a window that moves keeps its pointer and the button that its send
     offset = log_size("hm-i-wev")
     run_input_background("hm-i-moved", input_path, "move", 40, 40, "down", "left", "sleep", 4000, "move", 60, 50, "up", "left")
     wait_wev(offset, {"button"}, lambda e: len(e) >= 1)
-    pressed = time.monotonic()
+    pressed_at = time.monotonic()
     for at in ([120, 100], [160, 130]):
         dispatch(f'hl.dsp.window.move({{ window = "address:{input_wev}", x = {at[0]}, y = {at[1]} }})')
         wait_for(f"wev at {at}", lambda: geometry(input_wev)[0] == at)
-    assert time.monotonic() - pressed < 3.5
+    assert time.monotonic() - pressed_at < 3.5
     status, result = input_result("hm-i-moved")
     assert (status, result) == (0, complete(5)), (status, result)
     events = wev_events(offset, {"motion", "button"})

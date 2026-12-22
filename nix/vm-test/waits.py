@@ -288,7 +288,7 @@ with subtest("a wait does not wait for most of a window that draws without a pau
     # focus-probe's video mode redraws most of its window at every frame callback, as a video or a 3D view. A box of
     # that size can be the window's answer to input, so it is an animation only once it has been drawn without a pause
     # for 2 seconds. Visible, the window draws on its own.
-    focus_workspace(22)
+    focus_workspace(25)
     spawn("hyprmasq-focus-probe video hm-p-video", "p-video")
     wait_for("the video probe", lambda: client("hm-p-video") is not None)
     video = client("hm-p-video")["address"]
