@@ -262,6 +262,37 @@ func TestWindowsWaitsForALateWindow(t *testing.T) {
 	}
 }
 
+// A client can send the windows call that waits for a dialog together with the click that opens it. When the act has
+// reported the dialog, that call returns at once and names it. A call that comes later waits for another window.
+func TestWindowsSentWithTheActThatReportedTheWindow(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	e.fake.with(func() {
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			if w.Address == "0xa1" {
+				e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xd1", StableID: "d1", Class: "portal", Title: "Open Files", PID: 7000}, Width: 100, Height: 100,
+					Source: &hypr.Source{Window: "0xa1", StableID: "1a", Placed: true}})
+			}
+			return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": 1, "redrawObserved": true, "commitsSince": 1, "quietMs": 200, "elapsedMs": 300})
+		}
+	})
+	if res := e.act(`{"window":"0xa1","actions":[{"action":"key","keys":["ctrl","o"]}]}`); res.IsError || get(t, res, "new_windows.0.window") != "0xd1" {
+		t.Fatal(text(res))
+	}
+	start := time.Now()
+	res := e.windowsWith(`{"wait_ms":5000}`)
+	if res.IsError || get(t, res, "wait.ended") != "reported" || time.Since(start) > 2*time.Second ||
+		!strings.Contains(text(res), "\ndid not wait: the act before this call has reported the window that your input opened, 0xd1 \"Open Files\"; call again to wait for another") {
+		t.Errorf("after %s: %s", time.Since(start), text(res))
+	}
+	// An agent that has read the act's result waits for a window that it does not know yet.
+	time.Sleep(sentTogether)
+	if res := e.windowsWith(`{"wait_ms":300}`); res.IsError || get(t, res, "wait.ended") != "timeout" {
+		t.Errorf("later: %s", text(res))
+	}
+}
+
 // Hyprland accepts the event socket's connection on its main thread, possibly after it has answered the first listing,
 // so a window that maps in between sends its event to no one. The listing right after the first one has it.
 func TestWindowsWaitsForAWindowThatMappedBeforeTheSubscription(t *testing.T) {

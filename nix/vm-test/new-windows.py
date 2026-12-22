@@ -124,6 +124,22 @@ with subtest("a window that an app opens once the dialog that got the input has 
     assert entry["placed"] and entry["source"] == dialog["address"] and entry["shot"], sent
     close_titled("hm-o-agent-dialog4-after")
 
+with subtest("windows sent together with the act that reported the window returns at once"):
+    # The tester's calls follow each other as soon as a client's that sends both in one turn. L opens a toplevel while
+    # the act still runs, which reports it, so waiting for another one would take all of wait_ms.
+    act_result = opener.call("act", {"window": agent, "actions": [{"action": "key", "keys": ["l"]}]})
+    shown = [w for w in act_result.data["new_windows"] if w["source"] == agent]
+    together = opener.call("windows", {"wait_ms": 5000})
+    assert not act_result.is_error and len(shown) == 1, act_result
+    assert not together.is_error and together.data["wait"]["ended"] == "reported" and together.received - together.sent < 2, together
+    assert f'reported the window that your input opened, {shown[0]["window"]} "{shown[0]["title"]}"; call again to wait for another' in together.text, together
+    # An agent that has read the act's result waits for another window, which none opens here.
+    time.sleep(0.5)
+    later = opener.call("windows", {"wait_ms": 700})
+    assert not later.is_error and later.data["wait"]["ended"] == "timeout" and later.received - later.sent >= 0.7, later
+    close_titled(shown[0]["title"])
+    assert snapshot() == before_focus
+
 agent_colors = [(0x22, 0x44, 0x66), (0x66, 0x44, 0x22)]
 
 with subtest("a window that input opens after its act has returned comes with the next windows, screenshot or act"):

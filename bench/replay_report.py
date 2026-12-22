@@ -63,12 +63,13 @@ def times(run_dir):
         elif entry["dir"] == "response" and msg.get("id") in started:
             structured[started.pop(msg["id"])] = (msg.get("result") or {}).get("structuredContent") or {}
     try:
-        watch_ms = analyze.act_tool(tap)
+        watch_ms, counts_quiet = analyze.act_tool(tap), analyze.watch_counts_quiet(tap)
         parts = dict.fromkeys(PARTS, 0.0)
         for c in calls:
             if c["tool"] != "act":
                 continue
-            split = analyze.split(c, args.get(c["start"], {}), structured.get(c["start"], {}), watch_ms)
+            split = analyze.split(c, args.get(c["start"], {}), structured.get(c["start"], {}), watch_ms,
+                                  counts_quiet)
             for part in PARTS:
                 parts[part] += split[part]
             out["watched_acts"] += split["watch"] > 0

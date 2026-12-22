@@ -16,7 +16,29 @@ const (
 	newWindowQuietMs = 200
 	// The time before the deadline that the grace period leaves for listing the new windows.
 	newWindowListing = 250 * time.Millisecond
+	// The least that pauses at the end of a batch leave of the grace period. A window on a hidden workspace gets no frame
+	// callbacks during a pause, without which it may not draw, so the pause shows less than the watch does.
+	pausedGraceMin = 200 * time.Millisecond
 )
+
+// graceLeft is how long act goes on watching the window after its wait: the grace period, less what the call has
+// watched already. A wait whose quiet time is longer than the default saw nothing drawn for that much longer than the
+// grace period counts from, with the frame callbacks and the watch for a redraw that the grace period has. The pauses
+// that end the batch gave the input as long to open a window, but leave pausedGraceMin.
+func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
+	grace := s.cfg.NewWindowGrace
+	if out.Wait == nil || out.Wait.Ended != "quiet" {
+		return grace
+	}
+	if out.Actions != nil && out.Actions.Delivery == "complete" {
+		paused := time.Duration(0)
+		for i := len(r.batch) - 1; i >= 0 && r.batch[i].Kind == "pause"; i-- {
+			paused += time.Duration(r.batch[i].Ms) * time.Millisecond
+		}
+		grace = max(grace-paused, min(grace, pausedGraceMin))
+	}
+	return max(0, grace-time.Duration(max(0, r.quietMs-defaultQuietMs))*time.Millisecond)
+}
 
 // newWindowGrace waits until the grace period for new windows ends, at latest at the time given, or until the call is
 // cancelled.

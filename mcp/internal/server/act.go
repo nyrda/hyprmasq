@@ -17,6 +17,7 @@ const (
 	defaultDeadline = 15 * time.Second
 	maxDeadline     = 30 * time.Second
 	captureReserve  = time.Second
+	defaultQuietMs  = 200
 )
 
 // actArgs are the arguments of act as the client sends them; parseActArgs checks them.
@@ -187,7 +188,7 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 	if r.expectMs, err = intArg(w.ExpectMs, 1000, 1, int((maxDeadline-captureReserve)/time.Millisecond), "wait.expect_ms"); err != nil {
 		return nil, total, err
 	}
-	if r.quietMs, err = intArg(w.QuietMs, 200, 1, 10000, "wait.quiet_ms"); err != nil {
+	if r.quietMs, err = intArg(w.QuietMs, defaultQuietMs, 1, 10000, "wait.quiet_ms"); err != nil {
 		return nil, total, err
 	}
 	deadlineMs, err := intArg(args.DeadlineMs, int(defaultDeadline/time.Millisecond), int(captureReserve/time.Millisecond), int(maxDeadline/time.Millisecond), "deadline_ms")
@@ -608,8 +609,9 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	capCtx, cancel := captureContext(ctx, end)
 	defer cancel()
 
+	watch := waited.Add(s.graceLeft(r, out))
 	watched := applied && opensWindows(r.batch) && out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
-	closed := watched && s.watchForRedraw(ctx, capCtx, r, out.Wait, st.Capabilities, waited.Add(s.cfg.NewWindowGrace), end)
+	closed := watched && s.watchForRedraw(ctx, capCtx, r, out.Wait, st.Capabilities, watch, end)
 	r.rec.finishing()
 	closed = closed || out.Wait != nil && out.Wait.Ended == "window_closed"
 	cancelled := out.Wait != nil && out.Wait.Ended == "cancelled"
@@ -711,7 +713,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	// A game that keeps drawing got a short wait so that its steps are quick, and has the pointer still: a window that
 	// it opens later comes with the next result.
 	if applied && !cancelled && opensWindows(r.batch) && (out.Wait == nil || out.Wait.Ended != "steady") {
-		s.newWindowGrace(ctx, waited.Add(s.cfg.NewWindowGrace), end.Add(-newWindowListing))
+		s.newWindowGrace(ctx, watch, end.Add(-newWindowListing))
 	}
 	after, err := s.listWindows(capCtx)
 	if err == nil && !closed {
@@ -850,6 +852,9 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	}
 	if out.CaptureError != nil {
 		out.Hint = joinHints(out.Hint, hintCaptureFailed)
+	}
+	if reports && r.captureMode != "none" {
+		s.noteReported(out.NewWindows, out.LateWindows)
 	}
 	// The zooms of the actions before a scroll come first, as the summary lists them.
 	return newResult(out, out.resultText, append(slices.Clone(out.beforeImages), images...), "")

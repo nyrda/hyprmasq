@@ -20,7 +20,9 @@ The time of the act calls, in seconds, split into what the results and the sende
 
 - wait_s: the wait for the window to settle, as each result reports it.
 - watch_s: the watch for a second redraw and for new windows after the wait, which input that can open a window
-  gets: the time the act tool's description gives it, 500 ms, or longer when the result says the window drew again.
+  gets: the time the act tool's description gives it, 500 ms, or longer when the result says the window drew again. In
+  runs whose description says that a longer quiet_ms counts towards it, it is shorter by what the call watched already:
+  quiet_ms above its default, and pauses that end the batch, which leave 200 ms.
   When a redraw in the watch made the result one wait, after a first wait without redraw or ending in a timeout, the
   wait has that time.
 - input_s: the sender's pacing of the actions sent, without pauses: gaps, holds, typing at 15 ms a key, the 300 ms
@@ -57,7 +59,11 @@ CHORD_MOD_MS, CHORD_HOLD_MS, CHORD_GAP_MS = 10, 15, 15
 TYPE_HOLD_MS, TYPE_GAP_MS = 5, 10
 REPEAT_HOLD_MS, REPEAT_GAP_MS = 0, 1
 WHEEL_GAP_MS = 20
-MOTION_PRESS_MS, DRAG_HOLD_MS, DRAG_STEP_MS, DRAG_STEP_PX, DRAG_MIN_STEPS, DRAG_MAX_STEPS = 30, 50, 10, 10, 21, 2000
+MOTION_PRESS_MS, DRAG_HOLD_MS, DRAG_STEP_MS, DRAG_STEP_PX, DRAG_MIN_STEPS, DRAG_MAX_STEPS = 30, 50, 10, 20, 21, 2000
+# The steps of a look, and those between the samples that act takes of a path along a spline.
+LOOK_STEP_PX = SPLINE_STEP_PX = 10
+# What a wait's quiet time has to be above to count towards the watch, and the least that pauses at the end leave of it.
+QUIET_MS, PAUSED_WATCH_MS = 200, 200
 CLICK_SETTLE_MS = 300
 # A click that more actions follow waits for the window's answer: for a redraw up to 150 ms and then
 # for 150 ms of quiet, so at least 150 ms.
@@ -96,7 +102,7 @@ def sender_steps(actions):
             # The segments' lengths through the points given, in the shot's pixels: a spline is sampled from them
             # and a little longer, which the sender's steps along it hardly change.
             points = a.get("points") or []
-            seq = [["path", [math.dist(p, q) for p, q in zip(points, points[1:])], a.get("button") != "none"]]
+            seq = [["path", [math.dist(p, q) for p, q in zip(points, points[1:])], a.get("button") != "none", SPLINE_STEP_PX if a.get("curve") == "spline" else DRAG_STEP_PX]]
         elif kind == "look":
             # How far it turns, and whether it holds a button from the window's centre: one that names none holds the
             # left one, unless the app has the pointer locked, which the actions do not tell.
@@ -158,7 +164,7 @@ def pacing(actions):
             # them cover it and longer so that DRAG_MAX_STEPS do, and at least one a segment. Without a button, every
             # step waits its gap, and there is no press or release.
             length = sum(step[1])
-            size = max(min(length / DRAG_MIN_STEPS, DRAG_STEP_PX), length / DRAG_MAX_STEPS) if length else DRAG_STEP_PX
+            size = max(min(length / DRAG_MIN_STEPS, step[3]), length / DRAG_MAX_STEPS) if length else step[3]
             moves = sum(max(1, math.ceil(s / size - 1e-9)) for s in step[1]) if step[1] else 1
             if step[2]:
                 paced += MOTION_PRESS_MS + 2 * DRAG_HOLD_MS + (moves - 1) * DRAG_STEP_MS
@@ -166,7 +172,7 @@ def pacing(actions):
                 paced += moves * DRAG_STEP_MS
         elif verb == "look":
             # The steps of a path of two points as far apart, the first one at once, with a button held around them.
-            size = max(min(step[1] / DRAG_MIN_STEPS, DRAG_STEP_PX), step[1] / DRAG_MAX_STEPS) if step[1] else DRAG_STEP_PX
+            size = max(min(step[1] / DRAG_MIN_STEPS, LOOK_STEP_PX), step[1] / DRAG_MAX_STEPS) if step[1] else LOOK_STEP_PX
             moves = max(1, math.ceil(step[1] / size - 1e-9)) if step[1] else 1
             paced += (2 * DRAG_HOLD_MS if step[2] else 0) + (moves - 1) * DRAG_STEP_MS
         elif verb == "wheel":
@@ -214,8 +220,26 @@ def act_tool(tap):
     raise ValueError("Missing act tool description in MCP log")
 
 
-def split(call, a, structured, watch_ms):
-    """The seconds of an act call: its wait, its watch, the sender's pacing, the pauses and the rest."""
+def watch_counts_quiet(tap):
+    """Whether what a call watched already shortens its watch, as the act tool's description says since it does."""
+    return any(tool.get("name") == "act" and "a longer quiet_ms counts towards" in json.dumps(tool)
+               for entry in tap for tool in ((entry.get("msg") or {}).get("result") or {}).get("tools") or [])
+
+
+def watch_left(watch_ms, actions, settings):
+    """What is left of the watch after a wait that settled, as graceLeft in mcp/internal/server/newwindows.go."""
+    paused = 0
+    for a in reversed(actions):
+        if a.get("action") != "pause":
+            break
+        paused += a.get("ms", 0)
+    left = max(watch_ms - paused, min(watch_ms, PAUSED_WATCH_MS))
+    return max(0, left - max(0, settings.get("quiet_ms", QUIET_MS) - QUIET_MS))
+
+
+def split(call, a, structured, watch_ms, counts_quiet=False):
+    """The seconds of an act call: its wait, its watch, the sender's pacing, the pauses and the rest. counts_quiet tells
+    whether what the call watched already shortens the watch, see watch_counts_quiet."""
     actions = report.named_actions(a)
     wait = structured.get("wait") or {}
     if structured:
@@ -276,6 +300,7 @@ def split(call, a, structured, watch_ms):
         waited = int(next(g for g in m.groups() if g)) if m else 0
         again = int(again.group(1)) if again else 0
         final = waited
+    settled = wait.get("ended") == "quiet" or not structured and "quiet " in call["summary"] + call["hint"]
     watched = watch_ms if applied and opens_windows(actions) and wait.get("ended") != "cancelled" else 0
     if watched and "timeout after" in call["summary"]:
         # A watch that ran into the deadline is in the wait's time. A wait that did before it leaves at most the grace,
@@ -290,6 +315,8 @@ def split(call, a, structured, watch_ms):
         # Only the last wait, which the grace follows, can hold part of it.
         if final >= expect + settings.get("quiet_ms", 200):
             watched = max(0, watched - (final - expect))
+        elif counts_quiet and delivered == len(actions) and settled:
+            watched = watch_left(watched, actions, settings)
     elif watched:
         watched = max(watched, again)
     paced, pauses = pacing(sent)
@@ -318,7 +345,7 @@ def analyze(run_dir):
             started[msg.get("id")] = entry["t"]
         elif entry["dir"] == "response" and msg.get("id") in started:
             structured[started.pop(msg["id"])] = (msg.get("result") or {}).get("structuredContent") or {}
-    watch_ms = act_tool(tap)
+    watch_ms, counts_quiet = act_tool(tap), watch_counts_quiet(tap)
 
     wait_acts = pause_ms = overrides = closing_errors = timeouts = 0
     time = {"wait": 0.0, "watch": 0.0, "input": 0.0, "rest": 0.0}
@@ -334,7 +361,7 @@ def analyze(run_dir):
         overrides += bool(wait.get("quiet_ms") or wait.get("expect_ms"))
         closing_errors += "window_gone" in c["summary"] and "closed while" in c["summary"]
         timeouts += "timeout after" in c["summary"]
-        for part, seconds in split(c, a, structured.get(c["start"], {}), watch_ms).items():
+        for part, seconds in split(c, a, structured.get(c["start"], {}), watch_ms, counts_quiet).items():
             if part in time:
                 time[part] += seconds
 

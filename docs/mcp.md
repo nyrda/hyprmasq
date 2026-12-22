@@ -381,8 +381,8 @@ bends sharply or sparse points. `line` is the default, so a polygon, such as
 a lasso around a box, keeps its corners unless the agent asks for a curve.
 With `button` `none` the path only moves the pointer, for example along the
 diagonal that a submenu needs. A path is paced like a hand's drag: a press,
-50 ms, steps 10 ms apart, 50 ms and a release. A spline's samples count as
-points, and the paths of one batch move through at most 4000 points.
+50 ms, steps of up to 20 logical pixels 10 ms apart, 50 ms and a release. A
+spline takes a step for each sample. Its samples count as points, and the paths of one batch move through at most 4000 points.
 
 Paths with a button, looks with a button, clicks with modifiers, chords that hold a key other
 than a modifier and every `hold` need the window's `hold` capability. A path without a button
@@ -397,8 +397,7 @@ which is how the view of a game or a model viewer turns: positive `dx` turns
 right and positive `dy` down. The units are mouse counts, and how far a count
 turns depends on the app and its settings, so an agent tries a small turn,
 such as 200, and reads the result before a larger one. A look turns by at most
-100000 on an axis and is paced like a path: steps of up to 10 counts, 10 ms
-apart.
+100000 on an axis, in steps of up to 10 counts, 10 ms apart.
 
 ```json
 {"window":"0x55d1c0a3e4b0","actions":[["look",300,0]]}
@@ -768,12 +767,19 @@ came from the target, up to 3 new and late windows together, unless
 `capture` is `"none"` or no time is left. Take a screenshot of the others
 before acting in them. After input that
 can open a window, such as a click or Enter, it keeps watching for
-`--new-window-grace-ms` (500 ms) after its wait.
+`--new-window-grace-ms` (500 ms) after its wait. What the call has watched
+already counts towards that time: what `wait.quiet_ms` is above its default of
+200, once the window has settled, and pauses that end the batch, which leave at
+least 200 ms of it.
 
 A window that maps later, such as a file chooser of another process that
 appears a second or two after the click, is a **late window**: the session's
 next `act`, `screenshot` or `windows` reports it once, with a shot, if it
 maps within 2 minutes after that `act`. `windows` with `wait_ms` waits for it.
+An agent can send that call together with the click. When the `act` has already
+reported the window by then, a `windows` call without `match` that comes within
+300 ms of its result returns at once and names the window. A later call waits
+for another one.
 
 When the window that got the input closes, such as a dialog after its OK
 button, the result says `window closed` and returns a shot of the window it
