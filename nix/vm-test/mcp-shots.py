@@ -601,6 +601,10 @@ with subtest("hyprmasq-mcp waits out a redraw that follows the input after the w
     assert near(pixels(keep(clicked, "answer-patient"), (100, 100))[0], answer_rgb), clicked
     after = (clicked.received - clicked.sent) * 1000 - wait["elapsed_ms"]
     machine.log(f"hyprmasq-mcp: an act with quiet_ms 700 took {after:.0f} ms besides its wait")
+    # A pause at the end takes its time whatever the window does, which the result says.
+    paused = mcp.call("act", {"window": patient, "shot": shot, "actions": [["key", "a"], ["pause", 600]], "wait": {"expect_change": False}})
+    assert not paused.is_error and "The pause at the end took 600 ms of this call." in paused.data["hint"], paused
+    assert "pause at the end" not in clicked.data.get("hint", ""), clicked
     for window in [soon, late, patient]:
         assert mcp.call("close", {"window": window}).data["closed"]
 

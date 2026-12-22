@@ -263,7 +263,7 @@ class CurrentProtocol(unittest.TestCase):
                 self.assertEqual(copied, int(match.group(1)))
         server = (root / "mcp/internal/server/batch.go").read_text()
         for name, copied in (("clickSettleMs", analyze.CLICK_SETTLE_MS),
-                             ("answerExpectMs", analyze.ANSWER_MS), ("answerQuietMs", analyze.ANSWER_MS)):
+                             ("answerQuietMs", analyze.ANSWER_MS)):
             with self.subTest(name=name):
                 match = re.search(r"\b" + name + r"\s*=\s*(\d+)\b", server)
                 self.assertIsNotNone(match, f"Missing server constant {name}")
@@ -281,8 +281,10 @@ class CurrentProtocol(unittest.TestCase):
 
     def test_what_a_call_watched_already_shortens_its_watch_where_the_description_says_so(self):
         server = (Path(__file__).resolve().parents[1] / "mcp/internal/server/server.go").read_text()
-        self.assertTrue(analyze.trims_waits([{"msg": {"result": {"tools": [{"name": "act", "description": server}]}}}]))
-        self.assertFalse(analyze.trims_waits([{"msg": {"result": {"tools": [{"name": "act"}]}}}]))
+        described = lambda text: analyze.build([{"msg": {"result": {"tools": [{"name": "act", "description": text}]}}}])
+        self.assertEqual(described(server), analyze.Build(True, analyze.DRAG_STEP_PX, analyze.ANSWER_MS))
+        self.assertEqual(described("a time that a longer quiet_ms counts towards"), analyze.Build(True, analyze.DRAG_STEP_PX, 150))
+        self.assertEqual(described(""), analyze.Build(False, 10, 150))
         click, pause = {"action": "click"}, {"action": "pause", "ms": 1000}
         for actions, quiet, watch in (([click], 200, 0.5), ([click], 500, 0.2), ([click], 1000, 0), ([click, pause], 200, 0.2),
                                       ([pause, click], 200, 0.5)):
@@ -290,10 +292,10 @@ class CurrentProtocol(unittest.TestCase):
                 call = {"summary": f"{len(actions)}/{len(actions)} delivered · redraw observed · quiet {quiet} ms · {quiet + 30} ms",
                         "hint": "", "seconds": 3}
                 args = {"actions": actions, "wait": {"quiet_ms": quiet}}
-                self.assertEqual(analyze.split(call, args, {}, 500, True)["watch"], watch)
+                self.assertEqual(analyze.split(call, args, {}, 500, analyze.Build())["watch"], watch)
                 self.assertEqual(analyze.split(call, args, {}, 500)["watch"], 0.5)
         missed = {"summary": "1/1 delivered · no redraw within 1000 ms", "hint": "", "seconds": 3}
-        self.assertEqual(analyze.split(missed, {"actions": [click], "wait": {"quiet_ms": 900}}, {}, 500, True)["watch"], 0.5)
+        self.assertEqual(analyze.split(missed, {"actions": [click], "wait": {"quiet_ms": 900}}, {}, 500, analyze.Build())["watch"], 0.5)
 
     def test_unparseable_delivery_and_wait_are_reported(self):
         for summary in ("new delivery wording", "1/1 delivered · new wait wording"):
@@ -315,7 +317,7 @@ class CurrentProtocol(unittest.TestCase):
         # Its modifiers go down 10 ms before it, and the next action follows after the gap.
         self.assertEqual(analyze.pacing([{"action": "hold", "keys": ["shift", "right"], "ms": 1500},
                                          {"action": "hold", "keys": "s", "ms": 0}]), (1560, 0))
-        # After a click it waits as keys do: the answer's 150 ms, or the 300 ms from the click, whichever is longer.
+        # After a click it waits as keys do: for the answer, or the 300 ms from the click, whichever is longer.
         keyed, _ = analyze.pacing([{"action": "click"}, {"action": "key", "keys": ["right"]}])
         self.assertEqual(analyze.pacing([{"action": "click"}, {"action": "hold", "keys": ["right"], "ms": 100}]),
                          (keyed - analyze.TYPE_HOLD_MS + 100, 0))
@@ -350,11 +352,13 @@ class CurrentProtocol(unittest.TestCase):
             with self.subTest(curve=curve):
                 args = {"actions": [{"action": "path", "points": points, "curve": curve}]}
                 self.assertEqual(analyze.split(call, args, {}, 500)["input"], old)
-                self.assertEqual(analyze.split(call, args, {}, 500, True)["input"], new)
+                self.assertEqual(analyze.split(call, args, {}, 500, analyze.Build())["input"], new)
 
     def test_clicks_always_wait_for_the_answer(self):
-        # move, click, sync, move, click: two normal gaps and the sync's 150 ms minimum.
-        self.assertEqual(analyze.pacing([{"action": "click"}, {"action": "click"}]), (350, 0))
+        # move, click, sync, move, click: two normal gaps and the sync's minimum, 60 ms, or 150 in older builds.
+        clicks = [{"action": "click"}, {"action": "click"}]
+        self.assertEqual(analyze.pacing(clicks), (260, 0))
+        self.assertEqual(analyze.pacing(clicks, analyze.OLD_BUILD), (350, 0))
 
 
 WINDOW = 0x5F4D28D544D0  # Cua's window_id is Hyprland's address

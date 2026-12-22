@@ -500,3 +500,17 @@ func TestStdinEndStopsCalls(t *testing.T) {
 		t.Error("the plugin's wait was not cancelled")
 	}
 }
+
+// act takes wait.quiet_ms, which its schema does not name, see actSchema.
+func TestQuietMsIsNotAdvertised(t *testing.T) {
+	for _, grace := range []time.Duration{0, 500 * time.Millisecond} {
+		if schema := string(actSchema(grace)); strings.Contains(schema, "quiet_ms") || !strings.Contains(schema, `"expect_ms"`) || !json.Valid([]byte(schema)) {
+			t.Errorf("schema for a grace of %s: %s", grace, schema)
+		}
+	}
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	if res := e.act(`{"window":"0xa1","actions":[["key","a"]],"wait":{"quiet_ms":300}}`); res.IsError || !strings.Contains(strings.Join(e.fake.requestsMatching("j/hyprmasq wait"), "\n"), " quiet 300 ") {
+		t.Errorf("%s: %q", text(res), e.fake.requestsMatching("j/hyprmasq wait"))
+	}
+}

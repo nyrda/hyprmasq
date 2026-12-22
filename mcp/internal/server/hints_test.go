@@ -127,3 +127,33 @@ func TestLateShortcutBesideTheUsersWindow(t *testing.T) {
 		t.Errorf("%s", text(res))
 	}
 }
+
+// A pause that ends a batch takes its whole time, which the result says once the window has settled, since act waits for
+// the window without it. A short pause, one that more input follows, and one alone say nothing.
+func TestEndPauseHint(t *testing.T) {
+	const told = "The pause at the end took 1200 ms of this call. Without it, act returns once the window has drawn the result and settled."
+	key, pause := action{Kind: "key"}, func(ms int) action { return action{Kind: "pause", Ms: ms} }
+	for _, c := range []struct {
+		name            string
+		batch           []action
+		ended, delivery string
+		want            string
+	}{
+		{"a pause at the end", []action{key, pause(1200)}, "quiet", "complete", told},
+		{"two pauses at the end", []action{key, pause(700), pause(500)}, "quiet", "complete", told},
+		{"a short pause at the end", []action{key, pause(499)}, "quiet", "complete", ""},
+		{"a pause before more input", []action{key, pause(1200), key}, "quiet", "complete", ""},
+		{"a pause alone", []action{pause(1200)}, "quiet", "complete", ""},
+		{"a window that did not draw", []action{key, pause(1200)}, "no_redraw", "complete", ""},
+		{"a window that draws on", []action{key, pause(1200)}, "timeout", "complete", ""},
+		{"input that stopped before the pause", []action{key, pause(1200)}, "quiet", "partial", ""},
+	} {
+		out := &actOut{Wait: &waitOut{Ended: c.ended}, Actions: &actionsOut{Delivery: c.delivery}}
+		if got := endPauseHint(out, c.batch); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := endPauseHint(&actOut{}, []action{key, pause(1200)}); got != "" {
+		t.Errorf("without a wait: %q", got)
+	}
+}
