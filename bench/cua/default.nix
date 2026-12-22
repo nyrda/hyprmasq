@@ -22,13 +22,13 @@
 }:
 let
   inherit (pkgs) lib;
-  version = "0.79.0";
+  version = "0.83.0";
 
-  # The commit of the release tag cua-driver-rs-v0.79.0, and only the parts of the monorepo the builds read: the
+  # The commit of the release tag cua-driver-rs-v0.83.0, and only the parts of the monorepo the builds read: the
   # driver's workspace reaches libs/cua's shared crates and data files.
   src = pkgs.fetchgit {
     url = "https://github.com/trycua/cua.git";
-    rev = "04de46ae4e3cba2807b107f4cf40903d6aba5bd8";
+    rev = "7850821ec859224702479bab8615ec05aa2927be";
     sparseCheckout = [
       "libs/cua-driver/rust"
       "libs/cua-driver/wayland-helper"
@@ -42,7 +42,7 @@ let
       "libs/images"
       "nix/cua-driver"
     ];
-    hash = "sha256-5GHaFKp6UV2LaYVRUJjEdWdWW+P9vtCcQqtnIesLzrw=";
+    hash = "sha256-32mUtnn4nNcbLOIjE9gJuIHWDU7m2v2QbLmEms78bhU=";
   };
 
   # Cua's package builds with the features portal-input and portal-capture. Its Linux release binary, the one its
