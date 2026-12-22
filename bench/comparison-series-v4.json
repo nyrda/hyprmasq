@@ -1,0 +1,335 @@
+{
+ "about": "The rules of the v4 comparison series, December 2026: hyprmasq, Cua Driver, hypruse and computer-use-linux, each at its newest release (hyprmasq at main), with Claude Opus 5.6 and GPT-6.3 Astra at medium effort on Hyprland 0.57.2. The 16 task units, the prompt, the desktop and the 6 repetitions are v3's (comparison-series-v3.json), whose models were Opus 5.5 and GPT-6.2 Sol. All rows are run anew, so none is pooled with v3's. series.py carries them out with --rules bench/comparison-series-v4.json.",
+ "prompt": "comparison",
+ "desktop": "omarchy",
+ "display": "1920x1080@1",
+ "tool_search": true,
+ "no_debrief": true,
+ "agent_timeout_seconds": 1800,
+ "tool_timeout_seconds": 600,
+ "sources": {
+  "hyprland-0.57": {
+   "path": "../comparison-source-v4",
+   "commit": "2a7621506895ff6ba34b0f6503fcb7970a63d9e4",
+   "hyprland": "0.57.2",
+   "note": "Clean detached worktree of main at #208, which holds hyprmasq as it is measured. Its flake.lock gives Hyprland, the browsers, the apps and the toolkits of every tool."
+  }
+ },
+ "harnesses": {
+  "claude": "2.1.354 (Claude Code)",
+  "codex": "codex-cli 0.179.0",
+  "where": "~/.cache/hyprmasq-bench/harness-v4/bin on each machine, through dispatch.py's bin=: links to pinned copies, so that self-updates cannot drift mid-series."
+ },
+ "agents": [
+  "codex:gpt-6.3-astra@medium",
+  "claude:claude-opus-5-6@medium"
+ ],
+ "subscriptions": "The harness `claude` and `codex` with the user's logins, not API keys.",
+ "tools": {
+  "cua": {
+   "backend": "cua",
+   "source": "hyprland-0.57",
+   "version": "Cua Driver 0.83.0, tag cua-driver-rs-v0.83.0, commit 7850821ec859224702479bab8615ec05aa2927be, served with cua-driver mcp --legacy-mcp, its full tool list, with its default agent cursor overlay on (host GPU in container mode) and --grant existing-profile where the user's browser is Chromium",
+   "mcp_args": "--legacy-mcp",
+   "sets": {
+    "apps": {
+     "user_reply_tasks": [
+      "forgejo:reacting"
+     ],
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
+  },
+  "hyprmasq": {
+   "backend": "hyprmasq",
+   "source": "hyprland-0.57",
+   "version": "hyprmasq at 2a76215 (main at #208, after v0.5.1) on Hyprland 0.57.2",
+   "sets": {
+    "apps": {
+     "user_reply_tasks": [
+      "forgejo:reacting"
+     ],
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
+  },
+  "hypruse": {
+   "backend": "hypruse",
+   "source": "hyprland-0.57",
+   "version": "hypruse 0.17.0 (PyPI sdist, tag v0.17.0) on the VM's mcp, in image screenshot mode, its default",
+   "sets": {
+    "apps": {
+     "user_reply_tasks": [
+      "forgejo:reacting"
+     ],
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
+  },
+  "computer-use-linux": {
+   "backend": "computer-use-linux",
+   "source": "hyprland-0.57",
+   "version": "computer-use-linux 0.7.73 (tag v0.7.73, commit e70ac35f8e40d0aa32376ffcfe1174c9cac384a3), with its skill and COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1",
+   "sets": {
+    "apps": {
+     "user_reply_tasks": [
+      "forgejo:reacting"
+     ],
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
+  }
+ },
+ "machines": {
+  "machine-e": {
+   "name": "machine E (Ryzen 7 5700X, host GPU, rootless nspawn containers)",
+   "options": "slots=4,lock=/tmp/vm.lock,bin=.cache/hyprmasq-bench/harness-v4/bin,label=5700X",
+   "workers": 4,
+   "max_concurrent": {
+    "codex": 2,
+    "claude": 2
+   },
+   "time_factor": 1.0,
+   "note": "Ryzen 7 5700X (8C/16T, 32 GiB) with its host GPU (Intel Arc A770, /dev/dri) passed into 4 unpinned rootless systemd-nspawn containers, as v3's machine C. hyprmasq, Cua Driver and hypruse run here."
+  },
+  "machine-d": {
+   "name": "machine D (Ryzen 5 5600X, KVM VMs)",
+   "options": "slots=2,cores=2,lock=/tmp/vm.lock,bin=.cache/hyprmasq-bench/harness-v4/bin,label=5600X",
+   "workers": 2,
+   "cores": 2,
+   "max_concurrent": {
+    "codex": 1,
+    "claude": 1
+   },
+   "time_factor": 1.0,
+   "note": "Ryzen 5 5600X (6C/12T, 32 GiB) with 2 x 2-core KVM VMs for computer-use-linux, whose pointer needs the kernel's /dev/uinput, which a container cannot isolate from the host."
+  }
+ },
+ "concurrency": "hyprmasq, Cua Driver and hypruse run on machine E in 4 unpinned rootless GPU containers, at most 2 Codex and 2 Claude runs at once. computer-use-linux runs beside them on machine D in 2 x 2-core KVM VMs, one Codex and one Claude run at once.",
+ "order": "The three container tools interleave round by round, in an order that rotates with the round. computer-use-linux runs its rounds on its own machine meanwhile.",
+ "reruns": "A run runs again only after a logged infrastructure failure, on the same machine, the same rule for every tool: a harness that stopped for a subscription's limit, a login or the provider's failure, as report.infrastructure_failure reads them from the harness's own events; a run with no summary.json; or a run that shared its host with outside VM/benchmark load (run.json host_load, series.other_load). series.py moves the run to excluded/ and logs it in exclusions.jsonl with why. Every exclusion is listed with the results. A run that the agent failed stands, whatever the reason, and a tool's refusal or a timeout are the agent's run's, not a reason to rerun.",
+ "estimate": {
+  "overhead_seconds": 30,
+  "note": "Agent seconds per run as v3 estimated them. overhead_seconds is the container's boot and grading.",
+  "agent_seconds": {
+   "cua": {
+    "board:dnd": 94,
+    "board:pointer": 78,
+    "calc": 188,
+    "files": 88,
+    "forgejo:reacting": 180,
+    "form:25": 220,
+    "form:25-no-dropdowns": 112,
+    "form:qt-25": 91,
+    "form:qt-25-no-dropdowns": 40,
+    "inkscape": 49,
+    "thunderbird": 180,
+    "trace:river": 76
+   },
+   "hyprmasq": {
+    "board:dnd": 38,
+    "board:pointer": 38,
+    "calc": 64,
+    "files": 27,
+    "forgejo:reacting": 62,
+    "form:25": 88,
+    "form:25-no-dropdowns": 62,
+    "form:qt-25": 54,
+    "form:qt-25-no-dropdowns": 45,
+    "inkscape": 17,
+    "thunderbird": 99,
+    "trace:river": 37
+   },
+   "hypruse": {
+    "board:dnd": 60,
+    "board:pointer": 43,
+    "calc": 114,
+    "files": 37,
+    "forgejo:reacting": 134,
+    "form:25": 141,
+    "form:25-no-dropdowns": 137,
+    "form:qt-25": 189,
+    "form:qt-25-no-dropdowns": 164,
+    "inkscape": 84,
+    "thunderbird": 110,
+    "trace:river": 46
+   },
+   "computer-use-linux": {
+    "board:dnd": 46,
+    "board:pointer": 47,
+    "calc": 120,
+    "files": 37,
+    "forgejo:reacting": 72,
+    "form:25": 117,
+    "form:25-no-dropdowns": 101,
+    "form:qt-25": 86,
+    "form:qt-25-no-dropdowns": 38,
+    "inkscape": 37,
+    "thunderbird": 135,
+    "trace:river": 38
+   }
+  }
+ },
+ "frozen": "The tools' versions, the models, the harnesses and the tasks were pinned on 22 December 2026 before any v4 run.",
+ "series": {
+  "main": {
+   "tools": [
+    "cua",
+    "hyprmasq",
+    "hypruse"
+   ],
+   "machine": "machine-e",
+   "container": true,
+   "reps": 6,
+   "results": "comparison-2026-12-v4/main",
+   "about": "The three container tools, all 16 task units, both models, 6 repetitions each (576 runs)."
+  },
+  "computer-use-linux": {
+   "tools": [
+    "computer-use-linux"
+   ],
+   "machine": "machine-d",
+   "container": false,
+   "reps": 6,
+   "results": "comparison-2026-12-v4/computer-use-linux",
+   "about": "computer-use-linux in KVM VMs, all 16 task units, both models, 6 repetitions each (192 runs)."
+  }
+ },
+ "analysis": {
+  "fixed": "Committed 22 December 2026 before any v4 run. The measures are v3's.",
+  "unit": "A task unit is a task, variant and browser as the rules' sets list them: 16 (8 apps, 4 Firefox, 4 Chromium). Results are per task unit, per tool and per model (Opus 5.6 and GPT-6.3 Astra), each task unit weighted once.",
+  "pass_rate": "Passes over runs per task unit, with a Wilson 95 % interval, for every pass rate shown. A difference between the tools on a task unit is stated only where the intervals do not overlap, and otherwise as within the noise.",
+  "time": "Wall time and time in tools over passed runs only, as medians with the range, per task unit, and only where a tool passed at least 3 runs of that unit with that model; otherwise its time is not shown. Failed runs' times are reported apart.",
+  "user": "The task's result and the user's own work are reported apart: user_work.kept where the task has the user working (Forgejo), with lost characters. no_view_change, desktop_input_to_user_window and cursor_moved_px are reported beside the result.",
+  "frames": "frames.first_small and frames.unchanged_after_input are reported per tool and task. They are flags, not failures.",
+  "export_fail": "Same prompt-requirement checks as v2: Forgejo extra changes, Thunderbird extra/wrong-room reply, file manager extra file/folder change, Calc closed/moved tab, extra app window opened in forms/files/Inkscape, trace river stopping short of photo bottom. Checked uniformly across all four tools and published with evidence.",
+  "exclusions": "Every excluded run is listed with why, and every completed non-excluded run is published, failures included.",
+  "headline_pass_rate": "Unweighted mean over the 16 task units per model (96 runs per model per tool, Wilson 95 % interval), plus splits by accessibility-friendly apps (10 units), image tasks (6 units), and browser (4 Firefox vs 4 Chromium).",
+  "headline_time": "Geometric mean, over task units where both tools passed at least 3 of 6 runs with that model, of each tool's median wall time of passed runs over hyprmasq's (and likewise for time in tools), with included and excluded units listed. computer-use-linux (KVM VM) is flagged apart from GPU-container ratios.",
+  "machines": "hyprmasq, Cua Driver and hypruse run on machine E in rootless GPU containers. computer-use-linux runs on machine D in 2 x 2-core KVM VMs, and its times are flagged as not directly comparable.",
+  "scope": {
+   "claims": "Scoped to Hyprland 0.57.2 with the Omarchy config on machine E (GPU containers) and machine D (KVM VMs for computer-use-linux).",
+   "against_cua": [
+    "6 of the 16 task units are image tasks (board drag-and-drop and river trace).",
+    "4 task units run in Firefox, where Cua Driver's foreground is refused and its browser tools do not apply.",
+    "Chromium starts without remote debugging."
+   ],
+   "for_cua": [
+    "In the nested Hyprland container, Cua Driver's screenshots of a hidden Chromium window stay fresh."
+   ]
+  },
+  "failure_attribution": {
+   "fixed": "Committed 22 December 2026 before any v4 run.",
+   "scope": "Each failed non-excluded run gets one verdict (tool_problem, model_mistake, unclear) from two independent non-series reviewers (Claude Fable 5.2 and GPT-6.1 Sol) with identical prompts and evidence citations; any disagreement becomes unclear with no tie-break."
+  }
+ },
+ "amendments": []
+}
