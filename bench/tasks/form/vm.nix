@@ -1,7 +1,7 @@
 # The form task's machine: the questionnaire in one of several UI toolkits. benchVariant, from default.nix, is the
-# number of its questions, 10 to 40, for the GTK 4 app, or TOOLKIT-N for the app of toolkits/TOOLKIT.nix with N
+# number of its questions, 6 to 40, for the GTK 4 app, or TOOLKIT-N for the app of toolkits/TOOLKIT.nix with N
 # questions; items.py has them. A variant that ends in -no-dropdowns, such as 25-no-dropdowns, asks no dropdowns:
-# the first N, 10 to 30, of the checkboxes, sliders and texts, which setup.py gives the app and check.py through
+# the first N, 6 to 30, of the checkboxes, sliders and texts, which setup.py gives the app and check.py through
 # $HYPRMASQ_FORM_KINDS.
 #
 # Every toolkit's app is the command hyprmasq-bench-form STATE-DIR COUNT [STATE-FD], which the launcher below
@@ -73,10 +73,10 @@ in
     {
       assertion =
         parts != null
-        && count >= 10
+        && count >= 6
         && count <= (if noDropdowns then 30 else 40)
         && builtins.pathExists file;
-      message = "the form task's variant is N or TOOLKIT-N, N from 10 to 40 and TOOLKIT one of toolkits/, or either with -no-dropdowns and N from 10 to 30, not \"${benchVariant}\"";
+      message = "the form task's variant is N or TOOLKIT-N, N from 6 to 40 and TOOLKIT one of toolkits/, or either with -no-dropdowns and N from 6 to 30, not \"${benchVariant}\"";
     }
   ];
 
