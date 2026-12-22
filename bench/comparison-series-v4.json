@@ -211,6 +211,17 @@
    },
    "time_factor": 1.0,
    "note": "Ryzen 5 5600X (6C/12T, 32 GiB) with 2 x 2-core KVM VMs for computer-use-linux, whose pointer needs the kernel's /dev/uinput, which a container cannot isolate from the host."
+  },
+  "machine-d-containers": {
+   "name": "machine D (Ryzen 5 5600X, host GPU, rootless nspawn containers)",
+   "options": "slots=4,cid=4300,lock=/tmp/vm.lock,bin=.cache/hyprmasq-bench/harness-v4/bin,label=5600X",
+   "workers": 4,
+   "max_concurrent": {
+    "codex": 2,
+    "claude": 2
+   },
+   "time_factor": 1.0,
+   "note": "Machine D's host GPU (Intel Arc A310, /dev/dri) passed into 4 unpinned rootless systemd-nspawn containers, as on machine E, after computer-use-linux had finished there."
   }
  },
  "concurrency": "hyprmasq, Cua Driver and hypruse run on machine E in 4 unpinned rootless GPU containers, at most 2 Codex and 2 Claude runs at once. computer-use-linux runs beside them on machine D in 2 x 2-core KVM VMs, one Codex and one Claude run at once.",
@@ -301,6 +312,21 @@
    "reps": 6,
    "results": "comparison-2026-12-v4/computer-use-linux",
    "about": "computer-use-linux in KVM VMs, all 16 task units, both models, 6 repetitions each (192 runs)."
+  },
+  "main-round-6": {
+   "tools": [
+    "cua",
+    "hyprmasq",
+    "hypruse"
+   ],
+   "machine": "machine-d-containers",
+   "container": true,
+   "reps": 6,
+   "results": "comparison-2026-12-v4/main-round-6",
+   "about": "Round 6 of main (96 runs) on machine D, as other work kept loading machine E. The three container tools share a machine within every round. Pooled with rounds 1 to 5.",
+   "rounds": [
+    6
+   ]
   }
  },
  "analysis": {
@@ -331,5 +357,14 @@
    "scope": "Each failed non-excluded run gets one verdict (tool_problem, model_mistake, unclear) from two independent non-series reviewers (Claude Fable 5.2 and GPT-6.1 Sol) with identical prompts and evidence citations; any disagreement becomes unclear with no tie-break."
   }
  },
- "amendments": []
+ "amendments": [
+  {
+   "date": "2026-12-22",
+   "what": "Before round 2 of main: a container run whose host_load.max_load1 is above 5 shared its host with work outside the series and runs again, whatever its result, logged as other_load. The series' own 4 containers reach at most 3.2 on machine E. Another project's builds and browser tests loaded machine E from 04:52 on, first during round 1's 16 hypruse runs in Firefox and Chromium (max_load1 5.5 to 10.7). Each pass of a round waits for a quiet machine."
+  },
+  {
+   "date": "2026-12-22",
+   "what": "Before round 6 of main: round 6 runs whole on machine D as main-round-6, as machine E did not stay quiet: 73 runs of rounds 1 to 4 had been excluded for its load by then. All three container tools run round 6 there, so each round compares them on one machine."
+  }
+ ]
 }
