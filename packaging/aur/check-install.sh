@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # check-install.sh USERLAND TOOLS [--smoke], as root in a disposable Arch container. Install from the AUR
 # or, on a PR, from the two packages the packages job built. Leave Arch snapshot checks independent of
-# Omarchy's own packages, whose pkgrel need not exist in the Arch archive.
+# Omarchy's own packages, whose pkgrel need not exist in the Arch archive. Exits 75 when the channel cannot
+# install its own Hyprland, which says nothing about hyprmasq.
 set -euo pipefail
 userland=$1
 tools=$2
@@ -41,7 +42,15 @@ retry pacman -Syyuu --noconfirm
 retry pacman -S --noconfirm --needed base-devel git sudo python
 if [[ $userland == omarchy-*-pkgs ]]; then
   # An explicit repository prevents a missing package from silently falling back to extra.
-  retry pacman -S --noconfirm omarchy/hyprland omarchy/aquamarine
+  targets=(omarchy/hyprland omarchy/aquamarine)
+  # The mirror can serve a library's new soname before Omarchy rebuilds its packages against it.
+  if ! out=$(LC_ALL=C pacman -Sp --noconfirm "${targets[@]}" 2>&1) &&
+    grep -q 'could not satisfy dependencies' <<<"$out"; then
+    echo "$out" >&2
+    echo "check-install.sh: $userland cannot install its own Hyprland, so hyprmasq was not checked" >&2
+    exit 75
+  fi
+  retry pacman -S --noconfirm "${targets[@]}"
 fi
 # makepkg refuses to run as root.
 id builder > /dev/null 2>&1 || useradd -m builder
