@@ -853,9 +853,17 @@ jobs:
         env:
           PR_PACKAGES: ${{ github.event_name == 'pull_request' && '/tmp/smoke-packages' || '' }}
         run: |
-          packaging/aur/check-install.sh ${{ matrix.check.userland }} ${{ matrix.check.tools }} ${{ matrix.check.smoke && '--smoke' || '' }}
+          status=0
+          packaging/aur/check-install.sh ${{ matrix.check.userland }} ${{ matrix.check.tools }} ${{ matrix.check.smoke && '--smoke' || '' }} || status=$?
+          if [[ $status == 75 ]]; then
+            echo "channel=broken" >> "$GITHUB_OUTPUT"
+            echo "::warning::${{ matrix.check.userland }} cannot install its own Hyprland, so hyprmasq was not checked"
+          fi
+          exit "$status"
       - name: Open an issue
-        if: github.event_name != 'pull_request' && steps.install.outcome == 'failure' && github.repository == env.PUBLISHER
+        if: >-
+          github.event_name != 'pull_request' && steps.install.outcome == 'failure' &&
+          steps.install.outputs.channel != 'broken' && github.repository == env.PUBLISHER
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

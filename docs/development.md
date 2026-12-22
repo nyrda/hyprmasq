@@ -457,8 +457,14 @@ screenshot. The active workspace must stay put. PRs run this check with
 their own prebuilt packages on the three Omarchy channels.
 
 Run the workflow by hand with `install` set for the full daily matrix. A
-scheduled failure opens one issue per environment and tools package. To
-reproduce one job locally from the repository root on a machine with KVM,
+scheduled failure opens one issue per environment and tools package. The
+exception is a channel that cannot install its own Hyprland, for example when
+its mirror has a library's new version before Omarchy rebuilds Aquamarine
+against it. The script then exits with status 75 before it installs hyprmasq,
+and the job shows a warning and opens no issue. The next scheduled run checks
+the channel again.
+
+To reproduce one job locally from the repository root on a machine with KVM,
 run:
 
 ```sh
