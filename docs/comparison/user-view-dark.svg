@@ -26,38 +26,38 @@
 <text x="36" y="172.5" class="t" font-size="13" font-weight="600">Cua Driver</text>
 <text x="36" y="186.5" class="m" font-size="10.5">background first</text>
 <rect x="186" y="169" width="108" height="10" class="out" rx="2"/>
-<path d="M186 169H244.7Q247.7 169 247.7 172V176Q247.7 179 244.7 179H186Z" class="s1"/>
-<text x="302" y="178.5" class="t" font-size="12.5">92 of 161</text>
+<path d="M186 169H238.5Q241.5 169 241.5 172V176Q241.5 179 238.5 179H186Z" class="s1"/>
+<text x="302" y="178.5" class="t" font-size="12.5">94 of 183</text>
 <rect x="409.3" y="169" width="108" height="10" class="out" rx="2"/>
-<path d="M409.3 169H466.3Q469.3 169 469.3 172V176Q469.3 179 466.3 179H409.3Z" class="s1"/>
-<text x="525.3" y="178.5" class="t" font-size="12.5">23 s</text>
+<path d="M409.3 169H475.1Q478.1 169 478.1 172V176Q478.1 179 475.1 179H409.3Z" class="s1"/>
+<text x="525.3" y="178.5" class="t" font-size="12.5">11 s</text>
 <rect x="632.7" y="169" width="108" height="10" class="out" rx="2"/>
-<path d="M632.7 169H656.7Q659.7 169 659.7 172V176Q659.7 179 656.7 179H632.7Z" class="s1"/>
-<text x="748.7" y="178.5" class="t" font-size="12.5">3 of 12</text>
+<path d="M632.7 169H710.7Q713.7 169 713.7 172V176Q713.7 179 710.7 179H632.7Z" class="s1"/>
+<text x="748.7" y="178.5" class="t" font-size="12.5">9 of 12</text>
 <line x1="24" y1="194" x2="856" y2="194" class="grid"/>
 <rect x="24" y="201" width="4" height="26" class="s3" rx="2"/>
 <text x="36" y="212.5" class="t" font-size="13" font-weight="600">hypruse</text>
 <text x="36" y="226.5" class="m" font-size="10.5">pointer in the foreground</text>
 <rect x="186" y="209" width="108" height="10" class="out" rx="2"/>
-<path d="M186 209H277.7Q280.7 209 280.7 212V216Q280.7 219 277.7 219H186Z" class="s3"/>
-<text x="302" y="218.5" class="t" font-size="12.5">164 of 187</text>
+<path d="M186 209H247.7Q250.7 209 250.7 212V216Q250.7 219 247.7 219H186Z" class="s3"/>
+<text x="302" y="218.5" class="t" font-size="12.5">115 of 192</text>
 <rect x="409.3" y="209" width="108" height="10" class="out" rx="2"/>
 <path d="M409.3 209H514.3Q517.3 209 517.3 212V216Q517.3 219 514.3 219H409.3Z" class="s3"/>
-<text x="525.3" y="218.5" class="t" font-size="12.5">41 s</text>
+<text x="525.3" y="218.5" class="t" font-size="12.5">17 s</text>
 <rect x="632.7" y="209" width="108" height="10" class="out" rx="2"/>
-<path d="M632.7 209H674.7Q677.7 209 677.7 212V216Q677.7 219 674.7 219H632.7Z" class="s3"/>
-<text x="748.7" y="218.5" class="t" font-size="12.5">5 of 12</text>
+<path d="M632.7 209H692.7Q695.7 209 695.7 212V216Q695.7 219 692.7 219H632.7Z" class="s3"/>
+<text x="748.7" y="218.5" class="t" font-size="12.5">7 of 12</text>
 <line x1="24" y1="234" x2="856" y2="234" class="grid"/>
 <rect x="24" y="241" width="4" height="26" class="s4" rx="2"/>
 <text x="36" y="252.5" class="t" font-size="13" font-weight="600">computer-use-linux</text>
 <text x="36" y="266.5" class="m" font-size="10.5">pointer in the foreground</text>
 <rect x="186" y="249" width="108" height="10" class="out" rx="2"/>
-<path d="M186 249H261.2Q264.2 249 264.2 252V256Q264.2 259 261.2 259H186Z" class="s4"/>
-<text x="302" y="258.5" class="t" font-size="12.5">131 of 181</text>
+<path d="M186 249H246Q249 249 249 252V256Q249 259 246 259H186Z" class="s4"/>
+<text x="302" y="258.5" class="t" font-size="12.5">112 of 192</text>
 <rect x="409.3" y="249" width="108" height="10" class="out" rx="2"/>
-<path d="M409.3 249H494Q497 249 497 252V256Q497 259 494 259H409.3Z" class="s4"/>
-<text x="525.3" y="258.5" class="t" font-size="12.5">33 s</text>
+<path d="M409.3 249H514Q517 249 517 252V256Q517 259 514 259H409.3Z" class="s4"/>
+<text x="525.3" y="258.5" class="t" font-size="12.5">17 s</text>
 <rect x="632.7" y="249" width="108" height="10" class="out" rx="2"/>
-<path d="M632.7 249H674.7Q677.7 249 677.7 252V256Q677.7 259 674.7 259H632.7Z" class="s4"/>
-<text x="748.7" y="258.5" class="t" font-size="12.5">5 of 12</text>
+<path d="M632.7 249H719.7Q722.7 249 722.7 252V256Q722.7 259 719.7 259H632.7Z" class="s4"/>
+<text x="748.7" y="258.5" class="t" font-size="12.5">10 of 12</text>
 </svg>

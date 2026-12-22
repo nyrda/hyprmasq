@@ -29,7 +29,7 @@ KVM VMs because on Hyprland its pointer uses kernel `/dev/uinput`.
 - **Runs passed:** computer-use-linux and hypruse passed all 192 runs, hyprmasq 190/192 (94/96 Astra, 96/96 Opus) and
   Cua Driver 183/192 (88/96 Astra, 95/96 Opus). The intervals of all four overlap with Opus, and with Astra only Cua
   Driver's falls below those of computer-use-linux and hypruse, by a hair.
-- **Time and cost:** the other container tools took **1.3–2.0×** as long (hypruse `1.31–1.61×`, Cua Driver
+- **Time and cost:** the other container tools took **1.3–1.9×** as long (hypruse `1.31–1.61×`, Cua Driver
   `1.63–1.95×`), and `computer-use-linux` **1.5–1.8×** in KVM VMs against hyprmasq in containers, at **1.4–4.1×** the
   cost (`$0.16` Astra / `$0.23` Opus median for hyprmasq vs `$0.22–$0.37` / `$0.47–$0.86`).
 
@@ -45,9 +45,9 @@ defect. Every agent was told foreground input and focus changes were allowed whe
 - **Cua Driver** has background routes and falls back to the foreground where an app refuses them. Since 0.77 its
   default tools reach only windows that are on screen, so it ran with its full tool list (`--legacy-mcp`).
 - **hypruse** runs in its default automatic background mode, sending keys, accessibility clicks and, since 0.17,
-  scrolls in the background while refusing the pointer there (falling back via `background=false` or `focus_window`). It also offers a strict
-  `HYPRUSE_BACKGROUND=1` mode that refuses its own foreground and pointer actions to avoid stealing focus (launched
-  apps can still take focus), at the cost of not being able to perform pointer-only tasks.
+  scrolls in the background while refusing the pointer there (falling back via `background=false` or `focus_window`). It
+  also offers a strict `HYPRUSE_BACKGROUND=1` mode that refuses its own foreground and pointer actions to avoid stealing
+  focus (launched apps can still take focus), at the cost of not being able to perform pointer-only tasks.
 - **computer-use-linux** has an opt-in Hyprland background mode (`COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1`) for
   screenshots (`grim -T`) and keys (`sendkeystate`), which the benchmark enabled, plus AT-SPI element actions. Its
   pointer is the user's own via `/dev/uinput`.
@@ -113,7 +113,7 @@ during the 6 s pause between lines.
 ## Why runs failed
 
 Two independent reviewers (Claude Fable 5.2 and GPT-6.1 Sol) read every failed run of the 768 runs above without
-seeing each other's verdict or any pass rate, agreeing on **44 of 49** failures (5 disagreements became `unclear`).
+seeing each other's verdict or any pass rate, agreeing on **10 of 11** failures (the disagreement became `unclear`).
 
 <!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium,v4-failures attribution -->
 <picture>
@@ -122,30 +122,22 @@ seeing each other's verdict or any pass rate, agreeing on **44 of 49** failures 
 </picture>
 <!-- /render -->
 
-No failure of hyprmasq, hypruse or computer-use-linux was traced to the tool under the review rubric. Firefox's HTML5
-drag-and-drop board accounts for 12 of Cua Driver's 19 tool problems, Qt dropdown clicks for 6 and Thunderbird's account
-form for the last.
+hypruse and computer-use-linux had no failure, and hyprmasq's two were the model's mistakes under the review rubric.
+Firefox's HTML5 drag-and-drop board accounts for 6 of Cua Driver's 7 tool problems.
 
 <details><summary>Each tool's failures</summary>
 
-- **hyprmasq (2/192 failed, both model mistakes):** Opus drew Chromium's river trace off the waterline twice, and
-  hyprmasq drew each stroke where Opus asked. Sol passed 96/96.
-- **computer-use-linux (11/192 failed, all model mistakes):** Opus had 10 river-trace drifts using straight-segment
-  drags (6 Chromium, 4 Firefox) and 1 Qt dropdown run where AT-SPI toggles on the list items never committed the combo
-  boxes. Sol passed 96/96.
-- **hypruse (5/192 failed, all model mistakes):** Opus gave up on Forgejo's file upload after its picker interrupted the
-  user's typing, left Inkscape's drawing unsaved, dropped one Chromium board label 24 px off its part and drew Chromium's
-  river trace off the waterline. Sol put one Firefox board label on the fan headers beside its part. Firefox's HTML5
-  drag-and-drop board, all 8 tool problems of hypruse 0.15.1, passed 12/12 with 0.16.0's paced drags.
-- **Cua Driver (31/192 failed: 19 tool problems, 7 model mistakes, 5 unclear):** 12 tool problems are Firefox's HTML5
-  drag-and-drop board (0/12, background drags reported as sent without moving a label while foreground routes were
-  refused), 6 are Sol on the Qt form with dropdowns (0/6), where clicking closed combo-box items by accessibility token
-  returned `selected: true` without committing (Opus's 3 failed Qt runs did the same and split the reviewers), and 1 is
-  Opus on Thunderbird, where typing into the account form's elements reported success while the fields stayed empty and
-  the foreground was refused (a second such run split the reviewers). The 7 model mistakes are 4 river-trace drifts (3
-  Opus in Firefox, 1 Sol in Chromium), 1 Firefox board label dropped on no part (Sol), and 2 Forgejo runs where Opus
-  stopped to ask for permission after the browser tools refused to attach, with a working typing route untried. A
-  third such Forgejo run, whose read-back did not show the text it had typed, split the reviewers.
+- **hyprmasq (2/192 failed, both model mistakes):** in Thunderbird, Astra replied with room 1.12 where the mail says
+  4.12. It read the number off a screenshot of the whole 1920×1080 window, which hyprmasq scales to 1280×720. In its
+  other four runs Astra zoomed into the line first and read it right, and Opus read it right in all six.
+- **Cua Driver (9/192 failed: 7 tool problems, 1 model mistake, 1 unclear):** 6 tool problems are Firefox's HTML5
+  drag-and-drop board (5 Astra, 1 Opus), where background drags were reported as sent without moving a label while the
+  foreground was refused as busy. The seventh is Astra in the file manager, where a failed foreground drag left the
+  desktop in a drag that blocked further input to it. The model mistake is Astra on Forgejo, which stopped at the consent
+  page to ask for permission. The reviewers split on the sixth Astra run of the board. The 5 board runs in Firefox that
+  Opus passed count as passed, though no drag worked in the user's Firefox window: Opus opened the page in Chromium (3)
+  or in a second Firefox on X11 (2) and placed the labels there.
+- **hypruse and computer-use-linux (0/192 failed).**
 
 </details>
 

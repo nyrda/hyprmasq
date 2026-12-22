@@ -1879,7 +1879,7 @@ def scorecard_figure(data):
             body.line(at(low), cy, at(high), cy, "whisker")
             body.circle(at(ok / len(ours)), cy, 4.5, "dot")
             body.text(axis_x + axis_w + 14, cy + 4.5, f"{100 * ok / len(ours):.0f} %", size=13)
-            body.text(axis_x + axis_w + 51, cy + 4.5, f"{ok}/{len(ours)}", cls="m", size=11)
+            body.text(axis_x + axis_w + 57, cy + 4.5, f"{ok}/{len(ours)}", cls="m", size=11)
             view = sum(bool(r["no_view_change"]) for r in ours)
             body.rect(view_x, cy - 4, view_w, 8, "out", rx=2)
             body.rect(view_x, cy - 4, view_w * view / len(ours), 8, "pass", rx=2)
