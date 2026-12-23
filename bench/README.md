@@ -1352,15 +1352,18 @@ user's workspace, errors from input that closed its window and wait timeouts. It
 | --- | --- |
 | `wait_s` | The wait for the window to settle, as each result's `wait.elapsed_ms` gives it. |
 | `watch_s` | The watch for a second redraw and new windows after the wait, after a click, drag, key, hold or line break: the 500 ms that the `act` tool's description in the log names, or the watch's own time when the result says `drew again, settled … later`. When a redraw in the watch makes the result one wait, after a first wait without a redraw, `wait_s` holds the watch, and only the grace for new windows that is left over counts here; after a wait that timed out, nothing does. |
-| `input_s` | The sender's pacing of the actions it sent, pauses aside: the gaps, holds and typed keys of `tools/hyprmasq-input.c` (15 ms a typed key), the time of a `hold` action, the 300 ms from a click to the keys after it, and at least 150 ms for the window's answer to a click that more actions follow. |
+| `input_s` | The sender's pacing of the actions it sent, pauses aside: the gaps, holds and typed keys of `tools/hyprmasq-input.c` (15 ms a typed key), the time of a `hold` action, the 300 ms from a click to the keys after it in the builds that gave them to every app, and at least 150 ms for the window's answer to a click that more actions follow. |
 | `pause_s` | The pause actions the agent added. |
 | `rest_s` | The rest of the calls' time, not clamped. |
 
 The rest is what hyprmasq does beyond these waits: capturing and comparing images, checking targets that moved, the
 shots of new windows and of the window that a closed one came from with their own waits, a click's answer beyond its
-least, the sender's start and round trips, the locks and the transport. The results do not time these apart, so the
+least, the 300 ms that newer builds leave between a click and keys in browsers, the sender's start and round trips, the locks and the transport. The results do not time these apart, so the
 rest stays one number. The pacing is the least the sender needs: the logs do not record the keymap, so a key that it
 reaches with Shift lacks its 10 ms, and a character typed through Compose its further keys.
+
+A page scroll of a whole page shortens the watch of newer builds by its own time, which the log does not tell apart. The
+split counts the whole watch for it, so up to 500 ms of such a call stand in `watch_s` that belong in `rest_s`.
 
 Claude Code results have no structured content, so the analysis reads their summaries. The text gives no time
 for a wait that the window's closing ended, so that time stays in the rest. Unparseable delivery, wait or watch
@@ -1596,8 +1599,10 @@ targets in a column that scrolls. The questions take turns among four kinds, fro
 | text | Type the text it shows, such as `QX-7731-B` | an entry; spaces around the text do not count |
 | dropdown | Choose the option it names, among four to twelve | a dropdown that starts at "Choose…" |
 
-The task's variants are the number of questions, from 10 to 40, the first that many of the 40 in `items.py`: 25 by
-default, which is the benchmark's, 10 for a quick probe. A variant `N` runs the GTK 4 app, and `TOOLKIT-N` the app of
+The task's variants are the number of questions, from 6 to 40, the first that many of the 40 in `items.py`: 25 by
+default, which is the benchmark's, 10 for a quick probe. The variants `6` and `qt-6` ask six questions, of every kind,
+which fit on the 1920×1080 screen with Submit, as most dialogs do: nothing scrolls. Beside the 25 questions, which
+take four or five screens, they tell what scrolling costs a tool. A variant `N` runs the GTK 4 app, and `TOOLKIT-N` the app of
 `toolkits/TOOLKIT.nix`, such as `qt-25`. Each toolkit's app is the same questionnaire, with the same questions,
 records and state, and `check.py` grades them alike. Toolkits draw, scroll, open popups and take input in their own
 ways, which is what the questionnaire in several of them tests. The questions, their order and their starting values are the

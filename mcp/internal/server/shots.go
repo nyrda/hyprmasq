@@ -188,6 +188,8 @@ type shotStore struct {
 	all *list.List
 	// The last shot of the whole window that a result gave the session, by window.
 	last map[string]string
+	// The one shot that the store ever took of a window, or "" once it took another, by window.
+	sole map[string]string
 	// The detail images whose pixels are in memory, oldest first, and the writes of the others to their files.
 	resident []residentDetail
 	spills   *spiller
@@ -215,7 +217,7 @@ type residentDetail struct {
 }
 
 func newShotStore() *shotStore {
-	st := &shotStore{byID: map[string]storedShot{}, byWindow: map[string]*list.List{}, all: list.New(), last: map[string]string{}, spills: newSpiller(),
+	st := &shotStore{byID: map[string]storedShot{}, byWindow: map[string]*list.List{}, all: list.New(), last: map[string]string{}, sole: map[string]string{}, spills: newSpiller(),
 		dropped: map[string]shotIdentity{}}
 	// A spill file that is written adds to the files of the shots.
 	st.spills.written = func() {
@@ -250,6 +252,13 @@ func (st *shotStore) lastOf(window, stableID string) *shot {
 		return s
 	}
 	return nil
+}
+
+// soleShot returns the id of the window's shot when there has been only one, zooms included, or "".
+func (st *shotStore) soleShot(window string) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.sole[window]
 }
 
 func (st *shotStore) newID() string {
@@ -313,6 +322,11 @@ func (st *shotStore) add(sh *shot) {
 	if l == nil {
 		l = list.New()
 		st.byWindow[sh.Window] = l
+	}
+	if _, seen := st.sole[sh.Window]; seen {
+		st.sole[sh.Window] = ""
+	} else {
+		st.sole[sh.Window] = sh.ID
 	}
 	st.byID[sh.ID] = storedShot{inWindow: l.PushFront(sh), inAll: st.all.PushFront(sh)}
 	if sh.Detail != nil && sh.Detail.inMemory() {

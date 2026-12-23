@@ -1,5 +1,6 @@
 """The questionnaire's 40 questions, for the app (form.py) and the grade (check.py). A run asks the first N of them,
-N the task's variant, from 10 to 40. The kinds take turns, so that every N asks each about as often.
+N the task's variant, from 6 to 40. The kinds take turns, so that every N asks each about as often. The first 6 ask
+every kind and fit on one screen with Submit.
 
 Each question says what its answer is. Nothing is to be worked out or looked up: the task measures how fast an agent
 gets through a chore of input, not what it knows.
@@ -13,7 +14,7 @@ gets through a chore of input, not what it knows.
 
 import os
 
-MIN_ITEMS, MAX_ITEMS, DEFAULT_ITEMS = 10, 40, 25
+MIN_ITEMS, MAX_ITEMS, DEFAULT_ITEMS = 6, 40, 25
 PLACEHOLDER = "Choose…"
 
 CHECKBOXES = [

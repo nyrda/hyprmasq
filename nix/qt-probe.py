@@ -8,15 +8,19 @@ dropdown of the planets at 20,170 200×30, whose list opens in a popup. Qt draws
 VM, and commits a frame only while the window is exposed: not while the compositor tells it that it is suspended, nor
 from 100 ms after it asked for a frame callback that has not come until that callback comes.
 
+With HYPRMASQ_QT_PROBE_ENGINE set, it loads Qt WebEngine when the check box is first checked, as an app does that shows
+a page only on demand. It logs "engine" once it has.
+
 It logs to stdout after a CLOCK_MONOTONIC timestamp in milliseconds: "configured W H suspended" or "configured W H
 shown" for each xdg_toplevel configure that Qt applies, which it reads from Qt's own log, "exposed 1" or "exposed 0"
 when Qt exposes the window or stops, and "checked 0|1", "slider N", "text T" and "choice C" for each change of a
-widget. Qt's other messages go to stderr.
+widget, and "focused line" when the line edit gets the keyboard focus. Qt's other messages go to stderr.
 
 With --scroll before TITLE it instead shows a fixed check box above 200 rows.
 It logs "scroll VALUE VIEWPORT TOTAL ROW_STEP" in logical pixels when the page moves.
 """
 
+import os
 import re
 import sys
 import time
@@ -41,6 +45,21 @@ def message(kind, context, text):
             say(f"configured {width} {height} {'suspended' if suspended == 'true' else 'shown'}")
         return
     print(f"{context.category}: {text}", file=sys.stderr, flush=True)
+
+
+class Line(QLineEdit):
+    """A line edit that logs when it gets the focus."""
+
+    def focusInEvent(self, event):
+        say("focused line")
+        super().focusInEvent(event)
+
+
+def load_engine(checked):
+    if checked and "PySide6.QtWebEngineCore" not in sys.modules:
+        import PySide6.QtWebEngineCore  # noqa: F401
+
+        say("engine")
 
 
 class Exposure(QObject):
@@ -98,11 +117,13 @@ def main():
     check = QCheckBox("Amber", page)
     check.setGeometry(20, 20, 160, 30)
     check.toggled.connect(lambda checked: say(f"checked {int(checked)}"))
+    if os.environ.get("HYPRMASQ_QT_PROBE_ENGINE"):
+        check.toggled.connect(load_engine)
     slider = QSlider(Qt.Orientation.Horizontal, page)
     slider.setRange(0, 50)
     slider.setGeometry(20, 70, 300, 30)
     slider.valueChanged.connect(lambda value: say(f"slider {value}"))
-    line = QLineEdit(page)
+    line = Line(page)
     line.setGeometry(20, 120, 300, 30)
     line.textChanged.connect(lambda text: say(f"text {text}"))
     dropdown = QComboBox(page)

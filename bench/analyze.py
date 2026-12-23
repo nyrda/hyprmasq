@@ -21,12 +21,12 @@ The time of the act calls, in seconds, split into what the results and the sende
 - wait_s: the wait for the window to settle, as each result reports it.
 - watch_s: the watch for a second redraw and for new windows after the wait, which input that can open a window
   gets: the time the act tool's description gives it, 500 ms, or longer when the result says the window drew again. In
-  runs whose description says that a longer quiet_ms counts towards it, it is shorter by what the call watched already:
-  quiet_ms above its default, and pauses that end the batch, which leave 200 ms.
+  the runs of builds since the longer drags, see build(), it is shorter by what the call watched already: quiet_ms above
+  its default, and pauses that end the batch, which leave 200 ms.
   When a redraw in the watch made the result one wait, after a first wait without redraw or ending in a timeout, the
   wait has that time.
 - input_s: the sender's pacing of the actions sent, without pauses: gaps, holds, typing at 15 ms a key, the 300 ms
-  from a click to the keys after it, and at least 150 ms for the window's answer to a click. A hold action's time is
+  from a click to the keys after it, and at least 60 ms for the window's answer to a click, 150 ms in older builds. A hold action's time is
   input too: the keys are down for it.
 - rest_s: the rest of the calls' time, not clamped: the captures and their comparison, the check of targets, the
   shots of new windows and of the window a closed one came from with their waits, a click's answer beyond its
@@ -38,6 +38,7 @@ import math
 import os
 import re
 import sys
+import typing
 
 import report
 
@@ -62,14 +63,28 @@ WHEEL_GAP_MS = 20
 MOTION_PRESS_MS, DRAG_HOLD_MS, DRAG_STEP_MS, DRAG_STEP_PX, DRAG_MIN_STEPS, DRAG_MAX_STEPS = 30, 50, 10, 20, 21, 2000
 # The steps of a look, and those between the samples that act takes of a path along a spline.
 LOOK_STEP_PX = SPLINE_STEP_PX = 10
-# The steps of a drag, and of every path in the runs of builds before the longer ones, see trims_waits.
+# The steps of a drag, and of every path in the runs of builds before the longer ones, see build().
 OLD_DRAG_STEP_PX = 10
 # What a wait's quiet time has to be above to count towards the watch, and the least that pauses at the end leave of it.
 QUIET_MS, PAUSED_WATCH_MS = 200, 200
+# From a click to the keys after it. GTK 4 and Qt apps get them without this time, which a run's log does not tell apart
+# from the others, so the runs of builds that do so count none.
 CLICK_SETTLE_MS = 300
-# A click that more actions follow waits for the window's answer: for a redraw up to 150 ms and then
-# for 150 ms of quiet, so at least 150 ms.
-ANSWER_MS = 150
+# A click that more actions follow waits for the window's answer: for a redraw up to 150 ms and then for 60 ms of quiet,
+# so at least that long. The builds before waited for 150 ms of quiet.
+ANSWER_MS, OLD_ANSWER_MS = 60, 150
+
+
+class Build(typing.NamedTuple):
+    """How the build that ran a run paces its input, and whether what a call watched already shortens its watch."""
+
+    trims_watch: bool = True
+    drag_px: int = DRAG_STEP_PX
+    answer_ms: int = ANSWER_MS
+    settle_ms: int = 0
+
+
+OLD_BUILD = Build(False, OLD_DRAG_STEP_PX, OLD_ANSWER_MS, CLICK_SETTLE_MS)
 
 
 def events(run_dir, offset):
@@ -85,9 +100,9 @@ def events(run_dir, offset):
     return out
 
 
-def sender_steps(actions, drag_px=DRAG_STEP_PX):
+def sender_steps(actions, drag_px=DRAG_STEP_PX, settle_ms=0):
     """The sender's steps of a batch, as act's translateBatch makes them: a click, drag or path with a button that more
-    actions follow gets a sync after it, which lasts until keys or text come CLICK_SETTLE_MS after it.
+    actions follow gets a sync after it, which lasts until keys or text come settle_ms after it.
     drag_px is the step of the build's straight paths."""
     steps, sync, since = [], None, 0
     for i, a in enumerate(actions):
@@ -139,7 +154,7 @@ def sender_steps(actions, drag_px=DRAG_STEP_PX):
             if sync is not None:
                 since += ACTION_GAP_MS
                 if step[0] in ("text", "keys", "hold"):
-                    steps[sync][1] = max(0, CLICK_SETTLE_MS - since + ACTION_GAP_MS)
+                    steps[sync][1] = max(0, settle_ms - since + ACTION_GAP_MS)
                     sync = None
                 elif step[0] == "sleep":
                     since += step[1]
@@ -150,10 +165,10 @@ def sender_steps(actions, drag_px=DRAG_STEP_PX):
     return steps
 
 
-def pacing(actions, drag_px=DRAG_STEP_PX):
+def pacing(actions, build=Build()):
     """The least time in ms that the sender takes for the actions at its pace, without the pauses, and the pauses.
     A click waits for the window's answer before the actions after it."""
-    steps = sender_steps(actions, drag_px)
+    steps = sender_steps(actions, build.drag_px, build.settle_ms)
     paced = pauses = 0
     for i, step in enumerate(steps):
         verb = step[0]
@@ -162,7 +177,7 @@ def pacing(actions, drag_px=DRAG_STEP_PX):
         if i:
             # A sync takes the place of the gap after the click: the next action comes when both have passed.
             prev = steps[i - 1]
-            paced += max(ACTION_GAP_MS, prev[1], ANSWER_MS) if prev[0] == "sync" else ACTION_GAP_MS
+            paced += max(ACTION_GAP_MS, prev[1], build.answer_ms) if prev[0] == "sync" else ACTION_GAP_MS
         if verb == "click":
             paced += step[1] * CLICK_HOLD_MS + (step[1] - 1) * CLICK_GAP_MS + (CHORD_MOD_MS if step[2] else 0)
         elif verb == "drag":
@@ -229,11 +244,14 @@ def act_tool(tap):
     raise ValueError("Missing act tool description in MCP log")
 
 
-def trims_waits(tap):
-    """Whether the run's build is one whose watch is shorter by what the call watched already, as its act tool's
-    description says, and whose straight paths take steps of DRAG_STEP_PX, which came with it."""
-    return any(tool.get("name") == "act" and "a longer quiet_ms counts towards" in json.dumps(tool)
-               for entry in tap for tool in ((entry.get("msg") or {}).get("result") or {}).get("tools") or [])
+def build(tap):
+    """The Build of a run, by its act tool's description."""
+    text = "".join(json.dumps(tool) for entry in tap for tool in ((entry.get("msg") or {}).get("result") or {}).get("tools") or []
+                   if tool.get("name") == "act")
+    if "also for a page, a mail or a dialog that loads" in text:
+        return Build() if "until the application has moved the focus" in text else Build(settle_ms=CLICK_SETTLE_MS)
+    # The longer drags came with a watch that a longer quiet_ms shortens.
+    return Build(answer_ms=OLD_ANSWER_MS, settle_ms=CLICK_SETTLE_MS) if "a longer quiet_ms counts towards" in text else OLD_BUILD
 
 
 def watch_left(watch_ms, actions, settings):
@@ -247,9 +265,9 @@ def watch_left(watch_ms, actions, settings):
     return max(0, left - max(0, settings.get("quiet_ms", QUIET_MS) - QUIET_MS))
 
 
-def split(call, a, structured, watch_ms, trims=False):
-    """The seconds of an act call: its wait, its watch, the sender's pacing, the pauses and the rest. trims tells of
-    which builds the run's is, see trims_waits."""
+def split(call, a, structured, watch_ms, by=OLD_BUILD):
+    """The seconds of an act call: its wait, its watch, the sender's pacing, the pauses and the rest. by is
+    the build that ran it."""
     actions = report.named_actions(a)
     wait = structured.get("wait") or {}
     if structured:
@@ -325,11 +343,11 @@ def split(call, a, structured, watch_ms, trims=False):
         # Only the last wait, which the grace follows, can hold part of it.
         if final >= expect + settings.get("quiet_ms", 200):
             watched = max(0, watched - (final - expect))
-        elif trims and delivered == len(actions) and settled:
+        elif by.trims_watch and delivered == len(actions) and settled:
             watched = watch_left(watched, actions, settings)
     elif watched:
         watched = max(watched, again)
-    paced, pauses = pacing(sent, DRAG_STEP_PX if trims else OLD_DRAG_STEP_PX)
+    paced, pauses = pacing(sent, by)
     # The grace ends at the latest 250 ms before the call's deadline, which a short deadline_ms brings forward, and
     # starts after at least the input and the wait.
     if watched and not again:
@@ -355,7 +373,7 @@ def analyze(run_dir):
             started[msg.get("id")] = entry["t"]
         elif entry["dir"] == "response" and msg.get("id") in started:
             structured[started.pop(msg["id"])] = (msg.get("result") or {}).get("structuredContent") or {}
-    watch_ms, trims = act_tool(tap), trims_waits(tap)
+    watch_ms, by = act_tool(tap), build(tap)
 
     wait_acts = pause_ms = overrides = closing_errors = timeouts = 0
     time = {"wait": 0.0, "watch": 0.0, "input": 0.0, "rest": 0.0}
@@ -371,7 +389,7 @@ def analyze(run_dir):
         overrides += bool(wait.get("quiet_ms") or wait.get("expect_ms"))
         closing_errors += "window_gone" in c["summary"] and "closed while" in c["summary"]
         timeouts += "timeout after" in c["summary"]
-        for part, seconds in split(c, a, structured.get(c["start"], {}), watch_ms, trims).items():
+        for part, seconds in split(c, a, structured.get(c["start"], {}), watch_ms, by).items():
             if part in time:
                 time[part] += seconds
 

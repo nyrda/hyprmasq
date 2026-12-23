@@ -65,7 +65,7 @@ with subtest("a held key repeats in a Qt 6, GTK 3 and Tk slider until it is let 
         pace_title = f"hm-k-{pace_kit}"
         pace_start = len(probe_events(pace_title))
         pace_acted = pace_agent.call("act", {"window": pace_window, "actions": [["hold", "left", 1500]], "capture": "none"})
-        assert pace_acted.data["actions"]["delivery"] == "complete" and "hold_disturbed" not in pace_acted.data["actions"], pace_acted
+        assert pace_acted.data["actions"]["delivery"] == "complete", pace_acted
         time.sleep(1)
         pace_moves = pace_steps(pace_title, pace_start, 500)
         assert [value for _, value in pace_moves] == list(range(499, 499 - len(pace_moves), -1)), (pace_kit, pace_moves)
@@ -81,7 +81,7 @@ with subtest("a held key repeats in a Qt 6, GTK 3 and Tk slider until it is let 
             pace_start = len(probe_events(pace_title))
             pace_value = pace_moves[-1][1]
             pace_acted = pace_agent.call("act", {"window": pace_window, "actions": [["hold", "left", 6500]], "capture": "none"})
-            assert pace_acted.data["actions"]["delivery"] == "complete" and "hold_disturbed" not in pace_acted.data["actions"], pace_acted
+            assert pace_acted.data["actions"]["delivery"] == "complete", pace_acted
             time.sleep(1)
             pace_moves = pace_steps(pace_title, pace_start, pace_value)
             assert [value for _, value in pace_moves] == list(range(pace_value - 1, pace_value - 1 - len(pace_moves), -1)), pace_moves

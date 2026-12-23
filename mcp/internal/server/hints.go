@@ -210,13 +210,6 @@ func focusReturnedHint(s *shotOut) string {
 		lookAt(s) + ": if it shows the result, go on; if it is unclear, verify the window's state before repeating the action."
 }
 
-// holdDisturbedHint explains a hold in a window that the user's focus reached meanwhile, which says nothing about how
-// long the app saw the key pressed, so the hint leaves that to the shot.
-func holdDisturbedHint(s *shotOut) string {
-	return "The user's focus came to this window or to another window of its app while the batch held a key, and the user's input there lets the key go, so the hold may have ended early. " +
-		lookAt(s) + ": if it shows the result, go on; if the hold fell short, hold again for what is missing."
-}
-
 // hintLateShortcut explains a shortcut that changed nothing in a window that shares its app's keyboard focus with the
 // user's window, see lateShortcutHint.
 const hintLateShortcut = "This app shares its keyboard focus between this window and the user's, which gets it back about 250 ms after a shortcut or function key, so one that the app handles later may not have run. " +
@@ -410,4 +403,31 @@ func sourceHint(src *sourceOut) string {
 // closedHint says that the target closed, and where the agent goes on.
 func closedHint(src *sourceOut) string {
 	return joinHints("The window closed.", sourceHint(src), "Any new windows are listed; call windows for the rest.")
+}
+
+// soleShotHint tells an agent whose call named no shot which one its coordinates were taken from, see soleShot. Without
+// a word, GPT-6.3 Astra left the shot out of its next call too, which was refused for the shots that it had by then.
+func soleShotHint(r *actRequest) string {
+	if r.shotMissing == nil || r.shotID == "" {
+		return ""
+	}
+	return fmt.Sprintf("The call named no shot, so its coordinates were taken as pixels of %s, the window's only shot until then. Give shot in every call with coordinates: the next one without it is refused.", r.shotID)
+}
+
+// endPauseMin is the least pause at the end of a batch that endPauseHint names.
+const endPauseMin = 500
+
+// endPauseHint tells what a pause at the end of a batch added to the call, once the window had settled.
+func endPauseHint(out *actOut, batch []action) string {
+	if out.Wait == nil || out.Wait.Ended != "quiet" || out.Actions == nil || out.Actions.Delivery != "complete" {
+		return ""
+	}
+	ms := 0
+	for i := len(batch) - 1; i >= 0 && batch[i].Kind == "pause"; i-- {
+		ms += batch[i].Ms
+	}
+	if ms < endPauseMin || ms == 0 || lastKind(batch) == "" {
+		return ""
+	}
+	return fmt.Sprintf("The pause at the end took %d ms of this call. Without it, act returns once the window has drawn the result and settled.", ms)
 }

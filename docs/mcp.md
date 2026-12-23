@@ -107,7 +107,9 @@ schema that offers both makes Gemini's API end most turns that call `act`
 with `MALFORMED_FUNCTION_CALL`, and the models write arrays anyway.
 
 The shot identifies its window, so `window` is optional when `shot` is given.
-Without a shot, give `window`. An unavailable shot is refused before input.
+Without a shot, give `window`. Coordinates need the shot they were read from,
+which `act` takes to be the window's only shot when there has been just one and
+the call names none. The result's `hint` then says so. An unavailable shot is refused before input.
 
 One `act` call:
 
@@ -120,8 +122,9 @@ One `act` call:
    nothing, and returns a fresh shot to read coordinates from.
 3. **Sends the input** through `hyprmasq-input`.
    After a click, or a path with a button, that more actions follow, it waits
-   for the window to answer before sending the rest, and keys after a click start at
-   least 300 ms after it. A click or a path with a button that comes after keys
+   for the window to answer, up to 150 ms for a redraw and then for 60 ms without one, before sending the rest. Keys
+   after a click start [at least 300 ms after it](#keys-after-a-click), except in
+   GTK 4 and Qt apps on Wayland. A click or a path with a button that comes after keys
    or text waits for the window's answer to them too. When the window then has
    a popup open that the press lies outside of, the press is
    [held back](#a-press-outside-an-open-popup).
@@ -334,7 +337,7 @@ page.
 | `shot` | required for coordinates | The shot the coordinates were read from. |
 | `next_page` | absent | After the visible edits, scroll a measured page at `{x,y,direction,shot}`. `x` and `y` are pixels of `shot`, or of the shot that `next_page.shot` names. See [Continuing through a scrollable window](#continuing-through-a-scrollable-window). |
 | `actions` | `[]` | Up to 1000 actions, run in order. An empty list waits for a change since the shot, then captures. |
-| `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000). |
+| `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000), which the schema does not name, see [Waiting longer](#waiting-longer). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
 | `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
@@ -346,7 +349,7 @@ page.
 | `move` | `x`, `y`, for hover |
 | `path` | `points`, 2 to 500 points [[x, y], …], `curve` (`line` or `spline`, default `line`), `button` (also `none`), `modifiers` |
 | `look` | `dx`, `dy`, how far the mouse moves, in mouse counts, and `button` (`left`, `right`, `middle` or `none`). See [Turning a 3D view](#turning-a-3d-view). |
-| `scroll` | `x`, `y`, `dx`, `dy`, `unit` (`page`, a measured page, `notch`, a wheel click, or `px`, smooth scrolling). See [A scroll at the end of a batch](#a-scroll-at-the-end-of-a-batch). |
+| `scroll` | `x`, `y`, `dx`, `dy`, `unit` (`page`, a measured page, `notch`, a wheel click, or `px`, smooth scrolling). Other words that models use for a notch, such as `wheel`, `steps` or `clicks`, count as `notch`. See [A scroll at the end of a batch](#a-scroll-at-the-end-of-a-batch). |
 | `type` | `text`, typed literally with the active keymap. A line break presses Enter. At most 65536 bytes per batch, with the text of pastes. |
 | `paste` | `text`, inserted at once through the agent clipboard with Shift+Insert. Line breaks and tabs stay text. See [Pasting](#pasting). |
 | `key` | `keys`, such as `["ctrl", "l"]` or `["ctrl+l"]`, pressed together, and `repeat` (1 to 500). A single plain key presses as a typed key does; repeated plain keys have 1 ms gaps between distinct press/release frames, and chords with modifiers take 40 ms. |
@@ -359,6 +362,33 @@ Claude models reach for: `left_click`, `double_click`, `triple_click`,
 `click` with its button and count. Its `hold_key`, with the chord as `text`
 and the seconds as `duration`, is a `hold`. The schema leaves them out, so
 they add nothing to the model's prompt.
+
+### Keys after a click
+
+Apps move the keyboard focus a moment after a click, and keys that come sooner
+can reach the window's shortcuts instead of the field. Spotify took a space
+typed 200 ms after a click into its search field as play/pause. So keys and
+text after a click in the same `act` wait until 300 ms have passed since it.
+
+GTK 4 and Qt apps on Wayland handle a click before the keys that follow it, also
+when they are busy. Their keys go as soon as the window has answered the click.
+`hyprmasq-mcp` tells them by the libraries that the app has loaded, which it
+reads in `/proc/PID/maps`. An app that has loaded a browser engine as well, such
+as CEF, Electron, Qt WebEngine or WebKitGTK, waits for the 300 ms, as do
+LibreOffice, X11 windows, apps of other toolkits and those that it cannot read.
+It looks again after every click, since some apps load an engine only once they
+show a page.
+
+### Waiting longer
+
+`act` returns once the window has drawn the result and settled, which says
+nothing about whether loading has finished. An agent that still sees a page
+load calls `act` again with no actions, which returns once the window has
+changed and settled. `wait.quiet_ms` makes every call wait for a longer quiet
+instead. `act` takes it, but its schema leaves it out: Claude's models set it to
+one to three seconds on most calls of a mail task, also where nothing loaded.
+A `pause` that ends a batch takes its whole time too. From 500 ms on, the
+result says so.
 
 A batch saves round trips but runs without looking, so agents batch only
 targets that are visible in the shot. A menu or dialog that opens needs a new
@@ -386,9 +416,27 @@ spline takes a step for each sample. Its samples count as points, and the paths 
 
 Paths with a button, looks with a button, clicks with modifiers, chords that hold a key other
 than a modifier and every `hold` need the window's `hold` capability. A path without a button
-needs it only with modifiers. A path with a button can start an app's own
+needs it only with modifiers. In the window that you are using, and in others of its app,
+these work while you leave it alone, see [In the window you are using](#in-the-window-you-are-using). A path with a button can start an app's own
 drag-and-drop, which runs privately inside the window when the window has the
 `dnd` capability. See [Drag-and-drop](automation.md#drag-and-drop).
+
+### In the window you are using
+
+An `act` can draw, drag a slider and select text also in the window in front
+of you. It starts once you have not touched mouse or keyboard there for half a
+second. While you do, a call that holds a button or key waits for you to
+pause, for up to 3 seconds and half of the time it has left, and is then
+refused with `unsupported`, nothing sent and a hint that says so. `windows`
+says `in use by the user` for such a window, with `hold_blocked` in its
+`capabilities`. Calls with only clicks, typing and shortcuts do not wait.
+
+When you move, click, scroll, touch or type in the middle of a stroke, it ends
+where it is, and your input arrives whole. The result is then `input_paused`
+with delivery `partial`, names the action that ended early, and has a shot of
+what is there. The actions after it are not sent. See
+[the plugin's side](automation.md#in-the-window-you-are-using), also for the
+option that sets the half second or turns this off.
 
 ### Turning a 3D view
 
@@ -521,14 +569,9 @@ stay down across calls, or while something else happens, is a
 [macro](#macro)'s.
 
 Every hold needs the window's `hold` capability, also a hold of modifiers
-alone: in a window without it, the user's own input to the app takes the
-keyboard back and lets the key go. The batch is refused with `unsupported` and
-nothing is sent. When the window had `hold` before the batch and has lost it
-by its end, the user's focus came to it or to another window of its app
-meanwhile. The result then keeps its delivery, has
-`actions.hold_disturbed` with `effect` `unknown`, says
-`the user's focus came to this app during a hold` in its summary, and its
-hint points at the shot: the hold may have lasted its time or ended early.
+alone. Your own input to the app lets a held key go, and so does your focus
+when it comes to the window or to another one of its app. The call then stops
+there with `input_paused`, and its message says which of the two it was.
 
 In Wayland windows, what an agent copies or selects goes to an agent clipboard
 of its own, which pastes in the other windows it drives, never in yours, and
@@ -716,7 +759,7 @@ ended otherwise is named once, in the next result of the window:
 | `macro.ended` | Why |
 | --- | --- |
 | `expired` | It only held something, and `lease-ms` passed without a call on the window. |
-| `input_paused` | The plugin paused input to the window, as while you hold a key in a window of the same app. |
+| `input_paused` | The plugin paused input to the window, as when you use the window or another one of its app while the macro holds something there. |
 | `device_replaced` | The window was resized, and a button that the macro held or was pressing did not outlast it: a press or a release was on its way, the resize ended a drag, or the window no longer had the button down. |
 | `disconnected` | The window closed, or another sender took its socket. |
 | `stalled`, `failed` | The plugin or the macro's sender stopped answering, or an event could not be sent. |
@@ -728,8 +771,7 @@ a path with a button does. A window that can hold a [focus lease](#focus-lease)
 keeps its emulated focus for as long as the macro lives. One that cannot, as
 an X11 window, keeps it while the macro holds something or has sent input in
 the last second, so a pause in which nothing is held can end a pointer lock
-there. When the window had `hold` and has lost it by the end of a call, the
-result has `actions.hold_disturbed`, as after a hold of `act`.
+there.
 
 While a macro lives, it keeps its window and its app's input to itself, see
 [Several agents at once](#several-agents-at-once).
@@ -769,7 +811,8 @@ before acting in them. After input that
 can open a window, such as a click or Enter, it keeps watching for
 `--new-window-grace-ms` (500 ms) after its wait. What the call has watched
 already counts towards that time: what `wait.quiet_ms` is above its default of
-200, once the window has settled, and pauses that end the batch, which leave at
+200, once the window has settled, the time that a scroll of a whole page took after
+the actions before it had settled, and pauses that end the batch, which leave at
 least 200 ms of it.
 
 A window that maps later, such as a file chooser of another process that
@@ -922,8 +965,8 @@ input is not an error.
 | `stale_shot` | The shot is unknown, of another window, shows an older frame, or the window was resized or its target moved since the shot. |
 | `out_of_bounds` | A point lies outside the shot, or outside what pointer input can reach. |
 | `cannot_type` | The keymap cannot produce a character. |
-| `unsupported` | The window lacks a capability the batch needs, such as `hold`, a paste with line breaks or other control characters would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
-| `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, or, for an X11 window, the user is in another window of its X server. |
+| `unsupported` | The window lacks a capability the batch needs, such as `hold` while the user goes on using it, a paste with line breaks or other control characters would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
+| `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, their own input or focus ended a button or key that the input held there, or, for an X11 window, the user is in another window of its X server. |
 | `deadline` | The deadline arrived before or while the input was sent, or `launch` found no window within `timeout_ms`. |
 | `busy` | A [macro](#macro) keeps the window's input, or that of its app, to itself. Nothing was sent. |
 | `cancelled` | The server is shutting down, or the call was cancelled. |
@@ -1095,7 +1138,7 @@ carry every rule.
   agent cannot turn a view while it holds a key, as to walk and turn at once.
   A window on the Wayland connection of the window with your pointer, as
   every X11 window is while your pointer is on another one, gets no pointer
-  lock from hyprmasq and holds no button, so a look turns there only once the
+  lock from hyprmasq, so a look without a button turns there only once the
   app works without the lock's grant, as XWayland does.
 - The comparison misses changes below its thresholds, such as a faint hover
   highlight, and a window that keeps animating tends to get full shots.

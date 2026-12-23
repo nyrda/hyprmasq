@@ -590,7 +590,8 @@ func buttonNumber(raw json.RawMessage, kind, path string) (string, error) {
 }
 
 // unitAliases are scroll units that models write for px and notch, taken as them without a word, as a key's names are.
-var unitAliases = map[string]string{"pixels": "px", "pixel": "px", "notches": "notch"}
+var unitAliases = map[string]string{"pixels": "px", "pixel": "px", "notches": "notch", "wheel": "notch", "step": "notch", "steps": "notch",
+	"click": "notch", "clicks": "notch", "tick": "notch", "ticks": "notch"}
 
 var keyAliases = map[string]string{
 	"ctrl": "ctrl", "control": "ctrl",
@@ -702,6 +703,9 @@ type inputStep struct {
 	// after it, true: act waits there until the app has read the text.
 	PasteText *string
 	PasteRead bool
+	// For the sync after a click whose keys keysSooner let go once the window has answered: the milliseconds that they
+	// wait after all when the app turns out to need them.
+	settleMs int
 }
 
 func formatNumber(v float64) string {

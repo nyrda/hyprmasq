@@ -209,7 +209,14 @@ type Lease struct {
 
 type Capabilities struct {
 	Lease bool `json:"lease"`
-	Hold  bool `json:"hold"`
+	// Buttons and keys can stay pressed across input frames right now.
+	Hold bool `json:"hold"`
+	// The window's Wayland connection has the user's keyboard or pointer focus, whose own input ends what emulated input
+	// holds there. A plugin that does not tell lets nothing be held in such a window.
+	Shared bool `json:"shared"`
+	// Why Hold is false: user_input, user_button or user_key while the user is using the window or another one of its
+	// app, disabled by their settings, or x11_focus while they are in another window of its X server. Nil otherwise, and from a plugin that does not tell.
+	HoldBlocked *string `json:"holdBlocked"`
 	// A drag-and-drop that the window's app starts runs with the user's pointer, as it does in the active window.
 	DnD bool `json:"dnd"`
 	// A drag-and-drop that emulated input starts in the window runs privately, within its app, and a plugin without
@@ -270,7 +277,8 @@ type State struct {
 	// Why the plugin last paused the socket's devices, which stops the sender with input_paused: x11_focus (the user is in
 	// another window of the window's X server), x11_unresponsive (the X server did not answer in time), user_button or
 	// user_key (the user held a button or key in a window of the same Wayland connection for longer than the plugin
-	// held the input back). Nil without a socket, before the first pause, and from a plugin that does not tell.
+	// held the input back), user_input (the user's own input ended a button or key that the sender held), focus_change
+	// (a change of the focus did) or hold_disabled (the user's settings let nothing be held there). Nil without a socket, before the first pause, and from a plugin that does not tell.
 	LastPause *string `json:"lastPause"`
 	// The drag-and-drop operations that the window's app started while the socket was open. Nil without a socket, and
 	// from a plugin that does not count them.
@@ -284,6 +292,12 @@ type State struct {
 	Popups []Popup `json:"popups"`
 	// What the window's app has asked of the pointer, or nil from a plugin that does not tell.
 	Pointer *Pointer `json:"pointer"`
+}
+
+// UserBusy tells whether only the user's own use of the window keeps buttons and keys from staying pressed in it, which
+// ends once they have left it alone for a moment.
+func (c Capabilities) UserBusy() bool {
+	return !c.Hold && c.HoldBlocked != nil && strings.HasPrefix(*c.HoldBlocked, "user_")
 }
 
 // Looks tells whether the plugin delivers relative motion to the window.

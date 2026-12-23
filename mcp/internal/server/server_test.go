@@ -325,7 +325,7 @@ func TestProtocol(t *testing.T) {
 			`"spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse`,
 			"path, clicks with modifiers, and chords holding a non-modifier key while pressing the next need the hold capability",
 			`"shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5`, `capture "window" asks for one`},
-		"windows": {"needed for paths, for clicks with modifiers, and for key chords that hold a key other than a modifier",
+		"windows": {"needed for paths, clicks with modifiers, and key chords that hold a key other than a modifier",
 			"without it, the window loses the focus after each call, and what its app closes on focus loss may be gone by the next call"},
 		"launch":  {"Close the windows you launch when you are done"},
 		"close":   {"Close only windows you launched or the user asked you to close"},
@@ -498,5 +498,19 @@ func TestStdinEndStopsCalls(t *testing.T) {
 	}
 	if len(e.fake.requestsMatching("j/hyprmasq cancel ")) == 0 {
 		t.Error("the plugin's wait was not cancelled")
+	}
+}
+
+// act takes wait.quiet_ms, which its schema does not name, see actSchema.
+func TestQuietMsIsNotAdvertised(t *testing.T) {
+	for _, grace := range []time.Duration{0, 500 * time.Millisecond} {
+		if schema := string(actSchema(grace)); strings.Contains(schema, "quiet_ms") || !strings.Contains(schema, `"expect_ms"`) || !json.Valid([]byte(schema)) {
+			t.Errorf("schema for a grace of %s: %s", grace, schema)
+		}
+	}
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	if res := e.act(`{"window":"0xa1","actions":[["key","a"]],"wait":{"quiet_ms":300}}`); res.IsError || !strings.Contains(strings.Join(e.fake.requestsMatching("j/hyprmasq wait"), "\n"), " quiet 300 ") {
+		t.Errorf("%s: %q", text(res), e.fake.requestsMatching("j/hyprmasq wait"))
 	}
 }

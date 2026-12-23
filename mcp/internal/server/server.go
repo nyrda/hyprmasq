@@ -69,6 +69,8 @@ type Config struct {
 	Environ func(pid int) ([]byte, error)
 	// Reads the link /proc/<pid>/exe. Nil reads the real link.
 	Exe func(pid int) (string, error)
+	// Reads /proc/<pid>/maps. Nil reads the real file.
+	Maps func(pid int) ([]byte, error)
 	// Tells whether a process runs. Nil asks the kernel.
 	Alive func(pid int) bool
 	// The settings of recordings, which act starts and stops.
@@ -136,6 +138,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.Exe == nil {
 		cfg.Exe = func(pid int) (string, error) { return os.Readlink(fmt.Sprintf("/proc/%d/exe", pid)) }
+	}
+	if cfg.Maps == nil {
+		cfg.Maps = func(pid int) ([]byte, error) { return os.ReadFile(fmt.Sprintf("/proc/%d/maps", pid)) }
 	}
 	if cfg.Alive == nil {
 		cfg.Alive = func(pid int) bool {
@@ -299,7 +304,7 @@ Never repeat input whose delivery is partial or uncertain, or from a call that t
 Example: {"shot":"s4","actions":[[412,88],["type","hello"],["key","enter"]]}`
 
 var windowsDescription = fmt.Sprintf(`List the windows, or with match only those whose class or title contains it, ignoring case. Each has its address (pass it as window to the other tools), class, title, workspace, whether it is visible (on a shown workspace) or hidden, and its size in logical pixels. Where they apply, it is also resizing (not yet redrawn at its new size, so a screenshot shows an older frame), xwayland, launched (by this server), opened by your input to another window after that act had returned, or leased, and names the capabilities it lacks, such as "lacks lease, hold" or "keyboard x11-focus"; without them, it has them all.
-capabilities: lease (the emulated focus stays on the window between act calls; without it, the window loses the focus after each call, and what its app closes on focus loss may be gone by the next call), hold (buttons and keys can stay pressed across input frames, needed for paths, for clicks with modifiers, and for key chords that hold a key other than a modifier), dnd (a drag-and-drop that a path starts in the app, such as moving a card, a file or a tab, runs within the window; without it, hyprmasq cancels such a drag, and only drags that the app draws itself work), keyboard ("yes", or "x11-focus" when X11 keyboard input depends on which window has the focus).
+capabilities: lease (the emulated focus stays on the window between act calls; without it, the window loses the focus after each call, and what its app closes on focus loss may be gone by the next call), hold (buttons and keys can stay pressed, needed for paths, clicks with modifiers, and key chords that hold a key other than a modifier; missing while the user uses it), dnd (a drag-and-drop that a path starts in the app, such as moving a card, a file or a tab, runs within the window; without it, hyprmasq cancels such a drag, and only drags that the app draws itself work), keyboard ("yes", or "x11-focus" when X11 keyboard input depends on which window has the focus).
 When it lists one window, it returns a shot of it, as screenshot does. A window that your input opened after its act had returned comes with a shot too, once. The size is not a coordinate system: act with the pixels of a shot.
 wait_ms (up to %d): when you expect a window that an act's result did not show, such as a file chooser after clicking Upload or Browse, which another process can open a second or two later, wait for it here. With match it waits until a window matches; without match, until a window that your input opened maps. It returns as soon as one is there, at once if one already is, and otherwise once wait_ms has passed, with the list as usual.
 Example: {"match":"firefox"}, or {"wait_ms":5000} after a click that opens a file chooser`, maxWindowsWait.Milliseconds())
@@ -388,26 +393,27 @@ var actionsDescription = "Run in order. An empty list waits for a change since t
 	fmt.Sprintf("repeat: 1 to %d presses of the chord.\n", maxRepeat) +
 	fmt.Sprintf("ms: for pause and hold, as long as deadline_ms leaves time for: %d fits the default deadline, and %d, the most, needs deadline_ms %d. ",
 		defaultPauseMs, maxPauseMs, maxDeadline.Milliseconds()) +
-	"Actions after a click or path with a button already wait until the window has drawn its answer, and keys and text until 300 ms have passed since it, while the application moves the focus."
+	"Actions after a click or path with a button already wait until the window has drawn its answer, and keys and text until the application has moved the focus."
 
-// actSchema is the act tool's input schema for a server that watches for new windows for grace after a wait.
-
+// actSchema is the act tool's input schema for a server that watches for new windows for grace after a wait. It leaves
+// out quiet_ms, which act takes all the same: Claude's models set it to one to three seconds on most calls of the
+// benchmark's mail task, also when told that the default is enough, and each call then took as much longer. Without it
+// they passed as many runs, with as many calls, in up to a fifth less time.
 func actSchema(grace time.Duration) json.RawMessage {
 	watch := ""
 	if grace > 0 {
-		watch = fmt.Sprintf("after a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled, a time that a longer quiet_ms counts towards, but ", grace.Milliseconds())
+		watch = fmt.Sprintf("After a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled. ", grace.Milliseconds())
 	}
-	quiet, _ := json.Marshal("How long the window must stay quiet to count as settled. Quiet means nothing was redrawn for this long, not that loading finished: " +
-		watch + "if the shot still shows loading, act again with no actions.")
+	settle, _ := json.Marshal("act returns once the window has drawn the result and has settled, also for a page, a mail or a dialog that loads. " + watch +
+		"Settled does not mean that loading finished: if the shot still shows loading, act again with no actions, which returns once the window has changed and settled.")
 	return objectSchema(map[string]json.RawMessage{
 		"window":    json.RawMessage(`{"type":"string","description":"Optional with shot, which identifies its window. Without shot, give an address from windows or launch."}`),
 		"shot":      json.RawMessage(`{"type":"string","description":"Identifies the window and the shot the coordinates were read from, such as s4. Required if any action has coordinates."}`),
 		"next_page": json.RawMessage(`{"type":"object","description":"Measure a page scroll with overlap, optionally after edits to the current view. Ordinary notch scrolling is quicker for short moves. Put this in the same call as visible edits when continuing through a long page. The point must be on scrolling background, away from controls. x and y are pixels of the act's shot, as the actions' are, or of the shot named here.","properties":{"x":{"type":"number"},"y":{"type":"number"},"direction":{"type":"string","enum":["down","up"],"default":"down"},"shot":{"type":"string","description":"The shot that x and y were read from, when it is not the act's shot: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out."}},"required":["x","y"],"additionalProperties":false}`),
 		"actions":   json.RawMessage(fmt.Sprintf(`{"type":"array","items":%s,"default":[],"description":%q}`, actionSchema, actionsDescription)),
-		"wait": json.RawMessage(`{"type":"object","properties":{
+		"wait": json.RawMessage(`{"type":"object","description":` + string(settle) + `,"properties":{
 		"expect_change":{"type":"boolean","default":true,"description":"Wait for a redraw first. False for input that may change nothing on screen."},
-		"expect_ms":{"type":"integer","minimum":1,"maximum":29000,"default":1000,"description":"How long to wait for the first redraw, at most deadline_ms minus 1000."},
-		"quiet_ms":{"type":"integer","minimum":1,"maximum":10000,"default":200,"description":` + string(quiet) + `}},"additionalProperties":false}`),
+		"expect_ms":{"type":"integer","minimum":1,"maximum":29000,"default":1000,"description":"How long to wait for the first redraw, at most deadline_ms minus 1000."}},"additionalProperties":false}`),
 		"capture":     json.RawMessage(captureSchema),
 		"deadline_ms": deadlineSchema,
 		"record":      recordSchema,

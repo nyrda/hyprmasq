@@ -41,6 +41,8 @@ with subtest("hyprmasq-mcp introduces itself and its tools"):
     windows_schema = tools["windows"]["inputSchema"]
     assert set(windows_schema["properties"]) == {"match", "wait_ms"} and windows_schema["properties"]["wait_ms"]["maximum"] == 10000, windows_schema
     act_schema = tools["act"]["inputSchema"]
+    # act takes wait.quiet_ms, which the schema leaves out.
+    assert set(act_schema["properties"]["wait"]["properties"]) == {"expect_change", "expect_ms"}, act_schema["properties"]["wait"]
     assert not act_schema.get("required"), act_schema
     assert set(act_schema["properties"]) == {"window", "shot", "actions", "next_page", "wait", "capture", "deadline_ms", "record", "caption"}, act_schema
     assert act_schema["properties"]["record"]["enum"] == ["slides", "video", "stop"], act_schema
@@ -85,9 +87,9 @@ with subtest("hyprmasq-mcp launches a window on a hidden workspace"):
     # The line leaves out the pid and the capabilities, which the window has all of.
     assert line == f'{shell} · foot "hm-m-shell" · workspace hm-m (hidden) · 640×480 · launched', line
     entry, _ = listed(mcp, visible)
-    # The active window shares the user's keyboard focus, so act cannot drag in it, and its drags would run with the
-    # user's pointer.
-    assert entry["visible"] and not entry["launched"] and entry["capabilities"] == {"lease": False, "hold": False, "dnd": False, "keyboard": "yes"}, entry
+    # The active window has the user's keyboard focus, so it can have no lease. Whether it has hold depends on when the
+    # user last used it.
+    assert entry["visible"] and not entry["launched"] and not entry["capabilities"]["lease"] and entry["capabilities"]["keyboard"] == "yes", entry
 
 with subtest("hyprmasq-mcp launches an app whose launcher forks it away and exits"):
     # As kate without -b and codium without --wait: the launched shell starts foot in a new session from a shell
@@ -413,7 +415,9 @@ with subtest("hyprmasq-mcp sends nothing for a batch it refuses"):
     assert machine.succeed("cat /tmp/hm-m-clean") == "clean\n"
     machine.succeed("test ! -e /tmp/hm-m-snowman")
 
-    # A drag needs held buttons, which a window that shares its Wayland connection with the focused one cannot hold.
+    # A drag needs held buttons, which a window that shares its Wayland connection with the focused one cannot hold when
+    # the user's settings say so.
+    hypr("eval " + shlex.quote("hl.config({ plugin = { hyprmasq = { hold_after_idle = -1 } } })"))
     spawn("foot --server=/tmp/hyprmasq-m-foot.sock", "m-foot-server")
     machine.wait_until_succeeds("test -S /tmp/hyprmasq-m-foot.sock")
     focus_workspace(52)
@@ -422,7 +426,7 @@ with subtest("hyprmasq-mcp sends nothing for a batch it refuses"):
     shared_focused = foot("hm-m-shared-focused", executable="footclient -s /tmp/hyprmasq-m-foot.sock")
     wait_for("shared focus", lambda: snapshot() == (53, shared_focused))
     entry, _ = listed(mcp, shared_hidden)
-    assert entry["capabilities"] == {"lease": False, "hold": False, "dnd": False, "keyboard": "yes"}, entry
+    assert entry["capabilities"] == {"lease": False, "hold": False, "dnd": False, "keyboard": "yes", "hold_blocked": "disabled"}, entry
     shared_shot = mcp.call("screenshot", {"window": shared_hidden}).data["shot"]["id"]
     drag = mcp.call("act", {"window": shared_hidden, "shot": shared_shot, "actions": [["path", [[20, 20], [200, 20]]]]})
     refused(drag, "unsupported")
@@ -438,7 +442,7 @@ with subtest("hyprmasq-mcp sends nothing for a batch it refuses"):
     refused(chord, "unsupported")
     assert chord.data["error"]["message"] == f"actions[0] (key) holding a while it presses b needs the hold capability, which window {shared_hidden} lacks", chord
     assert "Hold only modifiers, or press the keys in separate key actions." in chord.data["hint"], chord
-    # A key that is held for a time would be let go by the user's own input, also a modifier.
+    # A key that is held for a time needs it too, also a modifier.
     held = mcp.call("act", {"window": shared_hidden, "actions": [["hold", "shift", 200]]})
     refused(held, "unsupported")
     assert held.data["error"]["message"] == f"actions[0] (hold) keeping shift pressed needs the hold capability, which window {shared_hidden} lacks", held
@@ -452,18 +456,18 @@ with subtest("hyprmasq-mcp sends nothing for a batch it refuses"):
     assert machine.succeed("cat /tmp/hm-m-chord") == "X\n"
     assert snapshot() == (53, shared_focused)
     # With the user's focus in another app, the window has hold, and a hold is sent. The user's focus that comes to its
-    # app meanwhile takes hold from it, which the result says.
+    # app meanwhile lets the key go, and the call stops there and says so.
+    hypr("eval " + shlex.quote("hl.config({ plugin = { hyprmasq = { hold_after_idle = 500 } } })"))
     focus_workspace(4)
     wait_for("hold for the hidden footclient", lambda: listed(mcp, shared_hidden)[0]["capabilities"]["hold"])
     holding = mcp.start("act", {"window": shared_hidden, "actions": [["hold", "shift", 3000]], "capture": "none", "wait": {"expect_change": False}})
     time.sleep(1)
     focus_workspace(53)
     wait_for("shared focus", lambda: snapshot() == (53, shared_focused))
-    disturbed = mcp.result(holding)
-    assert not disturbed.is_error and disturbed.data["actions"]["delivery"] == "complete", disturbed
-    assert disturbed.data["actions"]["hold_disturbed"] == {"effect": "unknown"}, disturbed
-    assert "1/1 delivered · the user's focus came to this app during a hold" in disturbed.data["summary"], disturbed
-    assert disturbed.data["hint"].startswith("The user's focus came to this window or to another window of its app while the batch held a key"), disturbed
+    ended = mcp.result(holding)
+    failure(ended, "input_paused")
+    assert ended.data["actions"]["delivery"] == "partial" and ended.received - ended.sent < 2500, ended
+    assert "the focus moved, as when the user switches windows, which let go of what the input held" in ended.text, ended
     assert snapshot() == (53, shared_focused)
     focus_workspace(4)
     for address in (shared_hidden, shared_focused):
@@ -477,7 +481,7 @@ with subtest("hyprmasq-mcp says when the user's typing took the shared keyboard 
     # second of it take the keyboard back first, and act reports that event without saying whether the shortcut ran.
     m_user, m_agent = shortcut_probe("m-sc", "hm-m-sc-user", "hm-m-sc-agent", 67, 68)
     entry, _ = listed(mcp, m_agent)
-    assert entry["capabilities"] == {"lease": False, "hold": False, "dnd": False, "keyboard": "yes"}, entry
+    assert not entry["capabilities"]["lease"], entry
     start = len(probe_events("m-sc"))
     alone = mcp.call("act", {"window": m_agent, "actions": [{"action": "key", "keys": ["ctrl", "l"]}]})
     assert not alone.is_error and "interrupted" not in alone.data["actions"] and "shared_focus_returned" not in alone.data["actions"], alone
@@ -522,7 +526,7 @@ with subtest("hyprmasq-mcp says that a shortcut beside the user's window may hav
                  " so one that the app handles later may not have run. Use a menu or a button instead, or launch a separate instance of the app with launch.")
     late_user, late_agent = shortcut_probe("m-late", "hm-m-late-user", "hm-m-late-agent", 78, 79, ms=500)
     entry, _ = listed(mcp, late_agent)
-    assert entry["capabilities"] == {"lease": False, "hold": False, "dnd": False, "keyboard": "yes"}, entry
+    assert not entry["capabilities"]["lease"], entry
     start = len(probe_events("m-late"))
     late = mcp.call("act", {"window": late_agent, "actions": [{"action": "key", "keys": ["ctrl", "l"]}]})
     assert not late.is_error and late.data["actions"] == {"done": 1, "total": 1, "delivery": "complete"}, late

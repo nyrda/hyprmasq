@@ -1,58 +1,67 @@
 with subtest("same-client popup, move, resize and drag protections"):
-    focus_workspace(10)
-    spawn("hyprmasq-focus-probe guard", "focus-probe")
-    wait_for(
-        "probe windows",
-        lambda: client("hm-guard-hidden") and client("hm-guard-visible"),
-    )
-    dispatch(
-        'hl.dsp.window.move({ window = "title:^hm-guard-hidden$", workspace = "9", follow = false })'
-    )
-    dispatch('hl.dsp.focus({ window = "title:^hm-guard-visible$" })')
-    dispatch("hl.dsp.cursor.move({ x = 200, y = 200 })")
-    time.sleep(0.5)
-    assert client("hm-guard-hidden")["workspace"]["id"] == 9
-    expected = snapshot()
-    original_geometry = (
-        client("hm-guard-hidden")["at"],
-        client("hm-guard-hidden")["size"],
-    )
-    path = open_socket(client("hm-guard-hidden")["address"])
-    initial = len(machine.succeed("cat /tmp/hyprmasq-focus-probe.log"))
-    send(path, "move", 100, 100, "click", "key", 30)
-    machine.wait_until_succeeds(
-        "grep -q 'drag cancelled' /tmp/hyprmasq-focus-probe.log"
-    )
-    time.sleep(1)
-    events = machine.succeed("cat /tmp/hyprmasq-focus-probe.log")[initial:]
-    for request in [
-        "requested move and resize",
-        "requested popup grab",
-        "requested drag",
-        "configured popup",
-        "key hm-guard-hidden 30 1",
-    ]:
-        assert request in events, events
-    assert "key hm-guard-visible" not in events, events
-    assert "unexpected drag enter" not in events, events
-    # The hidden window shares its connection with the focused one, so its drag cannot run privately either: the
-    # cancel is counted for its socket, with the reason.
-    drag = window_state(client("hm-guard-hidden")["address"])["drag"]
-    assert drag == {"id": 1, "phase": "cancelled", "private": False, "reason": "shared_focus", "started": 0, "finished": 0, "cancelled": 1, "unconfirmed": 0,
-                    "ended": [{"id": 1, "phase": "cancelled", "reason": "shared_focus"}]}, drag
-    keyboard_enters = [
-        line for line in events.splitlines() if line.startswith("keyboard enter")
-    ]
-    pointer_enters = [
-        line for line in events.splitlines() if line.startswith("pointer enter")
-    ]
-    assert keyboard_enters[-1] == "keyboard enter hm-guard-visible", events
-    assert pointer_enters[-1] == "pointer enter hm-guard-visible", events
-    assert snapshot() == expected
-    assert (
-        client("hm-guard-hidden")["at"],
-        client("hm-guard-hidden")["size"],
-    ) == original_geometry
+    # The hidden window shares its connection with the focused one. Its press is a click there with hold_after_idle at -1,
+    # and is held for its time while the user leaves the app alone, where the probe's data device is too old for a private
+    # drag.
+    for idle, reason in [(-1, "shared_focus"), (500, "version")]:
+        hypr("eval " + shlex.quote(f"hl.config({{ plugin = {{ hyprmasq = {{ hold_after_idle = {idle} }} }} }})"))
+        focus_workspace(10)
+        spawn("hyprmasq-focus-probe guard", "focus-probe")
+        wait_for(
+            "probe windows",
+            lambda: client("hm-guard-hidden") and client("hm-guard-visible"),
+        )
+        dispatch(
+            'hl.dsp.window.move({ window = "title:^hm-guard-hidden$", workspace = "9", follow = false })'
+        )
+        dispatch('hl.dsp.focus({ window = "title:^hm-guard-visible$" })')
+        dispatch("hl.dsp.cursor.move({ x = 200, y = 200 })")
+        time.sleep(0.5)
+        assert client("hm-guard-hidden")["workspace"]["id"] == 9
+        expected = snapshot()
+        original_geometry = (
+            client("hm-guard-hidden")["at"],
+            client("hm-guard-hidden")["size"],
+        )
+        path = open_socket(client("hm-guard-hidden")["address"])
+        if idle >= 0:
+            wait_for("hold", lambda: window_state(client("hm-guard-hidden")["address"])["capabilities"]["hold"], timeout=10)
+        initial = len(machine.succeed("cat /tmp/hyprmasq-focus-probe.log"))
+        send(path, "move", 100, 100, "click", "key", 30)
+        machine.wait_until_succeeds(
+            "grep -q 'drag cancelled' /tmp/hyprmasq-focus-probe.log"
+        )
+        time.sleep(1)
+        events = machine.succeed("cat /tmp/hyprmasq-focus-probe.log")[initial:]
+        for request in [
+            "requested move and resize",
+            "requested popup grab",
+            "requested drag",
+            "configured popup",
+            "key hm-guard-hidden 30 1",
+        ]:
+            assert request in events, events
+        assert "key hm-guard-visible" not in events, events
+        assert "unexpected drag enter" not in events, events
+        # The drag cannot run privately either: the cancel is counted for its socket, with the reason.
+        drag = window_state(client("hm-guard-hidden")["address"])["drag"]
+        assert drag == {"id": 1, "phase": "cancelled", "private": False, "reason": reason, "started": 0, "finished": 0, "cancelled": 1, "unconfirmed": 0,
+                        "ended": [{"id": 1, "phase": "cancelled", "reason": reason}]}, drag
+        keyboard_enters = [
+            line for line in events.splitlines() if line.startswith("keyboard enter")
+        ]
+        pointer_enters = [
+            line for line in events.splitlines() if line.startswith("pointer enter")
+        ]
+        assert keyboard_enters[-1] == "keyboard enter hm-guard-visible", events
+        assert pointer_enters[-1] == "pointer enter hm-guard-visible", events
+        assert snapshot() == expected
+        assert (
+            client("hm-guard-hidden")["at"],
+            client("hm-guard-hidden")["size"],
+        ) == original_geometry
+        if idle < 0:
+            machine.succeed("pkill -f '[h]yprmasq-focus-probe guard'")
+            wait_for("probe closed", lambda: client("hm-guard-hidden") is None and client("hm-guard-visible") is None)
 
 
 def wait_dnd(log, event, start=0, timeout=30):

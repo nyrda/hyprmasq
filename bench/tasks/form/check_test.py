@@ -29,19 +29,22 @@ def state(values, events=(), submitted_at=(2000.0,), on_screen=None):
 
 class Grade(unittest.TestCase):
     def test_every_answer_right_passes_at_each_length(self):
-        for count in (10, 25, 40):
+        for count in (6, 10, 25, 40):
             result = check.grade(state(answers(count)), count, START)
             self.assertTrue(result["passed"], result["failures"])
             self.assertEqual(result["checks"]["correct"], count)
 
     def test_counts_outside_the_questionnaire_are_refused(self):
-        for count in (9, 41):
+        for count in (5, 41):
             with self.assertRaises(ValueError):
                 items.items(count)
 
     def test_the_kinds_take_turns(self):
         self.assertEqual([i["kind"] for i in items.items(10)],
                          ["checkbox", "slider", "text", "dropdown"] * 2 + ["checkbox", "slider"])
+
+    def test_the_questionnaire_on_one_screen_asks_every_kind(self):
+        self.assertEqual({i["kind"] for i in items.items(6)}, set(items.KINDS))
 
     def test_a_questionnaire_without_dropdowns_numbers_and_grades_the_rest(self):
         os.environ["HYPRMASQ_FORM_KINDS"] = "checkbox,slider,text"
