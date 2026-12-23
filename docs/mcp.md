@@ -416,9 +416,27 @@ spline takes a step for each sample. Its samples count as points, and the paths 
 
 Paths with a button, looks with a button, clicks with modifiers, chords that hold a key other
 than a modifier and every `hold` need the window's `hold` capability. A path without a button
-needs it only with modifiers. A path with a button can start an app's own
+needs it only with modifiers. In the window that you are using, and in others of its app,
+these work while you leave it alone, see [In the window you are using](#in-the-window-you-are-using). A path with a button can start an app's own
 drag-and-drop, which runs privately inside the window when the window has the
 `dnd` capability. See [Drag-and-drop](automation.md#drag-and-drop).
+
+### In the window you are using
+
+An `act` can draw, drag a slider and select text also in the window in front
+of you. It starts once you have not touched mouse or keyboard there for half a
+second. While you do, a call that holds a button or key waits for you to
+pause, for up to 3 seconds and half of the time it has left, and is then
+refused with `unsupported`, nothing sent and a hint that says so. `windows`
+says `in use by the user` for such a window, with `hold_blocked` in its
+`capabilities`. Calls with only clicks, typing and shortcuts do not wait.
+
+When you move, click, scroll, touch or type in the middle of a stroke, it ends
+where it is, and your input arrives whole. The result is then `input_paused`
+with delivery `partial`, names the action that ended early, and has a shot of
+what is there. The actions after it are not sent. See
+[the plugin's side](automation.md#in-the-window-you-are-using), also for the
+option that sets the half second or turns this off.
 
 ### Turning a 3D view
 
@@ -551,14 +569,9 @@ stay down across calls, or while something else happens, is a
 [macro](#macro)'s.
 
 Every hold needs the window's `hold` capability, also a hold of modifiers
-alone: in a window without it, the user's own input to the app takes the
-keyboard back and lets the key go. The batch is refused with `unsupported` and
-nothing is sent. When the window had `hold` before the batch and has lost it
-by its end, the user's focus came to it or to another window of its app
-meanwhile. The result then keeps its delivery, has
-`actions.hold_disturbed` with `effect` `unknown`, says
-`the user's focus came to this app during a hold` in its summary, and its
-hint points at the shot: the hold may have lasted its time or ended early.
+alone. Your own input to the app lets a held key go, and so does your focus
+when it comes to the window or to another one of its app. The call then stops
+there with `input_paused`, and its message says which of the two it was.
 
 In Wayland windows, what an agent copies or selects goes to an agent clipboard
 of its own, which pastes in the other windows it drives, never in yours, and
@@ -746,7 +759,7 @@ ended otherwise is named once, in the next result of the window:
 | `macro.ended` | Why |
 | --- | --- |
 | `expired` | It only held something, and `lease-ms` passed without a call on the window. |
-| `input_paused` | The plugin paused input to the window, as while you hold a key in a window of the same app. |
+| `input_paused` | The plugin paused input to the window, as when you use the window or another one of its app while the macro holds something there. |
 | `device_replaced` | The window was resized, and a button that the macro held or was pressing did not outlast it: a press or a release was on its way, the resize ended a drag, or the window no longer had the button down. |
 | `disconnected` | The window closed, or another sender took its socket. |
 | `stalled`, `failed` | The plugin or the macro's sender stopped answering, or an event could not be sent. |
@@ -758,8 +771,7 @@ a path with a button does. A window that can hold a [focus lease](#focus-lease)
 keeps its emulated focus for as long as the macro lives. One that cannot, as
 an X11 window, keeps it while the macro holds something or has sent input in
 the last second, so a pause in which nothing is held can end a pointer lock
-there. When the window had `hold` and has lost it by the end of a call, the
-result has `actions.hold_disturbed`, as after a hold of `act`.
+there.
 
 While a macro lives, it keeps its window and its app's input to itself, see
 [Several agents at once](#several-agents-at-once).
@@ -953,8 +965,8 @@ input is not an error.
 | `stale_shot` | The shot is unknown, of another window, shows an older frame, or the window was resized or its target moved since the shot. |
 | `out_of_bounds` | A point lies outside the shot, or outside what pointer input can reach. |
 | `cannot_type` | The keymap cannot produce a character. |
-| `unsupported` | The window lacks a capability the batch needs, such as `hold`, a paste with line breaks or other control characters would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
-| `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, or, for an X11 window, the user is in another window of its X server. |
+| `unsupported` | The window lacks a capability the batch needs, such as `hold` while the user goes on using it, a paste with line breaks or other control characters would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
+| `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, their own input or focus ended a button or key that the input held there, or, for an X11 window, the user is in another window of its X server. |
 | `deadline` | The deadline arrived before or while the input was sent, or `launch` found no window within `timeout_ms`. |
 | `busy` | A [macro](#macro) keeps the window's input, or that of its app, to itself. Nothing was sent. |
 | `cancelled` | The server is shutting down, or the call was cancelled. |
@@ -1126,7 +1138,7 @@ carry every rule.
   agent cannot turn a view while it holds a key, as to walk and turn at once.
   A window on the Wayland connection of the window with your pointer, as
   every X11 window is while your pointer is on another one, gets no pointer
-  lock from hyprmasq and holds no button, so a look turns there only once the
+  lock from hyprmasq, so a look without a button turns there only once the
   app works without the lock's grant, as XWayland does.
 - The comparison misses changes below its thresholds, such as a faint hover
   highlight, and a window that keeps animating tends to get full shots.

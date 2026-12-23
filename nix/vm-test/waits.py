@@ -65,7 +65,8 @@ with subtest("plugin version and window state"):
     assert reply["resizing"] is False, reply
     assert reply["scale"] == 1 and reply["socket"] is None and reply["commits"] is None and reply["lease"] is None, reply
     # A hidden window on a connection of its own, while another app has the real focus.
-    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True}, reply
+    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True,
+                                     "shared": False, "holdBlocked": None}, reply
     # Its app has asked for no pointer lock, and without a socket nothing counts its locks.
     assert reply["pointer"] == {"lock": None, "locks": None} and hypr(f"hyprmasq state {stated}").endswith("\npointer: lock=none locks=none"), reply
     stated_path = open_socket(stated)
@@ -75,7 +76,8 @@ with subtest("plugin version and window state"):
                              "ended": []}, reply
     assert "\ndrag: 0 none started=0 finished=0 cancelled=0 unconfirmed=0\n" in hypr(f"hyprmasq state {stated}")
     # The focused window has the real focus on its own connection.
-    assert window_state(visible)["capabilities"] == {"lease": False, "hold": False, "dnd": True, "privateDnd": False, "paste": True, "keyboard": "yes", "relative": True}
+    focused = window_state(visible)["capabilities"]
+    assert not focused["lease"] and focused["dnd"] and focused["shared"] and focused["hold"] == (focused["holdBlocked"] is None), focused
 
 with subtest("errors carry stable codes"):
     green = windows[1][1]

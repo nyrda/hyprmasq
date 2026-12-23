@@ -317,7 +317,7 @@ with subtest("a window whose connection has the user's pointer gets no lock, and
     time.sleep(0.5)
     pointer_before = cursor()
     shared_state = window_state(shared)
-    assert not shared_state["capabilities"]["hold"] and shared_state["pointer"]["lock"] == "locked", shared_state
+    assert shared_state["capabilities"]["shared"] and shared_state["pointer"]["lock"] == "locked", shared_state
     start = len(look_events("hm-look-shared"))
     send(shared_path, "move", 50, 60, "look", 30, 0, "none")
     events = look_events("hm-look-shared", start)

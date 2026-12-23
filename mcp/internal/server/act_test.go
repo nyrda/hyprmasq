@@ -371,47 +371,46 @@ func TestSharedFocusReturnedForUserInput(t *testing.T) {
 	}
 }
 
-// A window that loses hold while a batch holds a key got the user's focus, or another window of its app did: the
-// result says that the hold may have ended early, and only for a batch with a hold.
-func TestHoldDisturbedByTheUsersFocus(t *testing.T) {
+// While the user is using the window, nothing can stay pressed in it. A call that needs it waits for them to pause, and
+// one that does not goes out at once.
+func TestHoldWaitsForTheUserToPause(t *testing.T) {
+	slow(t)
 	e := newTestEnv(t)
-	e.window("0xa1", "1a", 320, 200)
-	// The user's focus comes to the app once the sender runs.
-	focus := func() {
+	busy := func(w *fakeWindow) {
+		w.Caps.Hold, w.Caps.Shared, w.Caps.HoldBlocked = false, true, ptr("user_input")
+	}
+	e.window("0xa1", "1a", 320, 200, busy)
+	e.screenshot(`{"window":"0xa1"}`)
+	res := e.act(`{"window":"0xa1","shot":"s1","actions":[[20,20],["key","right"]],"capture":"none"}`)
+	if res.IsError || e.inputs() == nil {
+		t.Fatalf("a click: %s", text(res))
+	}
+	os.Remove(e.inputLog)
+	path := `{"window":"0xa1","shot":"s1","actions":[["path",[[20,20],[100,20]]]],"capture":"none"}`
+	time.AfterFunc(700*time.Millisecond, func() {
 		e.fake.with(func() {
-			e.fake.find("0xa1").Caps.Hold = true
-			e.fake.onState = func(w *fakeWindow) {
-				if e.senderLogged("start") {
-					w.Caps.Hold = false
-				}
-			}
+			w := e.fake.find("0xa1")
+			w.Caps.Hold, w.Caps.HoldBlocked = true, nil
 		})
-		os.Remove(e.inputLog)
-	}
-	focus()
-	res := e.act(`{"window":"0xa1","actions":[["hold","right",50]],"capture":"none"}`)
-	summary := get(t, res, "summary").(string)
-	if res.IsError || get(t, res, "actions.delivery") != "complete" || get(t, res, "actions.hold_disturbed.effect") != "unknown" ||
-		!strings.HasPrefix(summary, "1/1 delivered · the user's focus came to this app during a hold · ") || get(t, res, "hint") != holdDisturbedHint(nil) {
-		t.Fatalf("%s", text(res))
-	}
-	if got := e.inputs(); !reflect.DeepEqual(got, [][]string{{"hold", "right", "50"}}) {
-		t.Fatalf("inputs %q", got)
-	}
-	// A key that is not held says nothing of it.
-	focus()
-	res = e.act(`{"window":"0xa1","actions":[["key","right"]],"capture":"none"}`)
-	if res.IsError || get(t, res, "actions.hold_disturbed") != nil || strings.Contains(text(res), "during a hold") {
-		t.Errorf("%s", text(res))
-	}
-	// Nor does a hold in a window that keeps its capability.
-	e.fake.with(func() {
-		e.fake.onState = nil
-		e.fake.find("0xa1").Caps.Hold = true
 	})
-	res = e.act(`{"window":"0xa1","actions":[["hold",["shift","right"],50]],"capture":"none"}`)
-	if res.IsError || get(t, res, "actions.hold_disturbed") != nil || get(t, res, "hint") != nil {
-		t.Errorf("%s", text(res))
+	begin := time.Now()
+	res = e.act(path)
+	if took := time.Since(begin); res.IsError || get(t, res, "actions.delivery") != "complete" || took < 600*time.Millisecond {
+		t.Fatalf("after %v: %s", took, text(res))
+	}
+	// A user who goes on using it keeps the call from sending anything.
+	e.fake.with(func() { busy(e.fake.find("0xa1")) })
+	os.Remove(e.inputLog)
+	begin = time.Now()
+	res = e.act(path)
+	if took := time.Since(begin); errorCode(t, res) != "unsupported" || get(t, res, "hint") != joinHints(hintUserBusy, hintNothingSent) || took < userPauseWait || e.inputs() != nil {
+		t.Fatalf("after %v: %s", took, text(res))
+	}
+	// Settings that let nothing be held do not change by waiting.
+	e.fake.with(func() { e.fake.find("0xa1").Caps.HoldBlocked = ptr("disabled") })
+	begin = time.Now()
+	if res = e.act(path); errorCode(t, res) != "unsupported" || !strings.Contains(text(res), hintHoldMissing) || time.Since(begin) > time.Second {
+		t.Fatalf("%s", text(res))
 	}
 }
 

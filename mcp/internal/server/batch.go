@@ -67,11 +67,11 @@ func pageBoundsHint(a action, sh *shot) string {
 	return hint
 }
 
-// checkCapabilities checks the batch against what the window can do now. Without hold, the plugin gives the user's
-// pointer focus back after every input frame, which releases the button of a path, and the keyboard focus once the keys
-// are up and a shortcut among them has settled, or at once when the user's own input to the app comes, which gives a
-// click the user's modifiers and releases the keys that a chord holds, except for modifiers, whose state the plugin
-// sends again with every frame.
+// checkCapabilities checks the batch against what the window can do now. Without hold, the user is using the window or
+// another one of its app, or does not want anything held there: the plugin gives their pointer focus back after every
+// input frame, which releases the button of a path, and the keyboard focus once the keys are up and a shortcut among
+// them has settled, or at once when the user's own input to the app comes, which gives a click the user's modifiers and
+// releases the keys that a chord holds, except for modifiers, whose state the plugin sends again with every frame.
 func checkCapabilities(batch []action, caps hypr.Capabilities, address string) error {
 	if caps.Hold {
 		return nil
@@ -94,9 +94,19 @@ func checkCapabilities(batch []action, caps hypr.Capabilities, address string) e
 		default:
 			continue
 		}
+		if caps.UserBusy() {
+			hint = hintUserBusy
+		}
 		return &toolError{Code: "unsupported", Message: fmt.Sprintf("%s needs the hold capability, which window %s lacks", what, address), Hint: hint}
 	}
 	return nil
+}
+
+// untilUserPauses is what the capabilities are once the user pauses. The checks of a call before it waits for its turn
+// go by them, and send waits for the pause, see sendable.
+func untilUserPauses(caps hypr.Capabilities) hypr.Capabilities {
+	caps.Hold = caps.Hold || caps.UserBusy()
+	return caps
 }
 
 // clickSettleMs is the least time in milliseconds from the end of a click, or of a path that holds a button, to the

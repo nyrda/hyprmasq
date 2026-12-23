@@ -89,14 +89,10 @@ func actionsText(a *actionsOut, batch []action) string {
 	}
 	if a.Total == 0 {
 		// A call without actions, as one of the macro tool, still tells what happened to its window.
-		text := ""
-		if a.HoldDisturbed != nil {
-			text = " · the user's focus came to this app during a hold"
-		}
 		if a.DragAndDrop != nil {
-			text += dragText(a.DragAndDrop)
+			return strings.TrimPrefix(dragText(a.DragAndDrop), " · ")
 		}
-		return strings.TrimPrefix(text, " · ")
+		return ""
 	}
 	text := fmt.Sprintf("%d/%d delivered", a.Done, a.Total)
 	failed := ""
@@ -130,9 +126,6 @@ func actionsText(a *actionsOut, batch []action) string {
 	}
 	if a.SharedFocusReturned != nil {
 		text += " · shared keyboard focus returned for user input"
-	}
-	if a.HoldDisturbed != nil {
-		text += " · the user's focus came to this app during a hold"
 	}
 	if a.DragAndDrop != nil {
 		text += dragText(a.DragAndDrop)

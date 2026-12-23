@@ -334,11 +334,11 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	}
 	resolveLooks(r.batch, st)
 	r.lookButtons = map[int]string{}
-	if err := validateBatch(r.batch, sh, st.Capabilities, r.window); err != nil {
+	if err := validateBatch(r.batch, sh, untilUserPauses(st.Capabilities), r.window); err != nil {
 		return failShot(err)
 	}
 	if r.macro != nil {
-		if err := checkMacro(r.macro, sh, st.Capabilities, r.window); err != nil {
+		if err := checkMacro(r.macro, sh, untilUserPauses(st.Capabilities), r.window); err != nil {
 			return failShot(err)
 		}
 	}
@@ -791,9 +791,6 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	if applied && !closed && !cancelled && s.focusReturned(capCtx, r, st) {
 		out.Actions.SharedFocusReturned, out.Actions.Interrupted = &focusReturnedOut{Effect: "unknown"}, true
 	}
-	if applied && !closed && !cancelled && s.holdDisturbed(capCtx, r, st) {
-		out.Actions.HoldDisturbed = &focusReturnedOut{Effect: "unknown"}
-	}
 	// A drag that was going on before the call counts also without input.
 	if out.Actions != nil && !closed && !cancelled && (applied || len(r.batch) == 0) {
 		waited := ""
@@ -823,9 +820,6 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		if out.Wait != nil && out.Wait.Ended == "no_redraw" {
 			wait = ""
 		}
-	}
-	if out.Actions != nil && out.Actions.HoldDisturbed != nil {
-		focus, unchanged = joinHints(focus, holdDisturbedHint(out.Shot)), ""
 	}
 	// A drag-and-drop that did not go through tells why the window may not have changed, which the hints about a
 	// missing redraw or change would only guess at.
@@ -873,33 +867,15 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 
 // focusReturned tells whether the user's own input to the window's app took the keyboard back from the window within a
 // quarter of a second of a shortcut of the batch, from the plugin's interrupted counter before the input, in st, and
-// now. A window without hold shares its app's connection with the user's focused window, and keeps the keyboard focus
+// now. A window may share its app's connection with the user's focused window, and then keeps the keyboard focus
 // after a shortcut for that quarter of a second, which the wait and the capture have taken by now. Whether the shortcut
 // ran before the focus returned is not known.
 func (s *Server) focusReturned(ctx context.Context, r *actRequest, st hypr.State) bool {
-	if st.Capabilities.Hold || st.Interrupted == nil || !slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "key" || a.Kind == "paste" }) {
+	if (st.Capabilities.Hold && !st.Capabilities.Shared) || st.Interrupted == nil || !slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "key" || a.Kind == "paste" }) {
 		return false
 	}
 	cur, err := s.hypr.State(ctx, r.window)
 	return err == nil && cur.StableID == st.StableID && deref(cur.SocketID) == deref(st.SocketID) && cur.Interrupted != nil && *cur.Interrupted > *st.Interrupted
-}
-
-// holdDisturbed tells whether the window lost the hold capability while a batch that held keys for a time was sent:
-// the user's focus came to it or to another window of its app, whose own input takes the keyboard back and so lets a
-// held key go. The batch was checked with hold in st, so a window without it now lost it since. Whether a hold ended
-// early is not known.
-func (s *Server) holdDisturbed(ctx context.Context, r *actRequest, st hypr.State) bool {
-	// A macro holds what its events press for as long as it lives, also through the calls beside it.
-	holds := slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "hold" }) || (r.macro != nil && r.macro.holds())
-	if m := s.macroOn(r.window, st.StableID); m != nil && !holds {
-		status := m.status()
-		holds = status != nil && len(status.Holds) > 0
-	}
-	if !st.Capabilities.Hold || !holds {
-		return false
-	}
-	cur, err := s.hypr.State(ctx, r.window)
-	return err == nil && cur.StableID == st.StableID && !cur.Capabilities.Hold
 }
 
 // captureResult captures the window for the result of an act. A capture region whose shot no longer has the window's

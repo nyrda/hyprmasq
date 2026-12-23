@@ -480,7 +480,7 @@ func TestSenderFailures(t *testing.T) {
 // was delivered. TestWording has what pausedError says for each reason.
 func TestPauseReasons(t *testing.T) {
 	// "" is a plugin that does not tell.
-	for _, reason := range []string{"user_button", "user_key", "x11_unresponsive", "x11_focus", ""} {
+	for _, reason := range []string{"user_button", "user_key", "user_input", "focus_change", "hold_disabled", "x11_unresponsive", "x11_focus", ""} {
 		for _, mode := range []string{"fail:input_paused:0:none:0", "fail:input_paused:1:partial:3"} {
 			t.Run(reason+" "+mode, func(t *testing.T) {
 				e := newTestEnv(t)

@@ -210,13 +210,6 @@ func focusReturnedHint(s *shotOut) string {
 		lookAt(s) + ": if it shows the result, go on; if it is unclear, verify the window's state before repeating the action."
 }
 
-// holdDisturbedHint explains a hold in a window that the user's focus reached meanwhile, which says nothing about how
-// long the app saw the key pressed, so the hint leaves that to the shot.
-func holdDisturbedHint(s *shotOut) string {
-	return "The user's focus came to this window or to another window of its app while the batch held a key, and the user's input there lets the key go, so the hold may have ended early. " +
-		lookAt(s) + ": if it shows the result, go on; if the hold fell short, hold again for what is missing."
-}
-
 // hintLateShortcut explains a shortcut that changed nothing in a window that shares its app's keyboard focus with the
 // user's window, see lateShortcutHint.
 const hintLateShortcut = "This app shares its keyboard focus between this window and the user's, which gets it back about 250 ms after a shortcut or function key, so one that the app handles later may not have run. " +

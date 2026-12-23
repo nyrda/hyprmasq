@@ -76,6 +76,12 @@ with subtest("XWayland input is refused while another X11 window is active"):
     machine.succeed("test ! -e /tmp/x11-refused && test ! -s /tmp/hyprmasq-x-active-input")
     assert snapshot() == before_focus
 
+    # state says so, with and without a socket, however long the user has left the active window alone.
+    assert window_state(x_shell)["capabilities"]["holdBlocked"] == "x11_focus", window_state(x_shell)
+    assert hypr(f"hyprmasq eis close {x_shell}") == "ok"
+    assert window_state(x_shell)["socket"] is None and window_state(x_shell)["capabilities"]["holdBlocked"] == "x11_focus", window_state(x_shell)
+    assert open_socket(x_shell) == x_shell_path
+
     # The active window itself may always be driven.
     path = open_socket(x_active)
     send(path, "type", "same", "key", 28)

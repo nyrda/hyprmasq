@@ -385,21 +385,24 @@ namespace hyprmasq {
             if (format == FORMAT_JSON)
                 return std::format(
                     R"({{"ok":true,"address":{},"stableId":"{:x}","xwayland":{},"x11":{},"size":{{"width":{},"height":{}}},"resizing":{},"starved":{},"outdated":{},"scale":{},)"
-                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true}},"source":{},"popups":{},)"
+                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
                     R"("pointer":{{"lock":{},"locks":{}}}}})",
                     jsonString(windowAddress(window)), hl::stableID(window), hl::isX11(window), x11Json(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late,
                     jsonOrNull(scale), socket ? jsonString(socket->path) : "null", socket ? jsonString(socket->id) : "null", jsonOrNull(commits), jsonOrNull(cut),
                     paused ? jsonString(*paused) : "null", dragJson(drags), lease ? "{" + leaseFields(*lease) + "}" : "null", caps.lease, caps.hold, caps.dnd, caps.privateDnd,
-                    caps.paste, keyboard, sourceJson(source), popupsJson(popups), lock.empty() ? "null" : jsonString(std::string{lock}), jsonOrNull(locks));
+                    caps.paste, keyboard, caps.shared, caps.holdBlocked.empty() ? "null" : jsonString(caps.holdBlocked), sourceJson(source), popupsJson(popups),
+                    lock.empty() ? "null" : jsonString(std::string{lock}), jsonOrNull(locks));
             return std::format(
                 "address: {}\nstableId: {:x}\nxwayland: {}\nx11: {}\nsize: {}x{}\nresizing: {}\nstarved: {}\noutdated: {}\nscale: {}\nsocket: {}\nsocketId: {}\ncommits: {}\n"
-                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true\nsource: {}\npopups: "
+                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true shared={} "
+                "hold_blocked={}\nsource: {}\npopups: "
                 "{}\n"
                 "pointer: lock={} locks={}\n",
                 windowAddress(window), hl::stableID(window), hl::isX11(window), x11Text(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late, jsonOrNull(scale),
                 socket ? socket->path : "none", socket ? socket->id : "none", commits ? std::to_string(*commits) : "none", cut ? std::to_string(*cut) : "none",
-                paused.value_or("none"), dragText(drags), lease ? leaseText(*lease) : "none", caps.lease, caps.hold, caps.dnd, caps.privateDnd, caps.paste, keyboard,
-                sourceText(source), popupsText(popups), lock.empty() ? "none" : lock, locks ? std::to_string(*locks) : "none");
+                paused.value_or("none"), dragText(drags), lease ? leaseText(*lease) : "none", caps.lease, caps.hold, caps.dnd, caps.privateDnd, caps.paste, keyboard, caps.shared,
+                caps.holdBlocked.empty() ? "none" : caps.holdBlocked, sourceText(source), popupsText(popups), lock.empty() ? "none" : lock,
+                locks ? std::to_string(*locks) : "none");
         }
 
         constexpr int MAX_LEASE_MS = 600000;

@@ -1,7 +1,6 @@
 with subtest("a click keeps its modifiers, and a window of the connection with the real focus gives them back after"):
     # Input to a window of the connection that has the real keyboard focus keeps that focus while the sender holds
-    # keys, and then hands it back with the user's modifiers. The user's own input to the connection takes it back at
-    # once, which would leave a click with the user's modifiers: the window's missing hold capability tells that.
+    # keys, and then hands it back with the user's modifiers.
     focus_workspace(23)
     spawn("hyprmasq-focus-probe focus hm-p-mods-focused hm-p-mods", "p-mods")
     wait_for("modifier probe", lambda: client("hm-p-mods-focused") and client("hm-p-mods"))
@@ -19,7 +18,7 @@ with subtest("a click keeps its modifiers, and a window of the connection with t
         press = events.index("button hm-p-mods 1")
         return events, int(next(e for e in reversed(events[:press]) if e.startswith("modifiers ")).split()[-1])
 
-    assert not window_state(mods)["capabilities"]["hold"]
+    assert window_state(mods)["capabilities"]["shared"]
     offset = log_size("p-mods")
     send(mods_path, "move", 30, 30, "click", "left", 1, "ctrl")
     events, modifiers = modifiers_at_press(offset)
@@ -30,9 +29,9 @@ with subtest("a click keeps its modifiers, and a window of the connection with t
     back = events.index("keyboard enter hm-p-mods-focused")
     assert events[back + 1] == "modifiers hm-p-mods-focused 0", events
     assert snapshot() == (23, mods_focused)
-    # With the real focus in another app, the window has hold, and the click keeps Ctrl (mask 4).
+    # With the real focus in another app, the click keeps Ctrl (mask 4) too.
     focus_workspace(4)
-    assert window_state(mods)["capabilities"]["hold"]
+    assert window_state(mods)["capabilities"]["hold"] and not window_state(mods)["capabilities"]["shared"]
     offset = log_size("p-mods")
     send(mods_path, "move", 30, 30, "click", "left", 1, "ctrl")
     events, modifiers = modifiers_at_press(offset)
@@ -48,7 +47,7 @@ with subtest("a shortcut takes effect in a hidden window of the connection with 
     sc_user, sc_agent = shortcut_probe("sc", "hm-sc-user", "hm-sc-agent", 65, 66)
     sc_path = open_socket(sc_agent)
     state = window_state(sc_agent)
-    assert not state["capabilities"]["hold"] and state["interrupted"] == 0, state
+    assert state["capabilities"]["shared"] and state["interrupted"] == 0, state
     start = len(probe_events("sc"))
     send_chars("ab", delay=0.05)
     wait_for("the user's keys", lambda: keys_of(probe_events("sc", start), "hm-sc-user") == [30, 48], timeout=10)
