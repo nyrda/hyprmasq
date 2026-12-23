@@ -21,13 +21,13 @@ let
 in
 python.buildPythonApplication rec {
   pname = "hypruse";
-  # The newest release, 0.16.0 (tag v0.16.0), its sdist as PyPI publishes it.
-  version = "0.16.0";
+  # The newest release, 0.17.0 (tag v0.17.0), its sdist as PyPI publishes it.
+  version = "0.17.0";
   pyproject = true;
 
   src = pkgs.fetchPypi {
     inherit pname version;
-    hash = "sha256-Vog1sZzUS0JPDGXzPOxU0lJzabApejtKDH9LusRUeDQ=";
+    hash = "sha256-1FViSACnYlRIqKeKdUNElKCDhiAw2BlOMuYfl+3mB5Q=";
   };
 
   build-system = [ python.hatchling ];

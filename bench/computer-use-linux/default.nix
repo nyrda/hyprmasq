@@ -18,14 +18,14 @@
 let
   inherit (pkgs) lib;
   pname = "computer-use-linux";
-  # The newest release, 0.7.59 (tag v0.7.59, commit 34bee24). The crate's SHA-256 on crates.io is
-  # ff3a6e912aaecb53f4bcdb90afb16abf2218bddff79230545b21ff632e6c83c3.
-  version = "0.7.59";
-  tag = "34bee240fcadea5f50956fa2303f077a44364941";
+  # The newest release, 0.7.73 (tag v0.7.73, commit e70ac35). The crate's SHA-256 on crates.io is
+  # 908e7523edc16c8fcb472717e0e86210e3e2e791d0a9c10797be91a32cb06b88.
+  version = "0.7.73";
+  tag = "e70ac35f8e40d0aa32376ffcfe1174c9cac384a3";
 
   src = pkgs.fetchCrate {
     inherit pname version;
-    hash = "sha256-DTgRHeCwzb0ae1Q9A82y0div6uALKO9qg5Lg2fZ6c60=";
+    hash = "sha256-9eBmEYdGZZ/o2CoxaQtYt0sssYEmS/OJCia4G67ck1s=";
   };
 
   # The release's tag, for the plugin's skill, which the crate does not hold.
@@ -33,14 +33,14 @@ let
     owner = "agent-sh";
     repo = pname;
     rev = tag;
-    hash = "sha256-o7wSofaNOf8XOEcvlN3q3lelVZ7ggHMqmnj0KmsBWEk=";
+    hash = "sha256-xQ5v+z4b42SkGSmXI2DRro8lgRMmCgaTjT1M6/HqATA=";
   };
 
   # `cargo install`: the release profile, the crate's own Cargo.lock (--locked, as its CI builds), all three binaries
   # (the server, its COSMIC helper and its indicator overlay), and no tests.
   server = pkgs.rustPlatform.buildRustPackage {
     inherit pname version src;
-    cargoHash = "sha256-oE3YKIcH0dhuA10cp+WFA6rCZiJHi7Vrf8Hg4C8qE50=";
+    cargoHash = "sha256-6+yrm4k71JBnBR+K8qEL3IBGfZMEHWTKZM3DGSHmj8A=";
     doCheck = false;
 
     meta = {

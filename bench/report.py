@@ -156,7 +156,7 @@ CUL_ACTIONS = {"click", "drag", "scroll", "press_key", "type_text", "perform_act
 # without an accurate pointer or text its backend cannot type, a capture or an action it refused, and keyboard input
 # whose target window it could not focus or verify.
 CUL_REFUSALS = {
-    "not_sent": r"\bwas not sent\b|\bno text was sent\b|\bwere not sent\b",
+    "not_sent": r"\bwas not sent\b|\bno text was sent\b|\bwere not sent\b|\b[Nn]othing was sent\b|\bNot sent: ",
     "refused": r"\brefusing\b",
     "focus_unverified": r"could not be focused|cannot safely focus|requires the window to already be focused",
 }
@@ -175,8 +175,8 @@ def server_backend(tap):
 
 
 def call_actions(tool, args, backend=None, structured=None):
-    """The actions of a call: act's, the steps of Cua's run_steps or hypruse's sequence, the operations of its run_script
-    that its structured result lists, or the one action of Cua's, hypruse's or computer-use-linux's tools that act; none
+    """The actions of a call: act's, the steps of Cua's run_steps, hypruse's sequence or computer-use-linux's run_batch,
+    the operations of Cua's run_script that its structured result lists, or the one action of Cua's, hypruse's or computer-use-linux's tools that act; none
     for a read. backend is the run's (server_backend): without it, act's and Cua's."""
     if tool == "act":
         return [a.get("action") for a in named_actions(args)]
@@ -187,6 +187,9 @@ def call_actions(tool, args, backend=None, structured=None):
                     if isinstance(step, dict) and step.get("op") in HYPRUSE_ACTIONS]
         return [hypruse_action(tool, args)] if tool in HYPRUSE_ACTIONS else []
     if backend == "computer-use-linux":
+        if tool == "run_batch":
+            steps = args.get("steps") if isinstance(args.get("steps"), list) else []
+            return [step["tool"] for step in steps if isinstance(step, dict) and step.get("tool") in CUL_ACTIONS]
         return [tool] if tool in CUL_ACTIONS else []
     if tool == "run_steps":
         steps = args.get("steps") if isinstance(args.get("steps"), list) else []
@@ -324,7 +327,23 @@ def call_progress(tool, args, backend, structured, actions, failed, text=""):
         calls = structured.get("calls") if isinstance(structured.get("calls"), list) else []
         acting = [c for c in calls if isinstance(c, dict) and c.get("op") not in CUA_SCRIPT_READS]
         return requested, len(acting), sum(1 for c in acting if c.get("ok"))
+    if tool == "run_batch":
+        # Its result lists the steps it ran, up to the one that failed. One whose arguments it refused ran none.
+        acting = [step for step in batch_results(text) if step.get("action") in CUL_ACTIONS]
+        return requested, len(acting), sum(1 for step in acting if step.get("ok"))
     return requested, requested, 0 if failed else requested
+
+
+def batch_results(text):
+    """The steps that a result of computer-use-linux's run_batch lists, in the JSON of its text: none without it."""
+    start = text.find('{"completed_steps"')
+    if start < 0:
+        return []
+    try:
+        results = json.JSONDecoder().raw_decode(text, start)[0].get("results")
+    except ValueError:
+        return []
+    return [step for step in results if isinstance(step, dict)] if isinstance(results, list) else []
 
 
 def call_window(args, tool=None, text=""):

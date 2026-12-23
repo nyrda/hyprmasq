@@ -1327,6 +1327,8 @@ class FailureReview(unittest.TestCase):
                                     "d": "The user's email address is me@example.org. Use it only."}))
         for private in ("boxname", os.path.expanduser("~"), "me@example.org", "A" * 3000):
             self.assertNotIn(private, cleaned)
+        # A host's name inside a longer word is no host's.
+        self.assertEqual(scrub("boxnamejo on boxname-1, user@boxname:"), "boxnamejo on machine-1, user@machine:")
 
 
 class CapabilityRoutes(unittest.TestCase):

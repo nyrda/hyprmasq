@@ -783,6 +783,8 @@ The time of `act`, hyprmasq's tool that sends input and returns what changed, ov
 | Forgejo | Uploads a file in Chromium and connects a release dashboard through an OAuth popup, while the user types notes in another window of the same browser. |
 | Form | Answers a 25-question GTK 4 questionnaire and submits it, with dropdowns among its questions or without them. |
 | Inkscape | Moves a rectangle exactly 2 px to the right and saves the drawing. |
+| Pano | Turns a panorama in Firefox until the ship on the sea is in the centre, and saves that view. Only in [Changes](#changes). |
+| Stock check | Goes through a list of 400 entries, ticks the 12 that are damaged and submits their number, in seven UI toolkits. Only in [Changes](#changes). |
 | Thunderbird | Sets up the mail account, finds the answer in the inbox and replies in the right thread. |
 | Trace | Draws along the bank of a river in a photo in Firefox. |
 
