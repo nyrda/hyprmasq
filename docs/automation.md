@@ -770,8 +770,9 @@ long as the button or key is down, and only while you leave them alone:
   with `input_paused`, and `lastPause` is `user_input`.
 
 While you are at work there, `hold` is false and `holdBlocked` says why. Single
-clicks, typing and shortcuts still go through. A sender that presses a button
-all the same gets a click, and is paused at its next motion. A change of the
+clicks, typing and shortcuts still go through, also beside your motion. A
+sender that holds a button or key all the same is paused after a moment, or
+gets a click for its press and is paused at its next motion. A change of the
 focus that ends a held button or key, as when you switch windows, pauses the
 socket with `focus_change`, also for a hidden window without a lease.
 

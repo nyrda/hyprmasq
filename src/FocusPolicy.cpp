@@ -291,16 +291,16 @@ namespace hyprmasq::input {
                     session->userTakesPointer();
         }
         // The user's input ends what emulated input holds on the connection that it goes to, before it goes there. Their
-        // buttons take the keyboard back through the hook on CSeatManager::sendPointerButton. Their scrolls do it here, but
-        // only from a held key, whose modifiers would turn them into zooms: a shortcut that settles does not mind them.
+        // keys and buttons take the keyboard back also from a shortcut that settles, a tablet's here alone, which does not
+        // come through CSeatManager::sendPointerButton. Their motion and scrolls take it from held keys only.
         void userInput(wl_client* client, user::eInput input) {
             takePointers(client);
-            if (input == user::eInput::KEY)
+            if (input == user::eInput::KEY || input == user::eInput::BUTTON)
                 returnKeyboards(client);
-            else if (input == user::eInput::SCROLL)
+            if (input != user::eInput::KEY)
                 for (auto& [_, session] : sessions)
-                    if (const auto kept = session->keptSeat.lock(); session->keyboardKept && !session->keys.empty() && kept && kept->client() == client)
-                        session->returnKeyboard(true);
+                    if (sharesConnection(client, session->enteredKeyboard))
+                        session->userPointsBesideKeys(input == user::eInput::MOTION);
         }
         void sendKeyboardKey(CSeatManager* self, uint32_t timeMs, uint32_t key, wl_keyboard_key_state state) {
             returnKeyboards(self->m_state.keyboardFocusResource);

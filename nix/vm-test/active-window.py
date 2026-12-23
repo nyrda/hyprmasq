@@ -156,6 +156,40 @@ with subtest("a key that is held in the active window lasts its time, and the us
     held = events[events.index("key hm-aw 106 1") :]
     assert held.index("keyboard leave hm-aw") < held.index("key hm-aw 45 1") and "key hm-aw 105 1" not in held, events
 
+with subtest("the user's motion ends a held key too, and a hold that is cut right after it began is told"):
+    # With Ctrl held around a stroke, the keyboard is back with the user's modifiers before their motion arrives.
+    aw_rest(aw)
+    start = len(probe_events("hm-aw"))
+    run_input_background("hm-aw-stroke", aw_path, "keydown", "ctrl", *aw_stroke)
+    wait_for("the stroke", lambda: "motion hm-aw 35 20" in aw_events("hm-aw", start), timeout=10)
+    aw_user("move 7 7")
+    status, result = input_result("hm-aw-stroke")
+    assert status == 1 and result["error"]["code"] == "input_paused", result
+    events = aw_events("hm-aw", start)
+    after = events[events.index("button hm-aw 0") + 1 :]
+    moved = next(i for i, e in enumerate(after) if e.startswith("motion "))
+    assert "keyboard enter hm-aw" in after[:moved] and [e for e in after[:moved] if e.startswith("modifiers ")][-1] == "modifiers hm-aw 0", events
+    # Without a button.
+    aw_rest(aw)
+    start = len(probe_events("hm-aw"))
+    run_input_background("hm-aw-hold", aw_path, "hold", "right", 4000)
+    wait_for("the held key", lambda: "key hm-aw 106 1" in aw_events("hm-aw", start), timeout=10)
+    time.sleep(0.3)
+    aw_user("move -7 -7")
+    status, result = input_result("hm-aw-hold")
+    assert status == 1 and result["error"]["code"] == "input_paused" and window_state(aw)["lastPause"] == "user_input", result
+    events = aw_events("hm-aw", start)
+    held = events[events.index("key hm-aw 106 1") :]
+    assert held.index("keyboard leave hm-aw") < next(i for i, e in enumerate(held) if e.startswith("motion ")), events
+    # A Shift that is held as long as a click may need it says nothing yet, and stops its sender once it lasts longer.
+    aw_rest(aw)
+    start = len(probe_events("hm-aw"))
+    run_input_background("hm-aw-hold", aw_path, "hold", "shift", 800)
+    wait_for("the held Shift", lambda: "key hm-aw 42 1" in aw_events("hm-aw", start), timeout=10)
+    sendkey("x")
+    status, result = input_result("hm-aw-hold")
+    assert status == 1 and result["error"]["code"] == "input_paused", (result, probe_events("hm-aw", start))
+
 with subtest("a stroke is refused while the user is at work in the window, and state says why and when it goes again"):
     aw_rest(aw)
     sendkey("x")
@@ -178,6 +212,11 @@ with subtest("a stroke is refused while the user is at work in the window, and s
     # The option sets the time, and -1 keeps emulated input from holding anything there.
     hypr("eval " + shlex.quote("hl.config({ plugin = { hyprmasq = { hold_after_idle = -1 } } })"))
     assert window_state(aw)["capabilities"]["holdBlocked"] == "disabled"
+    status, result = input_json(aw_path, "hold", "right", 1000)
+    assert status == 1 and result["error"]["code"] == "input_paused" and window_state(aw)["lastPause"] == "hold_disabled", result
+    time.sleep(0.6)
+    status, result = input_json(aw_path, "keys", "ctrl+l", "text", "abc")
+    assert status == 0, result
     hypr("eval " + shlex.quote("hl.config({ plugin = { hyprmasq = { hold_after_idle = 0 } } })"))
     sendkey("x")
     time.sleep(0.2)
@@ -360,6 +399,29 @@ with subtest("the user's pointer on another app does not disturb a stroke in the
     assert status == 0, (result, events)
     stroke = events[events.index("button hm-aw 1") : events.index("button hm-aw 0")]
     assert "motion hm-aw 100 20" in stroke and not any(e.startswith("pointer ") for e in stroke), events
+    # Nothing is held there with the option at -1 either, where only the keyboard is shared.
+    hypr("eval " + shlex.quote("hl.config({ plugin = { hyprmasq = { hold_after_idle = -1 } } })"))
+    status, result = input_json(aw_path, *aw_stroke)
+    assert status == 1 and result["error"]["code"] == "input_paused" and window_state(aw)["lastPause"] == "hold_disabled", result
+    hypr("eval " + shlex.quote("hl.config({ plugin = { hyprmasq = { hold_after_idle = 500 } } })"))
+    # The other way round, with the user's keyboard in the foot and their pointer on the probe: their scroll comes
+    # without the Ctrl that the agent holds.
+    dispatch(f'hl.dsp.focus({{ window = "address:{other}" }})')
+    wait_for("the foot's focus", lambda: snapshot() == (137, other))
+    dispatch("hl.dsp.cursor.move({ x = 150, y = 100 })")
+    aw_user("move 1 0")
+    aw_rest(aw)
+    assert window_state(aw)["capabilities"]["shared"]
+    start = len(probe_events("hm-aw"))
+    run_input_background("hm-aw-hold", aw_path, "hold", "ctrl", 4000)
+    wait_for("the held Ctrl", lambda: "modifiers hm-aw 4" in aw_events("hm-aw", start), timeout=10)
+    time.sleep(0.3)
+    aw_user("scroll 15 0")
+    status, result = input_result("hm-aw-hold")
+    assert status == 1 and result["error"]["code"] == "input_paused", result
+    events = aw_events("hm-aw", start)
+    scrolled = next(i for i, e in enumerate(events) if e.startswith("axis "))
+    assert "key hm-aw 29 0" in events[:scrolled] or "keyboard leave hm-aw" in events[:scrolled], events
     hypr("eval " + shlex.quote("hl.config({ input = { follow_mouse = 0 } })"))
     aw_close("hm-aw-other")
     aw_close("hm-aw")

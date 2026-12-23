@@ -48,6 +48,9 @@ namespace hyprmasq::input {
     // it, and does not count.
     SP<CPointerConstraint> constraintOf(const PHLWINDOW& window);
 
+    // Another window of the window's X server, whose Wayland client x is, has the real focus. None for a null x.
+    bool x11FocusElsewhere(const PHLWINDOW& window, wl_client* x);
+
     // One window's input socket: its libeis context and sender, the emulated pointer and keyboard and the input they
     // deliver to the window's Wayland connection, the focus lease, and the private drags that its input starts.
     struct SSession {
@@ -122,15 +125,9 @@ namespace hyprmasq::input {
         // The connection whose pointer is on the window while a button is held there although the user's pointer is on that
         // connection too.
         WP<CWLSeatResource> borrowedPointer;
-        // A press of the sender's that ended before its own release, see cut: on which device, when, why, and how much later
-        // that release may come without a word.
-        struct SCut {
-            eis_device*               device = nullptr;
-            const char*               reason = "";
-            Time::steady_tp           at;
-            std::chrono::milliseconds grace{0};
-        };
-        std::optional<SCut> pressCut;
+        // Why a button, or a key, that the sender has down came up in the window before its own release, while it was too
+        // short to tell from a click or a chord, see cut. A literal, or null.
+        const char *buttonCut = nullptr, *keyCut = nullptr;
         // hooks::input, and for a window of an X server hooks::x11Input, while the socket is in use. Released after the
         // destructor has given back what the socket held.
         std::optional<CHookClaim> inputHooks, x11Hooks;
@@ -262,15 +259,25 @@ namespace hyprmasq::input {
         // it before input of the user's reaches the connection, so that their input finds nothing of the sender's held:
         // the buttons come up and the pointer goes back to the user's surface.
         void userTakesPointer();
+        // The same for the keys that the sender holds, before the user's pointer input reaches the connection, which has the
+        // sender's modifiers meanwhile. Chords and typed characters go on beside motion, which does them no harm.
+        void userPointsBesideKeys(bool motion);
         // Buttons or keys that the sender holds have come up in the window, for a reason that SSocketState::lastPause tells.
         // A click, a chord or a typed character that was about to end anyway passes. Anything longer, such as a drag or a
-        // held key, stops the sender with a pause: at once, or for one that only began with its next motion or a release
-        // that comes late, see goesOnAfterCut.
+        // held key, stops the sender with a pause: at once, or for one that only began as soon as it shows, see
+        // goesOnAfterCut and checkHolds.
         void cut(eis_device* device, const char* reason);
+        // Lets go of everything that the sender holds, gives the user's focus back and pauses.
         void stop(const char* reason);
+        // The sender has had a button, or a key, down for longer than a click or a chord has.
+        bool holdsButtonLong() const;
+        bool holdsKeyLong() const;
         // The frame goes on with a press that was cut, so it was no click. A frame that ends the press, or starts the next,
         // clears it.
         bool goesOnAfterCut(eis_device* device);
+        // Stops a sender whose press was cut and turns out to be longer than a click, and one that holds something in a
+        // window of a connection with the real focus although nothing may be held there now: it did not ask.
+        void checkHolds(const PHLWINDOW& w);
         // Whether the app got the serial with a press from the sender.
         bool emulatedPress(const drag::SRequest& request);
         // Sends the window the events of a frame of the device that the sender ended, or drops them.

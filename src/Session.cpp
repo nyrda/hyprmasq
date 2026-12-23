@@ -263,13 +263,13 @@ namespace hyprmasq::input {
         drop(d);
         if (d == deferred)
             deferred = nullptr;
-        if (pressCut && pressCut->device == d)
-            pressCut.reset();
         if (d == pointer) {
+            buttonCut = nullptr;
             releasePointer();
             senderButtons.clear();
         }
         if (d == keyboard) {
+            keyCut            = nullptr;
             keyboardEmulating = false;
             releaseKeyboard();
             if (state)
@@ -284,7 +284,7 @@ namespace hyprmasq::input {
     void SSession::clearClient() {
         cancelDrag("sender_gone");
         pressSerials.clear();
-        pressCut.reset();
+        buttonCut = keyCut = nullptr;
         // Buttons first, so that the modifiers held around them still apply to the release.
         releasePointer();
         releaseKeyboard();
@@ -402,26 +402,46 @@ namespace hyprmasq::input {
         cut(pointer, "user_input");
     }
 
+    void SSession::userPointsBesideKeys(bool motion) {
+        if (keys.empty() || (motion && !holdsKeyLong()))
+            return;
+        if (keyboardKept)
+            returnKeyboard(true);
+        // With the user's keyboard focus on another connection, nothing took this one's away. A chord is over in a moment.
+        else if (enteredKeyboard && Time::steadyNow() - keysSince > CLICK_HOLD)
+            stop("user_input");
+    }
+
     void SSession::cut(eis_device* device, const char* reason) {
-        const auto now       = Time::steadyNow();
-        const bool isKeys    = device == keyboard;
-        const bool modifiers = isKeys && state && std::ranges::all_of(keys, [this](uint32_t code) { return modifierKey(state, code); });
-        const auto grace     = modifiers ? MODIFIERS_HOLD : CLICK_HOLD;
-        if (now - (isKeys ? keysSince : buttonsSince) > grace)
+        const bool isKeys = device == keyboard;
+        if (isKeys ? holdsKeyLong() : Time::steadyNow() - buttonsSince > CLICK_HOLD)
             stop(reason);
         else
-            pressCut = SCut{.device = device, .reason = reason, .at = now, .grace = grace};
+            (isKeys ? keyCut : buttonCut) = reason;
     }
 
     void SSession::stop(const char* reason) {
-        pressCut.reset();
+        buttonCut = keyCut = nullptr;
         releasePointer();
+        // The user's window has its keyboard back at once, with the user's modifiers.
+        returnKeyboard(false);
         releaseKeyboard();
         pause(reason);
     }
 
+    bool SSession::holdsButtonLong() const {
+        return !senderButtons.empty() && Time::steadyNow() - buttonsSince > CLICK_HOLD;
+    }
+
+    bool SSession::holdsKeyLong() const {
+        const bool modifiers = state && std::ranges::all_of(keys, [this](uint32_t code) { return modifierKey(state, code); });
+        return !keys.empty() && Time::steadyNow() - keysSince > (modifiers ? MODIFIERS_HOLD : CLICK_HOLD);
+    }
+
     bool SSession::goesOnAfterCut(eis_device* device) {
-        if (!pressCut || pressCut->device != device)
+        const bool isKeys = device == keyboard;
+        auto&      reason = isKeys ? keyCut : buttonCut;
+        if (!reason)
             return false;
         bool moves = false, presses = false, releases = false;
         for (auto* e : pending) {
@@ -434,11 +454,24 @@ namespace hyprmasq::input {
             if (type == EIS_EVENT_KEYBOARD_KEY)
                 (eis_event_keyboard_get_key_is_press(e) ? presses : releases) = true;
         }
-        if ((moves && !senderButtons.empty() && !presses) || (releases && Time::steadyNow() - pressCut->at > pressCut->grace))
+        // Another key on top of one that came up, as in the chord a+b. Modifiers come with every frame anew.
+        const bool chord = isKeys && presses && state && std::ranges::any_of(keys, [this](uint32_t code) { return !modifierKey(state, code); });
+        if ((moves && !senderButtons.empty() && !presses) || chord || (releases && (isKeys ? holdsKeyLong() : Time::steadyNow() - buttonsSince > CLICK_HOLD)))
             return true;
         if (presses || releases)
-            pressCut.reset();
+            reason = nullptr;
         return false;
+    }
+
+    void SSession::checkHolds(const PHLWINDOW& w) {
+        const bool button = holdsButtonLong(), key = holdsKeyLong();
+        if (button && buttonCut)
+            stop(buttonCut);
+        else if (key && keyCut)
+            stop(keyCut);
+        else if ((button && !buttons.empty()) || key)
+            if (const auto blocked = user::blocksHolds(w))
+                stop(*blocked == "disabled" ? "hold_disabled" : "user_input");
     }
 
     bool SSession::emulatedPress(const drag::SRequest& request) {
@@ -725,11 +758,14 @@ namespace hyprmasq::input {
     }
 
     bool SSession::blocked() {
-        auto  w = window.lock();
-        auto* x = w && !force ? xServer() : nullptr;
+        const auto w = window.lock();
+        return w && !force && x11FocusElsewhere(w, xServer());
+    }
+
+    bool x11FocusElsewhere(const PHLWINDOW& w, wl_client* x) {
         if (!x)
             return false;
-        auto active = Desktop::focusState()->window();
+        const auto active = Desktop::focusState()->window();
         if (active == w)
             return false;
         if (active && active->resource() && active->resource()->client() == x)
@@ -986,7 +1022,7 @@ namespace hyprmasq::input {
         }
         if (goesOnAfterCut(device)) {
             drop(device);
-            stop(pressCut->reason);
+            stop(device == keyboard ? keyCut : buttonCut);
             return;
         }
         if (waitsForUser(device, s))
@@ -1356,6 +1392,7 @@ namespace hyprmasq::input {
         maybeResume();
         resumeHeld();
         syncLock();
+        checkHolds(w);
         const auto now = Time::steadyNow();
         // While the sender holds keys, only the user's input or the sender's going away ends it.
         if (keyboardKept && keys.empty() && now >= keysSettled)

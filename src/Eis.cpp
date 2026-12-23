@@ -258,10 +258,12 @@ namespace hyprmasq {
         // releases the buttons and keys that the sender holds, so it holds them only while the user leaves them alone.
         const bool keyboardShared = sharesConnection(window, g_pSeatManager->m_state.keyboardFocus);
         const bool pointerShared  = sharesConnection(window, g_pSeatManager->m_state.pointerFocus);
-        // While the user is in another X11 window of its X server, an X11 window gets no input at all.
-        const auto blocked = session && session->blocked() ? std::optional<std::string_view>{"x11_focus"} : user::blocksHolds(window);
-        const bool isX11   = x11Window(window, session);
-        const bool active  = window == Desktop::focusState()->window();
+        // While the user is in another X11 window of its X server, an X11 window gets no input at all, and with force none
+        // that lasts.
+        const auto blocked =
+            x11FocusElsewhere(window, session ? session->xServer() : x11::server(window)) ? std::optional<std::string_view>{"x11_focus"} : user::blocksHolds(window);
+        const bool isX11  = x11Window(window, session);
+        const bool active = window == Desktop::focusState()->window();
         return {.lease = !isX11 && !keyboardShared,
                 .hold  = !blocked,
                 .dnd   = active,
