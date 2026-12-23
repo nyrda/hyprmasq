@@ -5,6 +5,7 @@
 #include "PrivateAccess.hpp"
 #include "Selection.hpp"
 #include "Session.hpp"
+#include "UserInput.hpp"
 #include "X11.hpp"
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
@@ -34,6 +35,7 @@ namespace hyprmasq::input {
         using PointerFocus                              = void (CSeatManager::*)(SP<CWLSurfaceResource>, const Vector2D&);
         using KeyboardKey                               = void (CSeatManager::*)(uint32_t, uint32_t, wl_keyboard_key_state);
         using KeyboardMods                              = void (CSeatManager::*)(uint32_t, uint32_t, uint32_t, uint32_t);
+        using PointerMotion                             = void (CSeatManager::*)(uint32_t, const Vector2D&);
         using PointerButton                             = void (CSeatManager::*)(uint32_t, uint32_t, wl_pointer_button_state);
         using TouchDown                                 = void (CSeatManager::*)(SP<CWLSurfaceResource>, uint32_t, int32_t, const Vector2D&);
         HookFn<PopupGrab>         originalPopupGrab     = nullptr;
@@ -46,9 +48,9 @@ namespace hyprmasq::input {
         HookFn<PointerFocus>      originalPointerFocus  = nullptr;
         HookFn<KeyboardKey>       originalKeyboardKey   = nullptr;
         HookFn<KeyboardMods>      originalKeyboardMods  = nullptr;
+        HookFn<PointerMotion>     originalPointerMotion = nullptr;
         HookFn<PointerButton>     originalPointerButton = nullptr;
         HookFn<TouchDown>         originalTouchDown     = nullptr;
-        CHyprSignalListener       realKey;
         // The popups that asked for a grab, while they live.
         std::vector<WP<CXDGPopupResource>> grabs;
 
@@ -81,9 +83,9 @@ namespace hyprmasq::input {
             }
             originalPopupGrab(self, popup);
         }
-        // Hyprland runs a drag-and-drop as a grab of the seat, which takes the user's pointer, so a drag from a driven
-        // window that is not active runs as a private drag of its app, see Drag.hpp, when emulated input started it, or
-        // is cancelled. Either is counted for its socket.
+        // Hyprland runs a drag-and-drop as a grab of the seat, which takes the user's pointer, so a drag that dragSession()
+        // finds a session for runs as a private drag of its app, see Drag.hpp, when emulated input started it, or is
+        // cancelled. Either is counted for its socket.
         void privateDrag(SSession* session, const SP<CWLDataSourceResource>& source, const SP<CWLSurfaceResource>& icon) {
             const auto* request = drag::request();
             if (const auto refused = session->dragRefusal(request, source, icon)) {
@@ -94,8 +96,18 @@ namespace hyprmasq::input {
             }
             session->beginDrag(*request, source, icon);
         }
+        // The session whose drag the app starts from the surface: that of a driven window that is not active, or of the
+        // active one when the request names a press of its sender. Hyprland takes any serial, and its drag would follow the
+        // user's pointer until they click, also when their input has just ended the sender's press.
+        SSession* dragSession(const SP<CWLSurfaceResource>& origin) {
+            if (auto* session = protectedSession(origin))
+                return session;
+            const auto* request = drag::request();
+            const auto  it      = request ? std::ranges::find_if(sessions, [&](const auto& entry) { return entry.second->emulatedPress(*request); }) : sessions.end();
+            return it == sessions.end() ? nullptr : it->second.get();
+        }
         void startDrag(CWLDataDeviceProtocol* self, WP<CWLDataSourceResource> source, SP<CWLSurfaceResource> icon, SP<CWLSurfaceResource> origin) {
-            if (auto* session = protectedSession(origin)) {
+            if (auto* session = dragSession(origin)) {
                 privateDrag(session, source.lock(), icon);
                 return;
             }
@@ -109,7 +121,7 @@ namespace hyprmasq::input {
         // A drag without a source stays within its client, as a private drag does. Hyprland's handler cannot take one, so
         // one from a window that is not driven, or is active, is ignored: there is no source to tell.
         void sourcelessDrag(const SP<CWLSurfaceResource>& origin, const SP<CWLSurfaceResource>& icon) {
-            if (auto* session = protectedSession(origin))
+            if (auto* session = dragSession(origin))
                 privateDrag(session, nullptr, icon);
             else
                 hl::log(Log::WARN, "ignoring a drag without a source");
@@ -194,15 +206,17 @@ namespace hyprmasq::input {
 
         // When the real focus changes, Hyprland sends every keyboard or pointer a leave, which does nothing for one
         // without a surface. A lease keeps the emulated focus of a window on another connection than the new focus, so
-        // its keyboards or pointers pass as unfocused while this lives, and get their surface back afterwards.
+        // its keyboards or pointers pass as unfocused while this lives, and get their surface back afterwards. So does a
+        // button held in a window whose connection has the user's keyboard focus alone, and which can have no lease.
         template <typename Resource>
         class CKeptFocus {
           public:
             CKeptFocus(const SP<CWLSurfaceResource>& next, WP<CWLSurfaceResource> SSession::* entered, std::vector<WP<Resource>> CWLSeatResource::* resources,
                        bool SSession::* keeping) : m_keeping(keeping) {
                 for (auto& [_, session] : sessions) {
-                    auto surface = (session.get()->*entered).lock();
-                    auto seat    = surface && session->leased() ? session->wlSeat() : nullptr;
+                    auto       surface = (session.get()->*entered).lock();
+                    const bool holds   = keeping == &SSession::keepingPointer && !session->buttons.empty() && session->sharesKeyboardFocus();
+                    auto       seat    = surface && (session->leased() || holds) ? session->wlSeat() : nullptr;
                     if (!seat || (next && next->client() == surface->client()))
                         continue;
                     const auto before = m_hidden.size();
@@ -245,7 +259,8 @@ namespace hyprmasq::input {
             originalKeyboardFocus(self, surface);
         }
         void setPointerFocus(CSeatManager* self, SP<CWLSurfaceResource> surface, const Vector2D& local) {
-            if (surface)
+            // Hyprland also calls this for the surface that has the focus already, as when a popup opens.
+            if (surface && self->m_state.pointerFocus != surface)
                 drag::cancelClient(surface->client(), "user_input");
             CKeptFocus<CWLPointerResource> kept(surface, &SSession::enteredPointer, &CWLSeatResource::m_pointers, &SSession::keepingPointer);
             originalPointerFocus(self, surface, local);
@@ -270,6 +285,23 @@ namespace hyprmasq::input {
             if (const auto seat = to.lock())
                 returnKeyboards(seat->client());
         }
+        void takePointers(wl_client* client) {
+            for (auto& [_, session] : sessions)
+                if (const auto w = session->window.lock(); w && w->resource() && w->resource()->client() == client)
+                    session->userTakesPointer();
+        }
+        // The user's input ends what emulated input holds on the connection that it goes to, before it goes there. Their
+        // buttons take the keyboard back through the hook on CSeatManager::sendPointerButton. Their scrolls do it here, but
+        // only from a held key, whose modifiers would turn them into zooms: a shortcut that settles does not mind them.
+        void userInput(wl_client* client, user::eInput input) {
+            takePointers(client);
+            if (input == user::eInput::KEY)
+                returnKeyboards(client);
+            else if (input == user::eInput::SCROLL)
+                for (auto& [_, session] : sessions)
+                    if (const auto kept = session->keptSeat.lock(); session->keyboardKept && !session->keys.empty() && kept && kept->client() == client)
+                        session->returnKeyboard(true);
+        }
         void sendKeyboardKey(CSeatManager* self, uint32_t timeMs, uint32_t key, wl_keyboard_key_state state) {
             returnKeyboards(self->m_state.keyboardFocusResource);
             originalKeyboardKey(self, timeMs, key, state);
@@ -281,9 +313,19 @@ namespace hyprmasq::input {
         void sendTouchDown(CSeatManager* self, SP<CWLSurfaceResource> surface, uint32_t timeMs, int32_t id, const Vector2D& local) {
             if (surface) {
                 drag::cancelClient(surface->client(), "user_input");
+                takePointers(surface->client());
                 returnKeyboards(surface->client(), surface);
             }
             originalTouchDown(self, surface, timeMs, id, local);
+        }
+        // Hyprland sends motion to where the user's pointer is also when it has not moved, as when a window or a popup opens
+        // or closes. While a button of emulated input holds the connection's pointer, that would pull its drag there. The
+        // user's own motion has ended the hold by now, see userInput.
+        void sendPointerMotion(CSeatManager* self, uint32_t timeMs, const Vector2D& local) {
+            const auto seat = self->m_state.pointerFocusResource.lock();
+            if (seat && std::ranges::any_of(sessions, [&](const auto& entry) { return entry.second->borrowedPointer == seat; }))
+                return;
+            originalPointerMotion(self, timeMs, local);
         }
         void sendPointerButton(CSeatManager* self, uint32_t timeMs, uint32_t button, wl_pointer_button_state state) {
             returnKeyboards(self->m_state.pointerFocusResource);
@@ -326,6 +368,8 @@ namespace hyprmasq::input {
                                                             "CSeatManager::sendKeyboardKey(unsigned int, unsigned int, wl_keyboard_key_state)", originalKeyboardKey));
         input.add(defineHook<KeyboardMods, &sendKeyboardMods>(handle, "_ZN12CSeatManager16sendKeyboardModsEjjjj",
                                                               "CSeatManager::sendKeyboardMods(unsigned int, unsigned int, unsigned int, unsigned int)", originalKeyboardMods));
+        input.add(defineHook<PointerMotion, &sendPointerMotion>(handle, "_ZN12CSeatManager17sendPointerMotionEjRKN9Hyprutils4Math8Vector2DE",
+                                                                "CSeatManager::sendPointerMotion(unsigned int, Hyprutils::Math::Vector2D const&)", originalPointerMotion));
         input.add(defineHook<PointerButton, &sendPointerButton>(handle, "_ZN12CSeatManager17sendPointerButtonEjj23wl_pointer_button_state",
                                                                 "CSeatManager::sendPointerButton(unsigned int, unsigned int, wl_pointer_button_state)", originalPointerButton));
         // Also while an app's own copy is the agent clipboard, see Selection.cpp.
@@ -343,12 +387,11 @@ namespace hyprmasq::input {
             "Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>)",
             originalWindowFocus));
         drag::onSourceless(&sourcelessDrag);
-        realKey = Event::bus()->m_events.input.keyboard.key.listen(
-            [](const IKeyboard::SKeyEvent&, Event::SCallbackInfo&) { returnKeyboards(g_pSeatManager->m_state.keyboardFocusResource); });
+        user::init(handle, &userInput);
     }
 
     void shutdownFocusPolicy() {
-        realKey.reset();
+        user::shutdown();
         grabs.clear();
     }
 }
@@ -363,5 +406,6 @@ template struct hyprmasq::SPinned<hyprmasq::input::KeyboardFocus, &CSeatManager:
 template struct hyprmasq::SPinned<hyprmasq::input::PointerFocus, &CSeatManager::setPointerFocus>;
 template struct hyprmasq::SPinned<hyprmasq::input::KeyboardKey, &CSeatManager::sendKeyboardKey>;
 template struct hyprmasq::SPinned<hyprmasq::input::KeyboardMods, &CSeatManager::sendKeyboardMods>;
+template struct hyprmasq::SPinned<hyprmasq::input::PointerMotion, &CSeatManager::sendPointerMotion>;
 template struct hyprmasq::SPinned<hyprmasq::input::PointerButton, &CSeatManager::sendPointerButton>;
 template struct hyprmasq::SPinned<hyprmasq::input::TouchDown, &CSeatManager::sendTouchDown>;

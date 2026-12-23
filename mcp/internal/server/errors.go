@@ -44,6 +44,7 @@ const (
 	hintCannotType     = "Leave the character out, or ask the user how to enter it."
 	hintDragIsPath     = `A path with a button presses once, moves through its points and releases, as a drag does: send ["path",[[x1,y1],[x2,y2]]], or {"action":"path","points":[[x1,y1],[x2,y2]]}, with the same button and modifiers. Nothing was sent.`
 	hintHoldMissing    = "This window has the user's keyboard or pointer focus, or shares its Wayland connection with the window that has it, so buttons and modifiers cannot stay pressed between input frames. Use the keyboard instead, for example shift and the arrow keys to select, or a click without modifiers."
+	hintUserBusy       = "The user is using this window, or another window of its app, and did not pause within 3 seconds. A button or key can stay pressed there once they have left it alone for a moment: send the call again in a moment. Single clicks, typing and shortcuts work meanwhile."
 	hintUnreachable    = "Pointer input reaches the window and the area right of and below it. Click the part of the popup that lies over the window, or use the keyboard, for example the arrow keys and enter in a menu."
 	hintOutsideRegions = "Pointer input reaches the window and the area right of and below it, as far as its monitor is wide and high; the window may have been resized since the shot."
 	hintClosedBySent   = "The window closed while the input was sent, maybe because of it, for example through a quit shortcut or a close button. Call windows to see what is open now."

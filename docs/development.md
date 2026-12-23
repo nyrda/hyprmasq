@@ -323,6 +323,13 @@ against a new release, but not what they do:
   that a lock that is active beside it neither holds your pointer nor ends
   when your focus moves. Check that `CRelativePointerProtocol` still keeps
   every client's relative pointers in `m_relativePointers`.
+- The user's own input takes the pointer and the keyboard of an app back from
+  a button or key that the plugin holds there before Hyprland sends it, see
+  `src/UserInput.cpp`. Check in `src/managers/input/InputManager.cpp` that the
+  `input.mouse.move`, `input.mouse.button`, `input.mouse.axis` and
+  `input.keyboard.key` events still come before `CSeatManager` sends
+  anything, and that all of Hyprland's motion to an app goes through
+  `CSeatManager::sendPointerMotion`.
 - Private and protected members are all reached in one place,
   `src/PrivateAccess.cpp`, through explicit template instantiations
   (`template struct SExpose<…>`), each with a comment naming the Hyprland

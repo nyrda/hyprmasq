@@ -85,7 +85,7 @@ namespace hyprmasq {
         // every frame of pointer input, and every 16 ms while a sender is connected or input came in the last second.
         uint64_t locks = 0;
         // Why the plugin last paused the socket's devices, which stops the sender with input_paused, or empty if it never
-        // did: x11_focus, x11_unresponsive, user_button or user_key, see "Window state" in docs/automation.md.
+        // did: x11_focus, x11_unresponsive, user_button, user_key, user_input, focus_change or hold_disabled, see "Window state" in docs/automation.md.
         std::string lastPause;
     };
     // For a window with a socket. Main thread only.
@@ -121,10 +121,12 @@ namespace hyprmasq {
 
     // What input can do in a window at the moment, see "Window state" in docs/automation.md.
     struct SCapabilities {
-        bool lease = false, hold = false, dnd = false;
-        bool privateDnd = false; // a drag-and-drop that emulated input starts runs as a private drag, see Drag.hpp
-        bool paste      = false; // a text of the agent's clipboard pastes, see selection::pastesInto()
-        bool x11Focus   = false; // keys follow X input focus, which the plugin moves
+        bool        lease = false, hold = false, dnd = false;
+        bool        privateDnd = false; // a drag-and-drop that emulated input starts runs as a private drag, see Drag.hpp
+        bool        shared     = false; // the window's Wayland connection has the user's keyboard or pointer focus
+        std::string holdBlocked;        // why hold is false, see user::blocksHolds, or empty
+        bool        paste    = false;   // a text of the agent's clipboard pastes, see selection::pastesInto()
+        bool        x11Focus = false;   // keys follow X input focus, which the plugin moves
     };
     SCapabilities capabilities(const PHLWINDOW& window);
 

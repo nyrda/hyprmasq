@@ -9,7 +9,9 @@
 #include <hyprland/src/helpers/time/Time.hpp>
 #include <libeis.h>
 #include <xkbcommon/xkbcommon.h>
+#include <chrono>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -101,7 +103,10 @@ namespace hyprmasq::input {
         struct SPress {
             uint32_t serial = 0, button = 0;
         };
-        std::vector<SPress>               pressSerials;
+        std::vector<SPress> pressSerials;
+        // The serials of the last presses that the window got from the sender, also of buttons that are up again: a drag
+        // that the app starts for one of them is not the user's, see emulatedPress.
+        std::deque<uint32_t>              sentPresses;
         std::weak_ptr<drag::CPrivateDrag> drag;
         uint32_t                          dragButton = 0;               // the held button that started the drag, its drop
         Vector2D                          pointerAt  = position;        // the last motion, also outside the window
@@ -112,6 +117,20 @@ namespace hyprmasq::input {
         // ask for, and how many it has seen since the socket opened.
         WP<CPointerConstraint> lock, seenLock;
         uint64_t               locks = 0;
+        // Since when the sender has had a button, or a key, down without a break.
+        Time::steady_tp buttonsSince, keysSince;
+        // The connection whose pointer is on the window while a button is held there although the user's pointer is on that
+        // connection too.
+        WP<CWLSeatResource> borrowedPointer;
+        // A press of the sender's that ended before its own release, see cut: on which device, when, why, and how much later
+        // that release may come without a word.
+        struct SCut {
+            eis_device*               device = nullptr;
+            const char*               reason = "";
+            Time::steady_tp           at;
+            std::chrono::milliseconds grace{0};
+        };
+        std::optional<SCut> pressCut;
         // hooks::input, and for a window of an X server hooks::x11Input, while the socket is in use. Released after the
         // destructor has given back what the socket held.
         std::optional<CHookClaim> inputHooks, x11Hooks;
@@ -130,6 +149,8 @@ namespace hyprmasq::input {
         void releaseX();
         void leaveKeyboard();
         void leavePointer();
+        // Takes the emulated pointer off the window, back to the surface of the real focus if that is on its connection.
+        void yieldPointer();
         void leave();
         // Counts a drag-and-drop of the window's app that the plugin cancelled before it could start, and why.
         void dragCancelled(std::string_view reason);
@@ -156,7 +177,7 @@ namespace hyprmasq::input {
         void endLease();
         bool sharesKeyboardFocus();
         // True while the real pointer focus is on the window's connection, whose pointer input hands that focus back
-        // after every frame.
+        // after every frame that leaves no button held.
         bool sharesPointerFocus();
         // Apps turn a 3D view by relative motion while they hold a pointer lock, which Hyprland grants only to the
         // window with the user's focus, and some, such as Chromium, listen for relative motion only once the lock is
@@ -236,6 +257,22 @@ namespace hyprmasq::input {
         // repeating. The reason for the pause, see SSocketState, while the user holds what the frame would release,
         // otherwise null.
         const char* userHolds(eis_device* device, const SP<CWLSeatResource>& s);
+        // A button that the sender holds in a window of the connection with the real pointer focus keeps the pointer there
+        // between its frames, and a key the keyboard, see keepKeyboard, only while the user leaves both alone. This ends
+        // it before input of the user's reaches the connection, so that their input finds nothing of the sender's held:
+        // the buttons come up and the pointer goes back to the user's surface.
+        void userTakesPointer();
+        // Buttons or keys that the sender holds have come up in the window, for a reason that SSocketState::lastPause tells.
+        // A click, a chord or a typed character that was about to end anyway passes. Anything longer, such as a drag or a
+        // held key, stops the sender with a pause: at once, or for one that only began with its next motion or a release
+        // that comes late, see goesOnAfterCut.
+        void cut(eis_device* device, const char* reason);
+        void stop(const char* reason);
+        // The frame goes on with a press that was cut, so it was no click. A frame that ends the press, or starts the next,
+        // clears it.
+        bool goesOnAfterCut(eis_device* device);
+        // Whether the app got the serial with a press from the sender.
+        bool emulatedPress(const drag::SRequest& request);
         // Sends the window the events of a frame of the device that the sender ended, or drops them.
         void deliver(eis_device* device);
         // What deliver() knows of the frame it sends, for the helpers that send its events.

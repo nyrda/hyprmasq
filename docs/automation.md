@@ -272,7 +272,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `outdated` | The window is hidden, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
-| `lastPause` | Why the plugin last paused the socket's input: `user_button`, `user_key`, `x11_focus` or `x11_unresponsive`, or `null`. |
+| `lastPause` | Why the plugin last paused the socket's input: `user_button` or `user_key` while you held one, `user_input` or `focus_change` when your input or a change of the focus ended a button or key that the sender held, `hold_disabled` when `hold_after_idle` lets it hold none there, `x11_focus`, `x11_unresponsive`, or `null`. |
 | `drag` | The drag-and-drop operations of the window. See [Drag-and-drop](#drag-and-drop). |
 | `lease` | `held`, `remainingMs` and `owner`, or `null`. |
 | `capabilities` | What input can do in the window right now, see below. |
@@ -283,8 +283,10 @@ hyprctl hyprmasq lease "$addr" release my-script
 | Capability | True when |
 | --- | --- |
 | `lease` | The window can hold a focus lease: a Wayland window that does not share its connection with the window that has your keyboard focus. |
-| `hold` | Buttons and keys can stay pressed across input frames, which paths with a button, clicks with modifiers, chords like `a+b` and keys held for a time need. False while the window shares its Wayland connection with your keyboard or pointer focus. |
-| `dnd` | The window is the active window, whose drag-and-drop Hyprland runs with your pointer. |
+| `hold` | Buttons and keys can stay pressed across input frames, which paths with a button, clicks with modifiers, chords like `a+b` and keys held for a time need. On a Wayland connection with your keyboard or pointer focus, as in the window you are using, true only while you leave it alone. See [In the window you are using](#in-the-window-you-are-using). |
+| `shared` | The window's Wayland connection has your keyboard or pointer focus, so your own input ends what emulated input holds there. |
+| `holdBlocked` | Why `hold` is false: `user_input` until you have left the window alone for `hold_after_idle`, `user_button` or `user_key` while you hold one, or `disabled` by that option. Otherwise `null`. |
+| `dnd` | The window is the active window, where a drag-and-drop that you start runs as Hyprland runs any. |
 | `privateDnd` | A drag-and-drop that emulated input starts runs privately inside the window. See [Drag-and-drop](#drag-and-drop). |
 | `paste` | A text of `clipboard set` can be pasted into the window. False for a window of Hyprland's XWayland while the X clipboard is a copy that you made in an X11 app, and for a window of Wine while your clipboard is a copy that you made in its prefix. See [Clipboard and selections](#clipboard-and-selections). |
 | `keyboard` | `x11-focus` for X11 windows not opened with `force`, whose keys depend on the X focus. Otherwise `yes`. |
@@ -737,9 +739,8 @@ its pointer input. The target's clicks, scrolls and drags come with the
 sender's modifiers, and the connection gets yours back right after each of
 their frames, before your next key, while your window keeps the keyboard
 focus. So a Shift or Ctrl that you hold while you type does not turn a click
-of the sender's into a Shift- or Ctrl-click, or its scroll into a zoom. Drags,
-held keys and clicks with modifiers are then unreliable (`hold` is false), and
-a shortcut the app runs more than a quarter of a second late may run in your
+of the sender's into a Shift- or Ctrl-click, or its scroll into a zoom. A
+shortcut the app runs more than a quarter of a second late may run in your
 window or not at all. A separate instance of the app avoids this. After a
 shortcut, a function key or Shift+Insert, the target keeps the focus and the
 agent clipboard for that quarter of a second, also when it is the window you
@@ -747,6 +748,36 @@ have focused, unless your own input comes first: an app such as Chromium
 reads the clipboard of a paste after the key, and would otherwise read yours. While you
 hold a button or key in a window of the target's connection, emulated input
 waits, and after a second it pauses with `input_paused`.
+
+### In the window you are using
+
+The window with your keyboard or pointer focus, and any other window on its
+Wayland connection, can take a whole drag too: a stroke in a paint program, a
+slider, a text selection, a key held for a time or a click with a modifier.
+The app has one pointer and one keyboard, so the plugin borrows them for as
+long as the button or key is down, and only while you leave them alone:
+
+- It starts once you have not moved, clicked, scrolled, touched or typed
+  there for half a second, which `plugin:hyprmasq:hold_after_idle` sets. A
+  pointer that only rests on the window does not count as use, and neither
+  does input to other apps.
+- Your first motion, click, scroll, touch or key ends it at once. The button or
+  key comes up, your pointer or keyboard is back, and only then does your input
+  go to the app, whole and without the sender's modifiers.
+- A stroke that you end this way stays as far as it got, and a control that was
+  dragged stays where it was: a button cannot come up without the app taking
+  it for a release. The plugin then pauses the socket, `hyprmasq-input` stops
+  with `input_paused`, and `lastPause` is `user_input`.
+
+While you are at work there, `hold` is false and `holdBlocked` says why. Single
+clicks, typing and shortcuts still go through. A sender that presses a button
+all the same gets a click, and is paused at its next motion. A change of the
+focus that ends a held button or key, as when you switch windows, pauses the
+socket with `focus_change`, also for a hidden window without a lease.
+
+A window that opens or closes meanwhile makes Hyprland send the app motion to
+where your pointer rests. The plugin keeps that from the app while it has the
+pointer, so a stroke is not pulled there.
 
 ### New windows
 
@@ -874,8 +905,8 @@ the keys that paste it. The reply comes 50 ms later then.
 
 A `path` with a button, from `hyprmasq-input` or `act`, starts an app's
 drag-and-drop as a hand's drag does. A drag-and-drop that emulated input
-starts in a window that is not the active window never runs through
-Hyprland's drag, which would follow your pointer.
+starts never runs through Hyprland's drag, which would follow your pointer
+until you click, also not in the active window.
 When `privateDnd` is true, it runs as a private drag inside the window's own
 app: it follows the emulated pointer, drops only on that window's own
 surfaces, and passes the data from the app to itself. Your pointer, touch or
@@ -917,9 +948,10 @@ app as they were sent: a look of a whole distance comes in whole steps, as a
 mouse counts, and one with a fraction in the 256ths that Wayland sends.
 
 On the Wayland connection of the window with your pointer focus, the emulated
-pointer leaves the target after every frame, so the plugin grants no lock
-there, and a button cannot stay held, see `hold` in
-[Window state](#window-state). The app still gets relative motion alone once it
+pointer leaves the target after every frame that holds no button, so the
+plugin grants no lock there. In the active window, Hyprland itself grants the
+lock that the app asks for, and with it locks your pointer until the app lets
+go of it. The app still gets relative motion alone once it
 has asked for a lock, which is all that XWayland needs: it asks for a lock
 when an X11 app hides and confines the pointer, and forwards the relative
 motion as raw motion. Relative motion to an X11 window takes the X focus, as a
@@ -991,6 +1023,7 @@ The plugin registers these options after it is loaded:
 | `plugin:hyprmasq:virtual_cursor` | bool | `true` | Draw a light-blue copy of your cursor, with a ripple for each click, where emulated pointer input lands on a visible workspace. Screenshots never include it. |
 | `plugin:hyprmasq:virtual_cursor_color` | color | `rgb(6ec6ff)` | Color of the virtual cursor and ripples. An alpha, as in `rgba(6ec6ffaa)`, makes it translucent. |
 | `plugin:hyprmasq:virtual_cursor_timeout` | int | `3000` | Milliseconds after the last pointer input before the cursor fades, 0 to 86400000. A lease keeps it visible. |
+| `plugin:hyprmasq:hold_after_idle` | int | `500` | Milliseconds you leave a window alone before emulated input may hold a button or key in it, 0 to 3600000, or `-1` for never. See [In the window you are using](#in-the-window-you-are-using). |
 | `plugin:hyprmasq:place_new_windows` | bool | `true` | Open windows that emulated input opens on the workspace of the window they came from, without focus. See [New windows](#new-windows). |
 
 In `hyprland.lua`:
@@ -1002,6 +1035,7 @@ hl.config({
       virtual_cursor = true,
       virtual_cursor_color = "rgb(6ec6ff)",
       virtual_cursor_timeout = 3000,
+      hold_after_idle = 500,
       place_new_windows = true,
     },
   },
@@ -1047,7 +1081,7 @@ last of them has ended.
 
 | Group | Installed | Functions | While another plugin holds one that cannot be shared |
 | --- | --- | --- | --- |
-| `input` | From a sender's connection to any socket, or the start of a lease, until no socket has a sender or a lease, every window has given back its emulated focus, and a second has passed since the last input | `CXDGShellProtocol::addOrStartGrab`, `CWLDataDeviceProtocol::initiateDrag`, `Desktop::View::CWindow::activate`, `Desktop::View::CWindowPresentation::updateDecorations`, and of `CSeatManager` `setKeyboardFocus`, `setPointerFocus`, `sendKeyboardKey`, `sendKeyboardMods`, `sendPointerButton` and `sendTouchDown` | A sender is refused before anything is sent: `hyprmasq-input` exits with status 3 and `hook_held`. A lease is refused with `hook_held`. |
+| `input` | From a sender's connection to any socket, or the start of a lease, until no socket has a sender or a lease, every window has given back its emulated focus, and a second has passed since the last input | `CXDGShellProtocol::addOrStartGrab`, `CWLDataDeviceProtocol::initiateDrag`, `Desktop::View::CWindow::activate`, `Desktop::View::CWindowPresentation::updateDecorations`, and of `CSeatManager` `setKeyboardFocus`, `setPointerFocus`, `sendKeyboardKey`, `sendKeyboardMods`, `sendPointerMotion`, `sendPointerButton` and `sendTouchDown` | A sender is refused before anything is sent: `hyprmasq-input` exits with status 3 and `hook_held`. A lease is refused with `hook_held`. |
 | `x11-input` | The same, for the sockets of X11 windows, of Hyprland's XWayland or of xwayland-satellite, and until half a second after the X focus has gone back | `CXWM::activateSurface`, `CXWM::handleFocusIn`, `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify`, `Desktop::View::CWindow::onActivationRequest`, `Desktop::CFocusState::rawWindowFocus` | Input to X11 windows is refused the same way. Input to Wayland windows goes on. |
 | `x11-selection` | From the agent's input to an X11 window of Hyprland's XWayland until your own input to one, or until no socket is open on one, since an app may take a selection long after the input, and while an X selection that the agent's input made stays the agent's, whichever agent made it | `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify` | Installed with `x11-input`, which input to X11 windows needs. |
 | `x11-paste` | From a `clipboard set` for an X11 window until the agent clipboard changes, the window's socket closes, or an X11 app copies or clears the X clipboard | `CXWM::setClipboardToWayland`, `CXWM::handleSelectionXFixesNotify`, `CXWM::handleSelectionRequest` | `clipboard set` for an X11 window is refused with `hook_held`, and changes nothing. Pastes into Wayland windows go on. |
@@ -1117,7 +1151,8 @@ between you and the agent or script that drives your windows.
   not have your focus cannot grab your pointer or keyboard with a popup, and
   its drag-and-drop never reaches your pointer or another app.
 - Emulated input never releases a button or key you hold: it waits, then
-  pauses.
+  pauses. A button or key that it holds in an app you are using comes up
+  before your own input reaches that app.
 - Windows that emulated input opens do not take your focus, and neither do
   activation requests of driven apps while their input is in use.
 - Emulated input cannot change your clipboard or primary selection, or paste
@@ -1152,6 +1187,9 @@ between you and the agent or script that drives your windows.
   back a second after input, and an app that closes its menus then closes it.
   Use the keyboard on such a control, such as Home and Down on a closed
   `<select>`.
+- Your first motion that ends a drag in the window you are using also reaches
+  an app that reads relative motion, as games do, just before the button comes
+  up: Hyprland sends relative motion before anything else.
 - X11 input is refused while another window of the target's X server has the
   focus, unless the socket was opened with `force`. Some X11 apps that only
   accept focus through `WM_TAKE_FOCUS`, such as some Java applications, may

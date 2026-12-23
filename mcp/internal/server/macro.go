@@ -331,7 +331,11 @@ func checkMacro(r *macroRequest, sh *shot, caps hypr.Capabilities, address strin
 		}
 	}
 	if r.holds() && !caps.Hold {
-		return &toolError{Code: "unsupported", Message: fmt.Sprintf("a macro that holds a key or a button needs the hold capability, which window %s lacks", address), Hint: hintHoldMissing}
+		hint := hintHoldMissing
+		if caps.UserBusy() {
+			hint = hintUserBusy
+		}
+		return &toolError{Code: "unsupported", Message: fmt.Sprintf("a macro that holds a key or a button needs the hold capability, which window %s lacks", address), Hint: hint}
 	}
 	return nil
 }

@@ -110,11 +110,33 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	return out, cur, err
 }
 
+// How long a call that holds a button or a key waits for the user to pause in the window, which hintUserBusy names, and
+// how often it looks. The plugin lets it hold one after half a second without input of theirs, by default.
+const (
+	userPauseWait = 3 * time.Second
+	userPausePoll = 50 * time.Millisecond
+)
+
+// holdsAnything tells whether what the call has left to send needs the hold capability.
+func (r *actRequest) holdsAnything() bool {
+	return checkCapabilities(r.batch[r.from:], hypr.Capabilities{}, r.window) != nil || (r.macro != nil && r.macro.holds())
+}
+
 // sendable reads the window's state right before the input, and fails when the window was replaced, was resized since
 // the shot that the batch's coordinates come from, or lacks a capability that the batch needs. st is the state that the
 // call read before, which a failure returns when there is no newer one.
+//
+// It waits for the user to pause when only their own use of the window keeps the call from holding a button or a key.
 func (s *Server) sendable(clientCtx, sendCtx context.Context, r *actRequest, sh *shot, st hypr.State) (hypr.State, error) {
 	cur, err := s.openState(sendCtx, r.window, st.StableID)
+	wait := userPauseWait
+	if by, ok := sendCtx.Deadline(); ok {
+		wait = min(wait, time.Until(by)/2)
+	}
+	for until := time.Now().Add(wait); err == nil && r.holdsAnything() && cur.Capabilities.UserBusy() && time.Now().Before(until) && sendCtx.Err() == nil; {
+		time.Sleep(userPausePoll)
+		cur, err = s.openState(sendCtx, r.window, st.StableID)
+	}
 	switch {
 	case clientCtx.Err() != nil:
 		return st, errCancelled
@@ -527,6 +549,18 @@ func pausedError(message, reason string, delivered bool) *toolError {
 		why = fmt.Sprintf("the user is holding %s in a window of the same app, which the input would have released", held)
 		retry = "The plugin held the input back for a second, then paused it. Retry once the user has let go, or ask the user."
 		goOn = "The plugin held the input back for a second, then paused it and dropped the rest. Go on once the user has let go, or ask the user."
+	case "user_input", "focus_change":
+		why = "the user moved the pointer, clicked, scrolled, touched or typed in this window or another of its app"
+		if reason == "focus_change" {
+			why = "the focus moved, as when the user switches windows"
+		}
+		why += ", which let go of what the input held"
+		retry = "Send the call again: it waits for the user to pause."
+		goOn = "A button or key that was held came up at that moment: a stroke ends where it was, and a control that was dragged stays there. The rest was not sent. Go on from what the window shows; the next call waits for the user to pause."
+	case "hold_disabled":
+		why = "the user's settings let no button or key stay pressed in the window they are using"
+		retry = "Use single clicks and keys instead."
+		goOn = "Go on from what the window shows with single clicks and keys instead."
 	case "x11_unresponsive":
 		why = "the window's X server did not answer in time"
 		retry = "The plugin paused the input for half a second. Retry; if it happens again, tell the user."

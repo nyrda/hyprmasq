@@ -3,6 +3,7 @@
 #include "Hyprland.hpp"
 #include "Selection.hpp"
 #include "Session.hpp"
+#include "UserInput.hpp"
 #include "Wait.hpp"
 #include "X11.hpp"
 #include <hyprland/src/Compositor.hpp>
@@ -187,6 +188,8 @@ namespace hyprmasq {
                 s->enteredKeyboard.reset();
                 s->keyboardKept = false;
                 s->keptSeat.reset();
+                if (!s->keys.empty())
+                    s->cut(s->keyboard, "focus_change");
             }
             // The user's keys now go to the window's connection.
             if (s->lease && s->sharesKeyboardFocus())
@@ -198,6 +201,13 @@ namespace hyprmasq {
             if (!s->keepingPointer) {
                 s->enteredPointer.reset();
                 s->releaseLock();
+                s->borrowedPointer.reset();
+                // A private drag has no use for the window's pointer, and the user's input cancels it by itself.
+                if (!s->buttons.empty() && !s->activeDrag()) {
+                    s->buttons.clear();
+                    s->pressSerials.clear();
+                    s->cut(s->pointer, "focus_change");
+                }
             }
         });
         SEisInfo info{.address = address, .path = s->path, .id = s->id, .force = force};
@@ -244,20 +254,22 @@ namespace hyprmasq {
     }
     SCapabilities capabilities(const PHLWINDOW& window) {
         auto* session = sessionOf(window);
-        // Input to a window on the connection of the real focus hands the pointer focus back after every frame, which
-        // releases the buttons it held, and the keyboard focus once its keys are up and settled or the user's input comes,
-        // which releases its keys. For buttons, that is the connection of the real pointer focus.
+        // Input to a window on the connection of the real focus has it on loan: the user's own input takes it back, which
+        // releases the buttons and keys that the sender holds, so it holds them only while the user leaves them alone.
         const bool keyboardShared = sharesConnection(window, g_pSeatManager->m_state.keyboardFocus);
         const bool pointerShared  = sharesConnection(window, g_pSeatManager->m_state.pointerFocus);
+        const auto blocked        = user::blocksHolds(window);
         const bool isX11          = x11Window(window, session);
         const bool active         = window == Desktop::focusState()->window();
-        return {.lease      = !isX11 && !keyboardShared,
-                .hold       = !keyboardShared && !pointerShared,
-                .dnd        = active,
-                .privateDnd = !isX11 && !keyboardShared && !pointerShared && !sharesConnection(window, g_pSeatManager->m_state.touchFocus) && !active && window->resource() &&
-                    drag::hasDevice(window->resource()->client()),
-                .paste    = selection::pastesInto(window),
-                .x11Focus = isX11 && !(session && session->force)};
+        return {.lease = !isX11 && !keyboardShared,
+                .hold  = !blocked,
+                .dnd   = active,
+                .privateDnd =
+                    !isX11 && !blocked && !sharesConnection(window, g_pSeatManager->m_state.touchFocus) && window->resource() && drag::hasDevice(window->resource()->client()),
+                .shared      = keyboardShared || pointerShared,
+                .holdBlocked = std::string{blocked.value_or("")},
+                .paste       = selection::pastesInto(window),
+                .x11Focus    = isX11 && !(session && session->force)};
     }
     ePointerLock pointerLock(const PHLWINDOW& window) {
         const auto constraint = constraintOf(window);
