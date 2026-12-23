@@ -54,7 +54,7 @@ namespace hyprmasq::input {
         constexpr int PING_INTERVAL_MS = 1000;
         // The most events of unfinished frames a session keeps. A sender that sends more is disconnected.
         constexpr size_t MAX_PENDING = 4096;
-        // The most presses whose serials a session keeps, see SSession::rememberPress.
+        // The most presses whose serials a session keeps, see SSession::rememberPress: held ones, and all.
         constexpr size_t MAX_PRESS_SERIALS = 8, MAX_SENT_PRESSES = 32;
         // The longest that a click holds its button and a chord or a typed character its key, with some room, and that the
         // modifiers around a click are held, see SSession::cut.
@@ -263,6 +263,8 @@ namespace hyprmasq::input {
         drop(d);
         if (d == deferred)
             deferred = nullptr;
+        if (pressCut && pressCut->device == d)
+            pressCut.reset();
         if (d == pointer) {
             releasePointer();
             senderButtons.clear();
@@ -1063,8 +1065,9 @@ namespace hyprmasq::input {
                 restoreDue = true;
             // Also when the user's focus is on the window itself: giving the keyboard back gives the app the user's
             // clipboard back, which an app that pastes on these keys may read instead of the agent's, as Chromium
-            // reads the clipboard after the key.
-            else if (isKeyboard && !hl::isX11(w) && (!keys.empty() || Time::steadyNow() < lastCommand + KEYS_SETTLE))
+            // reads the clipboard after the key. An X11 window keeps it only while keys are held and it is the user's own
+            // window: X focus that was moved to another one goes back at once.
+            else if (isKeyboard && (hl::isX11(w) ? real == w->resource() && !keys.empty() : !keys.empty() || Time::steadyNow() < lastCommand + KEYS_SETTLE))
                 keepKeyboard(s);
             else if (isKeyboard) {
                 keyboardKept = false;

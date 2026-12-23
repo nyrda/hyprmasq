@@ -285,7 +285,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `lease` | The window can hold a focus lease: a Wayland window that does not share its connection with the window that has your keyboard focus. |
 | `hold` | Buttons and keys can stay pressed across input frames, which paths with a button, clicks with modifiers, chords like `a+b` and keys held for a time need. On a Wayland connection with your keyboard or pointer focus, as in the window you are using, true only while you leave it alone. See [In the window you are using](#in-the-window-you-are-using). |
 | `shared` | The window's Wayland connection has your keyboard or pointer focus, so your own input ends what emulated input holds there. |
-| `holdBlocked` | Why `hold` is false: `user_input` until you have left the window alone for `hold_after_idle`, `user_button` or `user_key` while you hold one, or `disabled` by that option. Otherwise `null`. |
+| `holdBlocked` | Why `hold` is false: `user_input` until you have left the window alone for `hold_after_idle`, `user_button` or `user_key` while you hold one, `disabled` by that option, or `x11_focus` for an X11 window that gets no input while you are in another one of its X server. Otherwise `null`. |
 | `dnd` | The window is the active window, where a drag-and-drop that you start runs as Hyprland runs any. |
 | `privateDnd` | A drag-and-drop that emulated input starts runs privately inside the window. See [Drag-and-drop](#drag-and-drop). |
 | `paste` | A text of `clipboard set` can be pasted into the window. False for a window of Hyprland's XWayland while the X clipboard is a copy that you made in an X11 app, and for a window of Wine while your clipboard is a copy that you made in its prefix. See [Clipboard and selections](#clipboard-and-selections). |

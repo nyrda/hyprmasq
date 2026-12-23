@@ -251,7 +251,7 @@ with subtest("a slider is dragged in the active window in Qt 6, GTK 3 and Tk on 
             if len(values) >= 5:
                 break
         assert len(values) >= 5 and values == sorted(values) and values[-1] > 600, (kit, values)
-        # The user's motion in the middle leaves the slider where it was.
+        # The user's motion in the middle of a drag leaves the slider where it was.
         aw_rest(slider)
         start = len(probe_events(title))
         steps = [word for x in range(width - 60, 60, -4) for word in ("move", x, y, "sleep", 40)]
@@ -265,6 +265,14 @@ with subtest("a slider is dragged in the active window in Qt 6, GTK 3 and Tk on 
         aw_user("move 40 0")
         time.sleep(0.3)
         assert aw_events(title)[-1] == left_at and int(left_at.split()[1]) > 100, (kit, aw_events(title, start))
+        # A held key steps the slider once, and then at the rate at which the toolkit, or the X server for Tk, repeats it.
+        aw_rest(slider)
+        start = len(probe_events(title))
+        status, result = input_json(slider_path, "hold", "left", 1500)
+        assert status == 0, (kit, result)
+        time.sleep(0.5)
+        steps = [int(e.split()[1]) for e in aw_events(title, start) if e.startswith("slider ")]
+        assert 10 <= len(steps) <= 40 and steps == sorted(steps, reverse=True), (kit, steps)
         aw_close(title)
 
 with subtest("text is selected with the pointer in the active window"):

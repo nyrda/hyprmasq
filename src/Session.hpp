@@ -184,7 +184,7 @@ namespace hyprmasq::input {
         // granted. So while the emulated pointer is on the window, the session grants the lock that the window's app
         // asked for, and ends it when that pointer leaves: with a lease, the lock lasts as long as the lease. Hyprland
         // tracks the lock of the user's focus by itself and does not take this one for it, so the user's pointer stays
-        // free. Not on the connection of the real pointer focus, where the emulated pointer leaves after every frame
+        // free. Not on the connection of the real pointer focus, where the emulated pointer leaves after a frame
         // and the lock would end with each. Also counts the locks that the app asks for.
         void syncLock();
         // Ends the lock that the session granted, unless the user's own focus is on its surface by now, which makes it

@@ -215,7 +215,7 @@ type Capabilities struct {
 	// holds there. A plugin that does not tell lets nothing be held in such a window.
 	Shared bool `json:"shared"`
 	// Why Hold is false: user_input, user_button or user_key while the user is using the window or another one of its
-	// app, or disabled by their settings. Nil otherwise, and from a plugin that does not tell.
+	// app, disabled by their settings, or x11_focus while they are in another window of its X server. Nil otherwise, and from a plugin that does not tell.
 	HoldBlocked *string `json:"holdBlocked"`
 	// A drag-and-drop that the window's app starts runs with the user's pointer, as it does in the active window.
 	DnD bool `json:"dnd"`
