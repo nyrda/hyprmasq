@@ -90,14 +90,14 @@ namespace hyprmasq {
     // Hyprland's shouldRenderWindow(window) is true for every window of a visible workspace, and for those of any special
     // workspace while one is open, also for the ones that something covers. So this asks what its render loop does.
     bool rendered(const PHLWINDOW& window) {
-        if (!hl::renderer()->shouldRenderWindow(window) || !hl::compositor()->m_sessionActive || !shows(window->m_monitor.lock()))
+        if (!hl::shown(window) || !hl::compositor()->m_sessionActive || !shows(window->m_monitor.lock()))
             return false;
         // A frame that draws nothing answers these, see IHyprRenderer::sendFrameEventsToWorkspace.
         if (window->m_workspace->visible() && window->acceptsInput() && window->alphaNonZero())
             return true;
         // Any other answers the windows that it draws, among them those that an animation still shows.
         return !window->isHidden() && window->presentation().renderPresentation().alphaVisible &&
-            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && hl::renderer()->shouldRenderWindow(window, monitor); });
+            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && hl::shownOn(window, monitor); });
     }
 
     void forEachSurface(const PHLWINDOW& window, const std::function<void(SP<CWLSurfaceResource>)>& fn) {
