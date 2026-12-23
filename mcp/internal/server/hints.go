@@ -412,6 +412,15 @@ func closedHint(src *sourceOut) string {
 	return joinHints("The window closed.", sourceHint(src), "Any new windows are listed; call windows for the rest.")
 }
 
+// soleShotHint tells an agent whose call named no shot which one its coordinates were taken from, see soleShot. Without
+// a word, GPT-6.3 Astra left the shot out of its next call too, which was refused for the shots that it had by then.
+func soleShotHint(r *actRequest) string {
+	if r.shotMissing == nil || r.shotID == "" {
+		return ""
+	}
+	return fmt.Sprintf("The call named no shot, so its coordinates were taken as pixels of %s, the window's only shot until then. Give shot in every call with coordinates: the next one without it is refused.", r.shotID)
+}
+
 // endPauseMin is the least pause at the end of a batch that endPauseHint names.
 const endPauseMin = 500
 

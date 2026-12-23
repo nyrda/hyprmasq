@@ -590,7 +590,8 @@ func buttonNumber(raw json.RawMessage, kind, path string) (string, error) {
 }
 
 // unitAliases are scroll units that models write for px and notch, taken as them without a word, as a key's names are.
-var unitAliases = map[string]string{"pixels": "px", "pixel": "px", "notches": "notch"}
+var unitAliases = map[string]string{"pixels": "px", "pixel": "px", "notches": "notch", "wheel": "notch", "step": "notch", "steps": "notch",
+	"click": "notch", "clicks": "notch", "tick": "notch", "ticks": "notch"}
 
 var keyAliases = map[string]string{
 	"ctrl": "ctrl", "control": "ctrl",

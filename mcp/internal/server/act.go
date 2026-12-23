@@ -64,6 +64,10 @@ type actRequest struct {
 	// scrolling in two parts, see split.go.
 	from        int
 	joinChanges bool
+	// When the window had settled after the actions before the scrolls of such a batch, or zero.
+	settledAt time.Time
+	// Why the call needs a shot that it does not name, or nil, see soleShot.
+	shotMissing error
 	// Called by send with the state that it read last, right before it starts the input, or nil. An error keeps the
 	// input from being sent, and send returns it.
 	beforeInput func(ctx context.Context, cur hypr.State) error
@@ -225,7 +229,8 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 	if r.shotID == "" {
 		for i, a := range r.batch {
 			if a.hasCoordinates() && (!a.NextPage || r.pageShotID == "") {
-				return nil, total, invalidf("shot is missing: %s has coordinates, which are pixels of the shot they were read from", describe(i, a))
+				r.shotMissing = invalidf("shot is missing: %s has coordinates, which are pixels of the shot they were read from", describe(i, a))
+				return r, total, nil
 			}
 		}
 		// Only next_page has coordinates, and names their shot, which is the call's then.
@@ -238,6 +243,12 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 func (s *Server) actTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	start := time.Now()
 	r, total, err := parseActArgs(c)
+	if err == nil && r.shotMissing != nil {
+		// Some models leave the shot out when they have seen only one, whose pixels the coordinates then are.
+		if r.shotID = s.shots.soleShot(r.window); r.shotID == "" {
+			err = r.shotMissing
+		}
+	}
 	if err != nil {
 		return errorResult(asToolError(err), &actOut{Actions: &actionsOut{Total: total, Delivery: "none"}, NewWindows: []newWindowOut{}}, nil, nil)
 	}
@@ -845,7 +856,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		wait = joinHints(wait, closedHint(out.Source))
 	}
 	// A shortcut beside the user's window that changed nothing may have come too late for the shared keyboard focus.
-	out.Hint = joinHints(heldBackHint(out.Actions, r.batch), focus, drag, wait, endPauseHint(out, r.batch), unchanged, pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
+	out.Hint = joinHints(soleShotHint(r), heldBackHint(out.Actions, r.batch), focus, drag, wait, endPauseHint(out, r.batch), unchanged, pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
 		out.captureNote, frameHints(out.Shot), frameHints(sourceShot(out.Source)), newWindowsHint(out.NewWindows), lateHint(out.LateWindows), newWindowsHint(out.LateWindows))
 	if out.Actions != nil {
 		out.Hint = joinHints(out.Hint, out.Actions.composeNote, unreadPasteHint(out.Actions.UnreadPastes), copiedHint(out.Actions.Copied))

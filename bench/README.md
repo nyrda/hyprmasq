@@ -1350,6 +1350,9 @@ least, the 300 ms that newer builds leave between a click and keys in browsers, 
 rest stays one number. The pacing is the least the sender needs: the logs do not record the keymap, so a key that it
 reaches with Shift lacks its 10 ms, and a character typed through Compose its further keys.
 
+A page scroll of a whole page shortens the watch of newer builds by its own time, which the log does not tell apart. The
+split counts the whole watch for it, so up to 500 ms of such a call stand in `watch_s` that belong in `rest_s`.
+
 Claude Code results have no structured content, so the analysis reads their summaries. The text gives no time
 for a wait that the window's closing ended, so that time stays in the rest. Unparseable delivery, wait or watch
 summaries stop analysis with an error, rather than assigning guessed counts or times.

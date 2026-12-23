@@ -107,7 +107,9 @@ schema that offers both makes Gemini's API end most turns that call `act`
 with `MALFORMED_FUNCTION_CALL`, and the models write arrays anyway.
 
 The shot identifies its window, so `window` is optional when `shot` is given.
-Without a shot, give `window`. An unavailable shot is refused before input.
+Without a shot, give `window`. Coordinates need the shot they were read from,
+which `act` takes to be the window's only shot when there has been just one and
+the call names none. The result's `hint` then says so. An unavailable shot is refused before input.
 
 One `act` call:
 
@@ -347,7 +349,7 @@ page.
 | `move` | `x`, `y`, for hover |
 | `path` | `points`, 2 to 500 points [[x, y], …], `curve` (`line` or `spline`, default `line`), `button` (also `none`), `modifiers` |
 | `look` | `dx`, `dy`, how far the mouse moves, in mouse counts, and `button` (`left`, `right`, `middle` or `none`). See [Turning a 3D view](#turning-a-3d-view). |
-| `scroll` | `x`, `y`, `dx`, `dy`, `unit` (`page`, a measured page, `notch`, a wheel click, or `px`, smooth scrolling). See [A scroll at the end of a batch](#a-scroll-at-the-end-of-a-batch). |
+| `scroll` | `x`, `y`, `dx`, `dy`, `unit` (`page`, a measured page, `notch`, a wheel click, or `px`, smooth scrolling). Other words that models use for a notch, such as `wheel`, `steps` or `clicks`, count as `notch`. See [A scroll at the end of a batch](#a-scroll-at-the-end-of-a-batch). |
 | `type` | `text`, typed literally with the active keymap. A line break presses Enter. At most 65536 bytes per batch, with the text of pastes. |
 | `paste` | `text`, inserted at once through the agent clipboard with Shift+Insert. Line breaks and tabs stay text. See [Pasting](#pasting). |
 | `key` | `keys`, such as `["ctrl", "l"]` or `["ctrl+l"]`, pressed together, and `repeat` (1 to 500). A single plain key presses as a typed key does; repeated plain keys have 1 ms gaps between distinct press/release frames, and chords with modifiers take 40 ms. |
@@ -797,7 +799,8 @@ before acting in them. After input that
 can open a window, such as a click or Enter, it keeps watching for
 `--new-window-grace-ms` (500 ms) after its wait. What the call has watched
 already counts towards that time: what `wait.quiet_ms` is above its default of
-200, once the window has settled, and pauses that end the batch, which leave at
+200, once the window has settled, the time that a scroll of a whole page took after
+the actions before it had settled, and pauses that end the batch, which leave at
 least 200 ms of it.
 
 A window that maps later, such as a file chooser of another process that
