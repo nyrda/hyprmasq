@@ -144,7 +144,7 @@ def hosts():
 
 def scrubber():
     names = hosts()
-    # A whole name: a host's can stand in a word of the task's, as forge does in Forgejo.
+    # A whole name: a host's name can stand in a longer word of the task's, which stays.
     pattern = re.compile(rf"(?<![A-Za-z0-9])(?:{'|'.join(map(re.escape, names))})(?![A-Za-z0-9])") if names else None
     home = os.path.expanduser("~")
 
