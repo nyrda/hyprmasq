@@ -120,8 +120,9 @@ One `act` call:
    nothing, and returns a fresh shot to read coordinates from.
 3. **Sends the input** through `hyprmasq-input`.
    After a click, or a path with a button, that more actions follow, it waits
-   for the window to answer, up to 150 ms for a redraw and then for 60 ms without one, before sending the rest, and keys
-   after a click start at least 300 ms after it. A click or a path with a button that comes after keys
+   for the window to answer, up to 150 ms for a redraw and then for 60 ms without one, before sending the rest. Keys
+   after a click start [at least 300 ms after it](#keys-after-a-click), except in
+   GTK 4 and Qt apps on Wayland. A click or a path with a button that comes after keys
    or text waits for the window's answer to them too. When the window then has
    a popup open that the press lies outside of, the press is
    [held back](#a-press-outside-an-open-popup).
@@ -359,6 +360,22 @@ Claude models reach for: `left_click`, `double_click`, `triple_click`,
 `click` with its button and count. Its `hold_key`, with the chord as `text`
 and the seconds as `duration`, is a `hold`. The schema leaves them out, so
 they add nothing to the model's prompt.
+
+### Keys after a click
+
+Apps move the keyboard focus a moment after a click, and keys that come sooner
+can reach the window's shortcuts instead of the field. Spotify took a space
+typed 200 ms after a click into its search field as play/pause. So keys and
+text after a click in the same `act` wait until 300 ms have passed since it.
+
+GTK 4 and Qt apps on Wayland handle a click before the keys that follow it, also
+when they are busy. Their keys go as soon as the window has answered the click.
+`hyprmasq-mcp` tells them by the libraries that the app has loaded, which it
+reads in `/proc/PID/maps`. An app that has loaded a browser engine as well, such
+as CEF, Electron, Qt WebEngine or WebKitGTK, waits for the 300 ms, as do
+LibreOffice, X11 windows, apps of other toolkits and those that it cannot read.
+It looks again after every click, since some apps load an engine only once they
+show a page.
 
 ### Waiting longer
 

@@ -91,5 +91,59 @@ with subtest("hooks leave the arguments that Hyprland passes them by value as th
     assert snapshot() == (89, qpp_user), snapshot()
     assert hypr(f"plugin unload {qpp_call_probe}") == "ok"
 
-for qpp_window in [qpp_plain, qpp_gtk, qpp_args]:
+
+def qpp_typed_after(title, start):
+    """The ms from the line edit's focus to the first text in it, from entry start of the probe's log on."""
+    events = probe_events(title, start)
+    focused = next(t for t, e in events if e == "focused line")
+    return next(t for t, e in events if e.startswith("text ") and t >= focused) - focused
+
+
+# A click on the line edit and text for it. The slider in between takes the focus back.
+qpp_type = lambda text: [{"action": "click", "x": 100, "y": 85}, {"action": "click", "x": 100, "y": 135}, {"action": "type", "text": text}]
+
+with subtest("keys follow a click in a Qt app at once, until the app loads a browser engine"):
+    # Scuffle, a chat client in PySide6, loads Qt WebEngine only once it shows a page, as the probe does on the check.
+    qpp_engine = qpp_probe("hm-qp-engine", "HYPRMASQ_QT_PROBE_ENGINE=1")
+    qpp_gaps = []
+    for qpp_first, qpp_text, qpp_line in ([], "ab", "text ab"), (qpp_batch[3:], "cd", "text abcd"), ([], "ef", "text abcdef"):
+        qpp_start = len(probe_events("hm-qp-engine"))
+        qpp_shot = qpp_agent.call("screenshot", {"window": qpp_engine})
+        qpp_acted = qpp_agent.call("act", {"window": qpp_engine, "shot": qpp_shot.data["shot"]["id"], "actions": [*qpp_first, *qpp_type(qpp_text)]})
+        assert qpp_acted.data["actions"]["delivery"] == "complete", qpp_acted
+        wait_for(qpp_line, lambda: qpp_line in qpp_events("hm-qp-engine", qpp_start), timeout=20)
+        qpp_gaps.append(qpp_typed_after("hm-qp-engine", qpp_start))
+    machine.log(f"from the focus to the first text: {qpp_gaps} ms, the engine loaded with the second act")
+    assert "engine" in qpp_events("hm-qp-engine", 0), qpp_events("hm-qp-engine", 0)
+    assert qpp_gaps[0] < 250 and qpp_gaps[2] >= 250, qpp_gaps
+    assert snapshot() == (89, qpp_user), snapshot()
+
+with subtest("keys that follow a click at once reach what it focused in a Qt and a GTK app that is busy meanwhile"):
+    focus_workspace(97)
+    spawn("env GDK_BACKEND=wayland hyprmasq-scroll-probe hm-qp-gtk4", "hm-qp-gtk4")
+    wait_for("hm-qp-gtk4", lambda: client("hm-qp-gtk4") is not None)
+    qpp_gtk4 = client("hm-qp-gtk4")["address"]
+    wait_drawn(qpp_gtk4, 500)
+    dispatch(f'hl.dsp.window.move({{ window = "address:{qpp_gtk4}", workspace = "name:hm-qp-gtk4", follow = false }})')
+    focus_workspace(89)
+    dispatch(f'hl.dsp.focus({{ window = "address:{qpp_user}" }})')
+    wait_for("the user's focus", lambda: snapshot() == (89, qpp_user))
+    # The Qt app's focus is on another widget, and the GTK app's on its page, so keys that overtook the click would go
+    # there. The apps are stopped until 2 seconds after the act began, long after its last key.
+    for qpp_title, qpp_window, qpp_actions, qpp_wanted in (
+        ("hm-qp-plain", qpp_plain, [{"action": "click", "x": 100, "y": 85}, {"action": "key", "keys": ["home"]}, {"action": "key", "keys": ["right"], "repeat": 7}, *qpp_type("busy")[1:]], ["slider 7", "text busy"]),
+        ("hm-qp-gtk4", qpp_gtk4, [{"action": "click", "x": 100, "y": 24}, {"action": "type", "text": "busy"}], ["entry busy"]),
+    ):
+        qpp_shot = qpp_agent.call("screenshot", {"window": qpp_window})
+        qpp_start = len(probe_events(qpp_title))
+        qpp_pid = next(c["pid"] for c in clients() if c["address"] == qpp_window)
+        machine.succeed(f"kill -STOP {qpp_pid}; (sleep 2; kill -CONT {qpp_pid}) > /dev/null 2>&1 &")
+        qpp_acted = qpp_agent.call("act", {"window": qpp_window, "shot": qpp_shot.data["shot"]["id"], "actions": qpp_actions, "wait": {"expect_ms": 3000}})
+        assert qpp_acted.data["actions"]["delivery"] == "complete", qpp_acted
+        wait_for(str(qpp_wanted), lambda: set(qpp_wanted) <= set(qpp_events(qpp_title, qpp_start)), timeout=20)
+        qpp_got = qpp_events(qpp_title, qpp_start)
+        assert [e for e in qpp_got if e.startswith(("slider", "text", "entry"))][-1] == qpp_wanted[-1], qpp_got
+    assert snapshot() == (89, qpp_user), snapshot()
+
+for qpp_window in [qpp_plain, qpp_gtk, qpp_args, qpp_engine, qpp_gtk4]:
     dispatch(f'hl.dsp.window.close({{ window = "address:{qpp_window}" }})')

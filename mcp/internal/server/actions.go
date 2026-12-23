@@ -702,6 +702,9 @@ type inputStep struct {
 	// after it, true: act waits there until the app has read the text.
 	PasteText *string
 	PasteRead bool
+	// For the sync after a click whose keys keysSooner let go once the window has answered: the milliseconds that they
+	// wait after all when the app turns out to need them.
+	settleMs int
 }
 
 func formatNumber(v float64) string {

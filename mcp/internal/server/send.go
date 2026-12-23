@@ -145,6 +145,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 	}
 	inputBy, _ := sendCtx.Deadline()
 	left := time.Until(inputBy)
+	steps = s.keysSooner(r.pid, st, steps)
 	base := currentBaseline(st)
 	held := -1        // the sync where the batch stopped for a popup that its press would only close
 	var pasted uint64 // the serial of the text of the last paste
@@ -170,12 +171,14 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 			}
 			return "", true
 		}
+		since := time.Now()
 		x, y, press := pressAfter(steps, step)
 		most := answerMaxMs * time.Millisecond
 		if press {
 			most -= popupCheckMs * time.Millisecond
 		}
 		base = s.answerClick(runCtx, r.window, base, steps[step+1:], inputBy, most)
+		s.settleKeys(runCtx, r.pid, st, steps[step], since)
 		if !press {
 			return "", true
 		}
