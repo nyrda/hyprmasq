@@ -79,7 +79,7 @@ namespace hyprmasq {
     }
 
     bool rendered(const PHLWINDOW& window) {
-        if (!hl::renderer()->shouldRenderWindow(window) || !hl::compositor()->m_sessionActive)
+        if (!hl::shown(window) || !hl::compositor()->m_sessionActive)
             return false;
         // CMonitor::setDPMS clears m_dpmsStatus as its fade to black starts, and disables the output when it ends.
         const auto monitor = window->m_monitor.lock();

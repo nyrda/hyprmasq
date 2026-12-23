@@ -7,7 +7,9 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/xwayland/XWayland.hpp>
 #if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/output/Damage.hpp>
 #include <hyprland/src/seat/SeatManager.hpp>
 #else
 #include <hyprland/src/managers/SeatManager.hpp>
@@ -47,6 +49,17 @@ namespace hyprmasq::hl {
     UP<CXWayland>& xwayland() {
         return XWayland::xwayland();
     }
+    bool shown(const PHLWINDOW& window) {
+        return window->presentation().visible();
+    }
+
+    bool shownOn(const PHLWINDOW& window, const PHLMONITOR& monitor) {
+        return window->presentation().visibleOn(monitor);
+    }
+
+    void damageBox(const CBox& box) {
+        Monitor::Damage::box(box);
+    }
 #else
     UP<CCompositor>& compositor() {
         return g_pCompositor;
@@ -78,6 +91,18 @@ namespace hyprmasq::hl {
 
     UP<CXWayland>& xwayland() {
         return g_pXWayland;
+    }
+
+    bool shown(const PHLWINDOW& window) {
+        return g_pHyprRenderer->shouldRenderWindow(window);
+    }
+
+    bool shownOn(const PHLWINDOW& window, const PHLMONITOR& monitor) {
+        return g_pHyprRenderer->shouldRenderWindow(window, monitor);
+    }
+
+    void damageBox(const CBox& box) {
+        g_pHyprRenderer->damageBox(box);
     }
 #endif
 }

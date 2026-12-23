@@ -77,6 +77,13 @@ namespace hyprmasq::hl {
     UP<CSeatManager>& seat();
     UP<CXWayland>& xwayland();
 
+    // Whether Hyprland draws the window anywhere, or on the monitor, as its renderer decides. Hyprland main moved these
+    // from the renderer into the window's presentation.
+    bool shown(const PHLWINDOW& window);
+    bool shownOn(const PHLWINDOW& window, const PHLMONITOR& monitor);
+    // Damages a box of the layout on every monitor but mirrors. Hyprland main moved it from the renderer.
+    void damageBox(const CBox& box);
+
     template <typename... Args>
     void log(Hyprutils::CLI::eLogLevel level, std::format_string<Args...> fmt, Args&&... args) {
 #if HYPRMASQ_HYPRLAND >= 58

@@ -202,7 +202,7 @@ namespace hyprmasq::cursor {
 
         // Empty while the window is not on screen.
         CBox bounds(const SCursor& cursor, const PHLWINDOW& window, Time::steady_tp now) {
-            if (!hl::renderer()->shouldRenderWindow(window))
+            if (!hl::shown(window))
                 return {};
             const auto o = origin(window);
             CRegion    region;
@@ -216,7 +216,7 @@ namespace hyprmasq::cursor {
 
         void damage(const CBox& box) {
             if (!box.empty())
-                hl::renderer()->damageBox(box);
+                hl::damageBox(box);
         }
 
         // Damages what changed since the last frame, and drops cursors that are gone.
@@ -258,7 +258,7 @@ namespace hyprmasq::cursor {
             const CHyprColor accent(sc<uint64_t>(color->value()));
             for (const auto& cursor : cursors) {
                 auto window = cursor.window.lock();
-                if (!window || !hl::mapped(window) || !hl::renderer()->shouldRenderWindow(window, monitor))
+                if (!window || !hl::mapped(window) || !hl::shownOn(window, monitor))
                     continue;
                 const auto o = origin(window) - monitor->m_position;
                 for (const auto& ripple : cursor.ripples) {
