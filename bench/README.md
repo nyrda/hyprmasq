@@ -1584,8 +1584,10 @@ targets in a column that scrolls. The questions take turns among four kinds, fro
 | text | Type the text it shows, such as `QX-7731-B` | an entry; spaces around the text do not count |
 | dropdown | Choose the option it names, among four to twelve | a dropdown that starts at "Choose…" |
 
-The task's variants are the number of questions, from 10 to 40, the first that many of the 40 in `items.py`: 25 by
-default, which is the benchmark's, 10 for a quick probe. A variant `N` runs the GTK 4 app, and `TOOLKIT-N` the app of
+The task's variants are the number of questions, from 6 to 40, the first that many of the 40 in `items.py`: 25 by
+default, which is the benchmark's, 10 for a quick probe. The variants `6` and `qt-6` ask six questions, of every kind,
+which fit on the 1920×1080 screen with Submit, as most dialogs do: nothing scrolls. Beside the 25 questions, which
+take four or five screens, they tell what scrolling costs a tool. A variant `N` runs the GTK 4 app, and `TOOLKIT-N` the app of
 `toolkits/TOOLKIT.nix`, such as `qt-25`. Each toolkit's app is the same questionnaire, with the same questions,
 records and state, and `check.py` grades them alike. Toolkits draw, scroll, open popups and take input in their own
 ways, which is what the questionnaire in several of them tests. The questions, their order and their starting values are the
