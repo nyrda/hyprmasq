@@ -1212,3 +1212,81 @@ func TestPageScrollWatchCountsFromItsRest(t *testing.T) {
 		t.Errorf("the watch counted from %v, and the window's counter is %d", since, commits)
 	}
 }
+
+// A model that has seen one shot of a window may leave it out. Its coordinates are that shot's then, and refused as
+// before once another shot, or a zoom, makes it a guess.
+func TestTheOnlyShotOfAWindowNeedsNoName(t *testing.T) {
+	const click = `{"window":"0xa1","capture":"none","actions":[[10,20]]}`
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200)
+	e.window("0xb2", "2b", 320, 200)
+	if res := e.act(click); errorCode(t, res) != "invalid_arguments" {
+		t.Fatal(text(res))
+	}
+	e.screenshot(`{"window":"0xa1"}`)
+	e.screenshot(`{"window":"0xb2"}`)
+	if res := e.act(click); res.IsError || !strings.HasPrefix(get(t, res, "hint").(string), "The call named no shot, so its coordinates were taken as pixels of s1, ") {
+		t.Fatal(text(res))
+	}
+	if got := e.inputs(); len(got) != 1 || strings.Join(got[0], " ") != "move 5 10 click left 1 -" {
+		t.Fatalf("inputs %q", got)
+	}
+	e.screenshot(`{"window":"0xa1","region":{"shot":"s1","x":40,"y":20,"width":100,"height":50}}`)
+	res := e.act(click)
+	if errorCode(t, res) != "invalid_arguments" || !strings.Contains(text(res), "shot is missing: actions[0] (click)") || len(e.inputs()) != 1 {
+		t.Fatal(text(res), e.inputs())
+	}
+}
+
+// The watch for windows that the actions before a page scroll open counts from when the window had settled after them,
+// so a scroll of a whole page, which takes longer in the end, leaves less of it. A scroll that ends early keeps it.
+func TestAPageScrollCountsTowardsTheWatchForNewWindows(t *testing.T) {
+	r := &actRequest{quietMs: defaultQuietMs, settledAt: time.Now().Add(-300 * time.Millisecond)}
+	s := &Server{cfg: Config{NewWindowGrace: 500 * time.Millisecond}}
+	for _, c := range []struct {
+		ended       string
+		settled     bool
+		least, most time.Duration
+	}{
+		{"page", true, 100 * time.Millisecond, 200 * time.Millisecond},
+		{"page", false, 500 * time.Millisecond, 500 * time.Millisecond},
+		{"movement_shortened", true, 500 * time.Millisecond, 500 * time.Millisecond},
+	} {
+		req := *r
+		if !c.settled {
+			req.settledAt = time.Time{}
+		}
+		if got := s.graceLeft(&req, &actOut{Wait: &waitOut{Ended: "quiet"}, Scroll: &pageScrollOut{Ended: c.ended}}); got < c.least || got > c.most {
+			t.Errorf("%s, settled %v: %v left, want %v to %v", c.ended, c.settled, got, c.least, c.most)
+		}
+	}
+}
+
+// Through a whole act: the scroll's own waits have 50 ms of quiet or the call's, and what is left of the watch after
+// them expects a redraw for at most the grace less the scroll's time.
+func TestAnActWithAPageScrollWatchesFromTheActionsBeforeIt(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.server.cfg.NewWindowGrace = 500 * time.Millisecond
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint = page(300) })
+	e.screenshot(`{"window":"0xa1"}`)
+	paintOnWaits(e, nil, page(300), page(315), page(390), page(450))
+	var watched []int
+	e.fake.with(func() {
+		wait := e.fake.onWait
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			time.Sleep(100 * time.Millisecond)
+			if expect, _ := strconv.Atoi(args["expect"]); expect < 1000 && expect != answerExpectMs {
+				watched = append(watched, expect)
+			}
+			return wait(w, args, cancel)
+		}
+	})
+	res := e.act(`{"shot":"s1","actions":[[20,20]],"next_page":{"x":200,"y":100}}`)
+	if res.IsError || get(t, res, "scroll.ended") != "page" {
+		t.Fatal(text(res))
+	}
+	if len(watched) > 1 || len(watched) == 1 && watched[0] > 400 {
+		t.Errorf("watched for %v ms after the scroll", watched)
+	}
+}

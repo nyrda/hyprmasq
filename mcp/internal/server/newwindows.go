@@ -24,7 +24,9 @@ const (
 // graceLeft is how long act goes on watching the window after its wait: the grace period, less what the call has
 // watched already. A wait whose quiet time is longer than the default saw nothing drawn for that much longer than the
 // grace period counts from, with the frame callbacks and the watch for a redraw that the grace period has. The pauses
-// that end the batch gave the input as long to open a window, but leave pausedGraceMin.
+// that end the batch gave the input as long to open a window, but leave pausedGraceMin. A page scroll takes a second or
+// so in waits and captures of its own after the actions before it have settled, and opens no window itself. Its time
+// counts when it moved a whole page: at the end of a page, GTK's bounce draws late.
 func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
 	grace := s.cfg.NewWindowGrace
 	if out.Wait == nil || out.Wait.Ended != "quiet" {
@@ -36,6 +38,9 @@ func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
 			paused += time.Duration(r.batch[i].Ms) * time.Millisecond
 		}
 		grace = max(grace-paused, min(grace, pausedGraceMin))
+	}
+	if out.Scroll != nil && out.Scroll.Ended == "page" && !r.settledAt.IsZero() {
+		grace -= time.Since(r.settledAt)
 	}
 	return max(0, grace-time.Duration(max(0, r.quietMs-defaultQuietMs))*time.Millisecond)
 }

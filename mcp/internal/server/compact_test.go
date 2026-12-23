@@ -104,7 +104,8 @@ func TestPixelsScrollsAsPx(t *testing.T) {
 
 func TestNotchesScrollsAsNotch(t *testing.T) {
 	var want [][]string
-	for _, actions := range []string{`[["scroll",100,100,3,"notch"]]`, `[["scroll",100,100,3,"notches"]]`, `[{"action":"scroll","x":100,"y":100,"dy":3,"unit":"notches"}]`} {
+	for _, actions := range []string{`[["scroll",100,100,3,"notch"]]`, `[["scroll",100,100,3,"notches"]]`, `[["scroll",100,100,3,"wheel"]]`, `[["scroll",100,100,3,"steps"]]`,
+		`[["scroll",100,100,3,"clicks"]]`, `[["scroll",100,100,3,"ticks"]]`, `[{"action":"scroll","x":100,"y":100,"dy":3,"unit":"notches"}]`} {
 		e := newTestEnv(t)
 		e.window("0xa1", "1a", 320, 200)
 		e.screenshot(`{"window":"0xa1"}`)

@@ -151,6 +151,8 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 	}
 	out.Wait = wait
 	switch wait.Ended {
+	case "quiet":
+		r.settledAt = time.Now()
 	case "cancelled":
 		unsent("the call was cancelled before it")
 		return s.finish(ctx, r, out, st, c.end, c.region, applied, c.before)
