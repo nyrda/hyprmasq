@@ -781,7 +781,9 @@ long as the button or key is down, and only while you leave them alone:
   with `input_paused`, and `lastPause` is `user_input`.
 
 While you are at work there, `hold` is false and `holdBlocked` says why. Single
-clicks, typing and shortcuts still go through, also beside your motion. A
+clicks, typing and shortcuts still go through, also beside your motion. They
+come without a change of the keyboard focus when the window has yours already,
+so a field that selects its text when it gets the focus keeps what was typed. A
 sender that holds a button or key all the same is paused after a moment, or
 gets a click for its press and is paused at its next motion. A change of the
 focus that ends a held button or key, as when you switch windows, pauses the
