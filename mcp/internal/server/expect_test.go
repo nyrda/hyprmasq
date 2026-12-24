@@ -209,3 +209,20 @@ func TestExpectedWindowGetsLonger(t *testing.T) {
 		}
 	}
 }
+
+// A client that does not look at the result has its call back once the input is delivered, and hears of a window that the
+// input opens with its next call.
+func TestExpectNothingReturnsAtOnce(t *testing.T) {
+	e := newTestEnv(t)
+	e.server.cfg.NewWindowGrace = 5 * time.Second
+	e.window("0xa1", "1a", 320, 200)
+	start := time.Now()
+	res := e.act(`{"window":"0xa1","actions":[["key","ctrl+s"]],"capture":"none","expect":["nothing"],"wait":{"quiet_ms":1}}`)
+	if took := time.Since(start); res.IsError || took > 3*time.Second {
+		t.Fatalf("took %v: %s", took, text(res))
+	}
+	e.lateWindow("0xd1", "d1", "Save As", &hypr.Source{Window: "0xa1", StableID: "1a", Placed: true})
+	if res := e.screenshot(`{"window":"0xa1"}`); get(t, res, "late_windows.0.window") != "0xd1" {
+		t.Errorf("late window: %s", text(res))
+	}
+}

@@ -140,6 +140,47 @@ with subtest("windows sent together with the act that reported the window return
     close_titled(shown[0]["title"])
     assert snapshot() == before_focus
 
+with subtest("an act that lists the outcomes it expects returns once one has come, and says when none did"):
+    # K opens a toplevel 1.5 s after the key, as a portal's file chooser does. An act that expects a window waits for it.
+    start = len(probe_events("o-agent"))
+    chooser = opener.call("act", {"window": agent, "actions": [["key", "k"]], "expect": ["window"]})
+    late = opened_since("o-agent", start, r"hm-o-agent-late\w*\d+")
+    mapped = next(t for t, e in probe_events("o-agent", start) if e == f"mapped {late['title']}")
+    machine.log(f"hyprmasq-mcp: the act that expects a window returned {chooser.received * 1000 - mapped:.0f} ms after it mapped: {chooser}")
+    assert not chooser.is_error and chooser.data["expected"] == {"outcomes": ["window"], "met": ["window"]}, chooser
+    entry = next(w for w in chooser.data["new_windows"] if w["window"] == late["address"])
+    assert entry["shot"] and "late_windows" not in chooser.data and mapped < chooser.received * 1000 < mapped + 2000, (mapped, chooser)
+    close_titled(late["title"])
+
+    # L opens one 300 ms after the key. An act that expects the window's own redraw does not wait for it, and the next
+    # result reports it.
+    start = len(probe_events("o-agent"))
+    here = opener.call("act", {"window": agent, "actions": [["key", "l"]], "expect": ["here"], "capture": "none", "wait": {"quiet_ms": 1}})
+    late = opened_since("o-agent", start, r"hm-o-agent-late\w*\d+")
+    mapped = next(t for t, e in probe_events("o-agent", start) if e == f"mapped {late['title']}")
+    machine.log(f"hyprmasq-mcp: the window mapped {mapped - here.received * 1000:.0f} ms after the act that expects a redraw returned")
+    assert not here.is_error and here.data["expected"] == {"outcomes": ["here"], "met": ["here"]} and here.data["new_windows"] == [], here
+    assert mapped > here.received * 1000, (mapped, here)
+    shown = opener.call("screenshot", {"window": agent})
+    assert [w["window"] for w in shown.data.get("late_windows", [])] == [late["address"]] and shown.data["late_windows"][0]["shot"], shown
+    close_titled(late["title"])
+
+    # A window that does not come.
+    none = opener.call("act", {"window": agent, "actions": [["key", "x"]], "expect": ["window"]})
+    assert not none.is_error and none.data["expected"] == {"outcomes": ["window"], "met": []} and none.received - none.sent >= 3, none
+    assert " · expected a new window, none came · " in none.text, none
+
+    # S closes the dialog that gets it.
+    start = len(probe_events("o-agent"))
+    assert not opener.call("act", {"window": agent, "actions": [["key", "d"]], "expect": ["window"]}).is_error
+    dialog = opened_since("o-agent", start, r"hm-o-agent-dialog\d+")
+    closing = opener.call("act", {"window": dialog["address"], "actions": [["key", "s"]], "expect": ["closes"]})
+    assert not closing.is_error and closing.data["window_closed"] and closing.data["expected"] == {"outcomes": ["closes"], "met": ["closes"]}, closing
+    assert closing.data["source"]["window"] == agent and closing.data["source"]["shot"], closing
+    opened_window(f"{dialog['title']}-after")
+    close_titled(f"{dialog['title']}-after")
+    assert snapshot() == before_focus
+
 agent_colors = [(0x22, 0x44, 0x66), (0x66, 0x44, 0x22)]
 
 with subtest("a window that input opens after its act has returned comes with the next windows, screenshot or act"):

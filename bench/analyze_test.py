@@ -298,6 +298,14 @@ class CurrentProtocol(unittest.TestCase):
         missed = {"summary": "1/1 delivered · no redraw within 1000 ms", "hint": "", "seconds": 3}
         self.assertEqual(analyze.split(missed, {"actions": [click], "wait": {"quiet_ms": 900}}, {}, 500, analyze.Build())["watch"], 0.5)
 
+    def test_expected_outcomes_leave_out_the_usual_watch(self):
+        settled, missed = "redraw observed · quiet 200 ms · 230 ms", "no redraw within 1000 ms"
+        for expect, wait, watch in ((None, settled, 0.5), ([], settled, 0.5), (["here"], settled, 0), ("here", settled, 0), (["nothing"], settled, 0),
+                                    (["here"], missed, 0.5), (["window"], settled, 0), (["window"], "came as expected after 239 ms", 0)):
+            with self.subTest(expect=expect, wait=wait):
+                call = {"summary": f"1/1 delivered · {wait}", "hint": "", "seconds": 3}
+                self.assertEqual(analyze.split(call, {"actions": [{"action": "click"}], "expect": expect}, {}, 500, analyze.Build())["watch"], watch)
+
     def test_unparseable_delivery_and_wait_are_reported(self):
         for summary in ("new delivery wording", "1/1 delivered · new wait wording"):
             with self.subTest(summary=summary), self.assertRaisesRegex(ValueError, "Unparseable act"):
