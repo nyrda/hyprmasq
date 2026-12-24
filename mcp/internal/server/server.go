@@ -293,15 +293,15 @@ Read each result's summary, and its hint when it has one, before the next call.`
 var actDescription = `Act, wait for redraw, show changes. Drive only windows the user named or you launched, and ask the user before anything irreversible: sending, deleting, buying, submitting.
 To record motion, set record "video" once. It samples the window during each act, including key holds, pauses and waits. Gaps between calls are omitted. record "stop" saves the MP4 and returns its path.
 Use pixels of a full shot or a zoom from screenshot region, whose own pixels act takes without conversion. Pass window only without a shot, which identifies it.
-Use compact action arrays: [x,y] clicks, [x,y,"right"], [x,y,"left",2], ["move",x,y], ["path",points,curve], ["scroll",x,y,dy,unit], ["type",text], ["paste",text], ["key",keys,repeat], ["hold",keys,ms], ["pause",ms]. keys: "right" or ["ctrl","l"], repeat optional.
-path presses once, follows [[x,y],...] and releases. Two points make a drag. curve "line" (default) joins points directly. "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse. button "none" moves without pressing.
-Changes from "shot" or your last shot come as zooms with boxes. "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5. A full shot may come instead, saying why. capture "window" asks for one.
+Actions are arrays: [x,y] clicks, [x,y,"right"], [x,y,"left",2], ["move",x,y], ["path",points,curve], ["scroll",x,y,dy,unit], ["type",text], ["paste",text], ["key",keys,repeat], ["hold",keys,ms], ["pause",ms]. keys: "right" or ["ctrl","l"].
+path presses once, follows [[x,y],...] and releases. Two points make a drag. curve "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse.
+Changes since "shot" or your last shot come as zooms. "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5. capture "window" asks for a full shot.
+Give expect: "here" (this window changes), "window" (a separate one opens), "closes" (this one closes), or several. act then returns sooner, and says when none came.
 Batch only targets visible in the shot. Known keys may follow, but get a new shot before clicking a new menu, dialog or page.
 A hold, a drag path, clicks with modifiers, and chords holding a non-modifier key while pressing the next need the hold capability (for drag-and-drop also dnd).
-type uses the active keymap; a line break presses Enter and a tab presses Tab, so for a new line in a chat or form use shift+enter.
-paste inserts long text at once; its line breaks and tabs stay text.
+type uses the active keymap; a line break presses Enter and a tab presses Tab, so for a new line in a chat or form use shift+enter, or paste, where they stay text.
 Never repeat input whose delivery is partial or uncertain, or from a call that timed out, before seeing a fresh shot.
-Example: {"shot":"s4","actions":[[412,88],["type","hello"],["key","enter"]]}`
+Example: {"shot":"s4","actions":[[412,88],["type","hello"],["key","enter"]],"expect":["here"]}`
 
 var windowsDescription = fmt.Sprintf(`List the windows, or with match only those whose class or title contains it, ignoring case. Each has its address (pass it as window to the other tools), class, title, workspace, whether it is visible (on a shown workspace) or hidden, and its size in logical pixels. Where they apply, it is also resizing (not yet redrawn at its new size, so a screenshot shows an older frame), xwayland, launched (by this server), opened by your input to another window after that act had returned, or leased, and names the capabilities it lacks, such as "lacks lease, hold" or "keyboard x11-focus"; without them, it has them all.
 capabilities: lease (the emulated focus stays on the window between act calls; without it, the window loses the focus after each call, and what its app closes on focus loss may be gone by the next call), hold (buttons and keys can stay pressed, needed for paths, clicks with modifiers, and key chords that hold a key other than a modifier; missing while the user uses it), dnd (a drag-and-drop that a path starts in the app, such as moving a card, a file or a tab, runs within the window; without it, hyprmasq cancels such a drag, and only drags that the app draws itself work), keyboard ("yes", or "x11-focus" when X11 keyboard input depends on which window has the focus).
@@ -428,9 +428,9 @@ var (
 
 // expectSchema names outcomes and no durations: Claude's models set those far too long, see actSchema.
 var expectSchema = json.RawMessage(`{"type":"array","items":{"type":"string","enum":["here","window","closes","nothing"]},"description":"What you expect the actions to do, so that act returns as soon as it has happened and tells you when it did not. ` +
-	`here: this window redraws, as for a field, a checkbox, a cell, or a menu, page or panel that opens inside it. window: a separate window opens, such as a dialog of a desktop app or a file chooser. ` +
+	`here: this window redraws, as for a field, a checkbox, a cell, or a menu, page or panel that opens inside it. window: a separate window opens, such as a dialog of a desktop app or a file chooser. Alone, act waits up to 3 s for it. ` +
 	`closes: this window closes, as a dialog does on OK. nothing: nothing visible, as for a hover. ` +
-	`List every one that may happen, such as [\"window\",\"here\"] when you are not sure that a button opens a window. Leave it out when you do not know."}`)
+	`List every one that may happen, such as [\"window\",\"here\"] when you are not sure that a button opens a window."}`)
 
 // captureSchema names the limits of capture "changes", so that an agent knows when a full shot comes.
 var captureSchema = fmt.Sprintf(`{"description":"\"changes\": what changed since the shot, or your last shot, as a zoom shot into each changed region with a margin of %d px, nearby regions joined into at most %d; a full shot instead without an earlier shot, after a resize, for changes over %d%% of the window or too scattered to join, or after %d changes shots in a row, each compared with the one before. Tiny changes, such as a blinking caret, are left out and counted. \"window\" for a full overview shot, such as when you no longer have the earlier one, \"none\", or a region {shot,x,y,width,height} in pixels of an earlier shot.","anyOf":[{"type":"string","enum":["changes","window","none"]},%s],"default":"changes"}`,

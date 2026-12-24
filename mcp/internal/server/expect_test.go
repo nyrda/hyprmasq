@@ -185,3 +185,27 @@ func TestExpectIsAdvertised(t *testing.T) {
 		t.Errorf("schema %s", schema)
 	}
 }
+
+// A window that alone would do is waited for longer than the grace period, since a file chooser of another process maps
+// later than that. A redraw that would do as well keeps the usual one.
+func TestExpectedWindowGetsLonger(t *testing.T) {
+	s := &Server{cfg: Config{NewWindowGrace: 500 * time.Millisecond}}
+	for _, c := range []struct {
+		expect expected
+		batch  []action
+		want   time.Duration
+	}{
+		{expected{"window"}, nil, 3 * time.Second},
+		{expected{"window", "closes"}, nil, 3 * time.Second},
+		// The window had the pause to open in.
+		{expected{"window"}, []action{{Kind: "pause", Ms: 1000}}, 2 * time.Second},
+		{expected{"window", "here"}, nil, 500 * time.Millisecond},
+		{expected{"closes"}, nil, 500 * time.Millisecond},
+		{nil, nil, 500 * time.Millisecond},
+	} {
+		out := &actOut{Wait: &waitOut{Ended: "quiet", RedrawObserved: true}, Actions: &actionsOut{Delivery: "complete"}}
+		if got := s.graceLeft(&actRequest{quietMs: defaultQuietMs, expect: c.expect, batch: c.batch}, out); got != c.want {
+			t.Errorf("%v after %v: %s, want %s", c.expect, c.batch, got, c.want)
+		}
+	}
+}

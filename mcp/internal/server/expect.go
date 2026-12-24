@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 )
@@ -25,6 +26,11 @@ const (
 	// The input changes nothing that shows: the call waits for no redraw, and only until the window is quiet.
 	expectNothing = "nothing"
 )
+
+// How long act goes on after its wait for a window that the call expects, when a redraw of the target is not as good. The
+// portal's file chooser mapped 1.8 to 3.9 s after the start of the act that opened it in the benchmark, and a call of
+// windows that waits for it takes the agent another round. A window that does not come costs the call this time.
+const expectedWindowGrace = 3 * time.Second
 
 var expectOutcomes = []string{expectHere, expectWindow, expectCloses, expectNothing}
 
