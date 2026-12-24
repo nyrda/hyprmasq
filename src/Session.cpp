@@ -880,8 +880,11 @@ namespace hyprmasq::input {
             if (dst)
                 std::ranges::copy(keys, dst);
         }
+        // The user's own focus may be on the window already, and a keyboard that is there needs no enter: apps take one for
+        // the window becoming active again and act on it, as LibreOffice Calc's Name Box, which selects its text on every
+        // focus, so that each typed character replaced the one before it.
         for (auto& k : s->m_keyboards)
-            if (k) {
+            if (k && !(restore && surfaceOf(*k) == target)) {
                 k->sendLeave();
                 k->sendEnter(target, &held);
             }
@@ -923,10 +926,14 @@ namespace hyprmasq::input {
             if (dst)
                 std::ranges::copy(pressed, dst);
         }
+        // A keyboard that never left the user's window stays there, see enterKeyboard, unless the sender holds keys, which
+        // the leave lets go of in the app.
         for (auto& k : s->m_keyboards)
             if (k) {
-                k->sendLeave();
-                k->sendEnter(real, &arr);
+                if (!keys.empty() || surfaceOf(*k) != real) {
+                    k->sendLeave();
+                    k->sendEnter(real, &arr);
+                }
                 if (const auto m = userModifiers())
                     k->sendMods(m->depressed, m->latched, m->locked, m->group);
             }

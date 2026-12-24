@@ -230,6 +230,9 @@ namespace hyprmasq::input {
         // the connection with the real focus keeps the emulated focus while its sender holds keys and until a command
         // key has settled; after typing, it goes back with every frame. The user's own input to the connection takes
         // it back first, see returnKeyboard, so that it reaches the user's window.
+        // In the window that has the real focus itself, the focus stays where it is through all of this, and only the
+        // modifiers and selections change hands: the app sees no leave and no enter, except to let go of keys that the
+        // sender still holds when the user takes the keyboard back.
         void keepKeyboard(const SP<CWLSeatResource>& s);
         // Gives the connection's keyboard focus back to the surface of the real focus, also when the window's surface
         // is gone. byUser: the user's own input to the connection is about to be sent, which interrupts a command key
