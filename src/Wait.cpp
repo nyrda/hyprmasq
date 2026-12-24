@@ -223,6 +223,7 @@ namespace hyprmasq::wait {
             bool                           changing = false; // in the change phase
             std::optional<Time::steady_tp> asked;            // when it asked the app for a sign of life, see check()
             std::optional<Time::steady_tp> heldSince;        // when the busy app first kept it from ending
+            std::optional<Time::steady_tp> resumed;          // when that app first answered after that
             wl_event_source*               timer = nullptr;
             CHyprSignalListener            commit, answer, unmap, destroy, dragChange;
             std::promise<SChangeResult>    promise;
@@ -276,6 +277,9 @@ namespace hyprmasq::wait {
         // How long before the end of its quiet phase a wait asks the app for a sign of life: a frame at 60 Hz, which an
         // app that is not busy answers within.
         constexpr auto ASK_BEFORE = milliseconds(16);
+        // How long an app that was busy gets to draw once it has answered: three of the frame callbacks that a hidden
+        // window draws at.
+        constexpr auto RESUME = milliseconds(48);
 
         // The hold of a wait that ended by itself stays for AWAKE_AFTER. A capture or input follows such a wait at once,
         // and a window that is told in between that it is suspended may draw in answer: Firefox commits a frame that
@@ -361,8 +365,14 @@ namespace hyprmasq::wait {
                 // last part of the scroll came with that frame. So the app has to answer a ping before the phase ends,
                 // which it cannot while it is busy. It is asked ASK_BEFORE the end, so that the answer costs an idle app
                 // no time, and again when the window has changed since.
+                //
+                // An app that was busy with an event, and not with a frame, may answer first and draw what the event
+                // changed after that. So the first answer that comes late leaves it RESUME, and it is asked once more.
+                // Only once: an app that always takes longer than ASK_BEFORE to answer would hold the wait for good.
                 if (options.holdBusy) {
-                    if (waiter->asked && *waiter->asked < waiter->quietSince())
+                    if (waiter->resumed)
+                        phaseEnd = std::max(phaseEnd, *waiter->resumed + RESUME);
+                    if (waiter->asked && *waiter->asked < std::max(waiter->quietSince(), waiter->resumed.value_or(waiter->start)))
                         waiter->asked.reset();
                     if (!waiter->asked && phaseEnd - ASK_BEFORE <= now) {
                         waiter->asked = now;
@@ -679,6 +689,8 @@ namespace hyprmasq::wait {
             }
         });
         waiter->answer     = socket->content->answered.listen([raw] {
+            if (raw->heldSince && !raw->resumed)
+                raw->resumed = Time::steadyNow();
             if (raw->asked)
                 raw->wake();
         });

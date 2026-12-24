@@ -49,7 +49,7 @@ type actRequest struct {
 	expectMs     int
 	quietMs      int
 	// The view after the wait is not one that the call returns, but one that a step of a page scroll measures and takes
-	// again when the window drew after it. A busy app does not hold such a wait.
+	// again when the window drew after it, see holdsForBusy.
 	passing bool
 	// The call says how to wait, so the wait is the one it asks for, see steadyWait.
 	waitGiven     bool

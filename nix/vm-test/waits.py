@@ -226,10 +226,12 @@ with subtest("waiting for a change since a commit count"):
     assert reply["ok"] and reply["ended"] == "window_closed" and reply["elapsedMs"] < 4000, reply
 
 with subtest("a wait that a busy app holds goes on until the app answers a ping"):
-    # The shell's line comes while its foot is stopped, as an app that is busy, and foot draws it once it goes on.
+    # The shell's line comes while its foot is stopped, as an app that is busy, and foot draws it once it goes on. It
+    # answers the ping first, since it draws output only 16 ms after it came.
     machine.succeed("rm -f /tmp/hm-p-busy-line")
     focus_workspace(33)
-    stalling = foot("hm-p-stalling", "sh -c 'until [ -e /tmp/hm-p-busy-line ]; do sleep 0.05; done; echo line; sleep infinity'")
+    stalling = foot("hm-p-stalling", "sh -c 'until [ -e /tmp/hm-p-busy-line ]; do sleep 0.05; done; echo line; sleep infinity'",
+                    options="-o tweak.delayed-render-lower=16000000 -o tweak.delayed-render-upper=16000000")
     wait_drawn(stalling, 500)
     focus_workspace(4)
     open_socket(stalling)

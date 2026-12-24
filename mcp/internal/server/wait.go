@@ -48,8 +48,8 @@ func socketReplaced(base baseline, reply hypr.WaitReply, err error) bool {
 }
 
 // waitForWindow waits for the window to redraw and settle, until sendBy at the latest. A drag-and-drop after the one
-// with the id drags keeps it from ending while it goes on, and its end ends the change phase as a redraw does. The view
-// after it is the call's, so a busy app holds it: it may draw what the input did with the frame that it builds.
+// with the id drags keeps it from ending while it goes on, and its end ends the change phase as a redraw does. A busy
+// app holds it, see holdsForBusy.
 func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline, drags *int64, sendBy time.Time) (*waitOut, error) {
 	expect := 0
 	if r.expectChange {
@@ -64,7 +64,7 @@ func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline
 			out.Ended, out.Summary, out.skipped = "timeout", waitSummary("timeout", false, false), true
 			return out, nil
 		}
-		reply, err = s.wait(ctx, r.window, hypr.WaitArgs{Since: base.commits, ExpectMs: expect, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID(), Drags: drags, HoldBusy: !r.passing})
+		reply, err = s.wait(ctx, r.window, hypr.WaitArgs{Since: base.commits, ExpectMs: expect, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID(), Drags: drags, HoldBusy: r.holdsForBusy()})
 		// A counter of 0 counts from the new socket's start already, but a drag id may be the old socket's.
 		if base.commits == 0 && (drags == nil || *drags == 0) || !socketReplaced(base, reply, err) || ctx.Err() != nil {
 			break
@@ -96,6 +96,12 @@ func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline
 	return out, nil
 }
 
+// holdsForBusy tells whether a busy app holds the call's waits: it may draw what the input did only with the frame that
+// it builds, which the view that the call returns then has to show. A wait without such a view is not held.
+func (r *actRequest) holdsForBusy() bool {
+	return !r.passing && r.captureMode != "none"
+}
+
 // watchForRedraw goes on waiting for the window through the grace period after input that can open a window, until
 // the time given. An app may draw again a moment after it settled, when work that does not draw ends: a browser the
 // page that Enter loads, a mail client the results of a search it starts after a pause in typing. The window gets frame
@@ -124,7 +130,7 @@ func (s *Server) watchForRedraw(ctx, capCtx context.Context, r *actRequest, w *w
 	}
 	// A spinner or a blinking caret that was animating before the input does not count as the window drawing again.
 	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: w.counter, ExpectMs: int(expect), QuietMs: r.quietMs, DeadlineMs: int(deadline), ID: s.waitID(),
-		IgnoreAnimations: true, HoldBusy: true})
+		IgnoreAnimations: true, HoldBusy: r.holdsForBusy()})
 	var pe *hypr.Error
 	switch {
 	case errors.As(err, &pe) && pe.Code == "window_gone", err == nil && reply.Ended == "window_closed":

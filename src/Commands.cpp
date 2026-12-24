@@ -39,7 +39,7 @@ namespace hyprmasq {
             "usage:\n"
             "  hyprctl hyprmasq screenshot <window-address> <absolute-path.png> [x y width height] [max pixels] [popups] [raw] [detail <absolute-path>]\n"
             "  hyprctl hyprmasq wait <window-address> [quiet-ms [timeout-ms]]\n"
-            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [drags id]\n"
+            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [hold busy] [drags id]\n"
             "  hyprctl hyprmasq cancel <word>\n"
             "  hyprctl hyprmasq drawn <window-address> since <commits>\n"
             "  hyprctl hyprmasq state <window-address>\n"
@@ -394,7 +394,8 @@ namespace hyprmasq {
                     lock.empty() ? "null" : jsonString(std::string{lock}), jsonOrNull(locks));
             return std::format(
                 "address: {}\nstableId: {:x}\nxwayland: {}\nx11: {}\nsize: {}x{}\nresizing: {}\nstarved: {}\noutdated: {}\nscale: {}\nsocket: {}\nsocketId: {}\ncommits: {}\n"
-                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true shared={} "
+                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true hold_busy=true "
+                "shared={} "
                 "hold_blocked={}\nsource: {}\npopups: "
                 "{}\n"
                 "pointer: lock={} locks={}\n",

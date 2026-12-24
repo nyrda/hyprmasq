@@ -196,9 +196,10 @@ With `hold busy`, the `quiet` phase does not end while the application is busy. 
 nothing for 300 to 600 ms when it first scrolls past the end of a page, and the last part of the scroll shows only with
 the frame that it builds meanwhile. So 16 ms before the phase would end, the plugin sends the application an
 `xdg_wm_base` ping, as Hyprland does to find the ones that hang. An application answers from its event loop, usually
-within those 16 ms, and a busy one once it has drawn, which starts the quiet time again. One that does not answer for 2
-seconds is not waited for, and waits then no longer look for its answer until it has given one. X11 windows are not
-asked. In the JSON reply, `heldMs` is how long the wait went on after a busy application first kept it from ending.
+within those 16 ms, and a busy one once it has drawn, which starts the quiet time again. One that was busy with
+something else may draw only after its answer, so the first late answer leaves it 48 ms to draw, and it is asked once
+more. One that does not answer for 2 seconds is not waited for, and waits for the same window then no longer look for its
+answer until it has given one. X11 windows are not asked. In the JSON reply, `heldMs` is how long the wait went on after a busy application first kept it from ending.
 
 The wait also ends with `window_closed` when the window closes. While it runs,
 a window that Hyprland does not render, such as one on a hidden workspace or on

@@ -1340,3 +1340,29 @@ func TestAHeldWaitCountsTowardsTheWatchForNewWindows(t *testing.T) {
 		}
 	}
 }
+
+// A call that returns no view does not wait for a busy app either.
+func TestAnActWithoutACaptureDoesNotHoldForABusyApp(t *testing.T) {
+	for capture, want := range map[string]bool{"window": true, "none": false} {
+		e := newTestEnv(t)
+		e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Caps.HoldBusy = true })
+		e.screenshot(`{"window":"0xa1"}`)
+		held := 0
+		e.fake.with(func() {
+			e.fake.onWait = func(_ *fakeWindow, args map[string]string, _ <-chan struct{}) string {
+				e.fake.with(func() {
+					if args["hold"] == "busy" {
+						held++
+					}
+				})
+				return ""
+			}
+		})
+		if res := e.act(`{"shot":"s1","capture":"` + capture + `","actions":[[20,20]]}`); res.IsError {
+			t.Fatal(text(res))
+		}
+		if held > 0 != want {
+			t.Errorf("capture %s: %d waits held for a busy app", capture, held)
+		}
+	}
+}
