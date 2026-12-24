@@ -65,7 +65,7 @@ with subtest("plugin version and window state"):
     assert reply["resizing"] is False, reply
     assert reply["scale"] == 1 and reply["socket"] is None and reply["commits"] is None and reply["lease"] is None, reply
     # A hidden window on a connection of its own, while another app has the real focus.
-    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True,
+    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True, "holdBusy": True,
                                      "shared": False, "holdBlocked": None}, reply
     # Its app has asked for no pointer lock, and without a socket nothing counts its locks.
     assert reply["pointer"] == {"lock": None, "locks": None} and hypr(f"hyprmasq state {stated}").endswith("\npointer: lock=none locks=none"), reply
@@ -224,6 +224,49 @@ with subtest("waiting for a change since a commit count"):
     dispatch('hl.dsp.window.close({ window = "address:' + closing + '" })')
     reply = background_reply("/tmp/hm-p-closed", timeout=10)
     assert reply["ok"] and reply["ended"] == "window_closed" and reply["elapsedMs"] < 4000, reply
+
+with subtest("a wait that a busy app holds goes on until the app answers a ping"):
+    # The shell's line comes while its foot is stopped, as an app that is busy, and foot draws it once it goes on.
+    machine.succeed("rm -f /tmp/hm-p-busy-line")
+    focus_workspace(33)
+    stalling = foot("hm-p-stalling", "sh -c 'until [ -e /tmp/hm-p-busy-line ]; do sleep 0.05; done; echo line; sleep infinity'")
+    wait_drawn(stalling, 500)
+    focus_workspace(4)
+    open_socket(stalling)
+    stalling_pid = client("hm-p-stalling")["pid"]
+    base = window_state(stalling)["commits"]
+    # An app that is not busy answers before the quiet time is over.
+    reply = wait_since(stalling, f"since {base} hold busy")
+    assert reply["ended"] == "quiet" and 200 <= reply["elapsedMs"] < 300 and reply["heldMs"] < 100 and not reply["redrawObserved"], reply
+    machine.succeed(f"kill -STOP {stalling_pid} && touch /tmp/hm-p-busy-line")
+    base = window_state(stalling)["commits"]
+    reply = wait_since(stalling, f"since {base}")
+    assert reply["ended"] == "quiet" and reply["elapsedMs"] < 300 and reply["heldMs"] == 0, reply
+    hypr_background(f"-j hyprmasq wait {stalling} since {base} hold busy", "/tmp/hm-p-stalled")
+    time.sleep(0.8)
+    machine.succeed(f"kill -CONT {stalling_pid}")
+    reply = background_reply("/tmp/hm-p-stalled", timeout=10)
+    assert reply["ended"] == "quiet" and reply["redrawObserved"] and 800 <= reply["elapsedMs"] < 2000 and reply["quietMs"] >= 200, reply
+    assert abs(reply["elapsedMs"] - 200 - reply["heldMs"]) < 50, reply
+    # One that is still busy at the deadline has not settled.
+    machine.succeed(f"kill -STOP {stalling_pid}")
+    base = window_state(stalling)["commits"]
+    reply = wait_since(stalling, f"since {base} deadline 600 hold busy")
+    assert reply["ended"] == "timeout" and 600 <= reply["elapsedMs"] < 1000, reply
+    # One that never answers holds up a wait for 2 seconds in all, and the next one no more until it has answered.
+    reply = wait_since(stalling, f"since {base} hold busy")
+    assert reply["ended"] == "quiet" and 1000 <= reply["elapsedMs"] < 2100, reply
+    reply = wait_since(stalling, f"since {base} hold busy")
+    assert reply["ended"] == "quiet" and 200 <= reply["elapsedMs"] < 300, reply
+    machine.succeed(f"kill -CONT {stalling_pid}")
+    time.sleep(0.5)
+    machine.succeed(f"kill -STOP {stalling_pid}")
+    base = window_state(stalling)["commits"]
+    reply = wait_since(stalling, f"since {base} deadline 600 hold busy")
+    assert reply["ended"] == "timeout", reply
+    machine.succeed(f"kill -CONT {stalling_pid}")
+    assert json.loads(hypr(f"-j hyprmasq wait {stalling} since {base} hold still"))["code"] == "invalid_arguments"
+    dispatch('hl.dsp.window.close({ window = "address:' + stalling + '" })')
 
 with subtest("a wait for a change without a deadline answers before hyprctl gives up"):
     # hyprctl stops reading after 5 seconds, so the default deadline is 4500 ms.

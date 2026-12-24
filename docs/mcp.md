@@ -129,7 +129,8 @@ One `act` call:
    a popup open that the press lies outside of, the press is
    [held back](#a-press-outside-an-open-popup).
 4. **Waits** until the window has drawn the result: first for a redraw
-   (`expect_ms`), then until it has been quiet for `quiet_ms`. It does not
+   (`expect_ms`), then until it has been quiet for `quiet_ms` and its app is
+   [not busy](automation.md#waiting), as a GTK 4 app is before it draws the end of a page. It does not
    wait for animations, such as a spinner, or the overlay scrollbar that
    GTK fades in when the pointer moves, and the summary names their boxes.
    A video, a 3D view or output that streams through a terminal is one too,
@@ -812,7 +813,8 @@ can open a window, such as a click or Enter, it keeps watching for
 `--new-window-grace-ms` (500 ms) after its wait. What the call has watched
 already counts towards that time: what `wait.quiet_ms` is above its default of
 200, once the window has settled, the time that a scroll of a whole page took after
-the actions before it had settled, and pauses that end the batch, which leave at
+the actions before it had settled, the time that a busy app held the wait after the window
+had been quiet, and pauses that end the batch, which leave at
 least 200 ms of it.
 
 A window that maps later, such as a file chooser of another process that

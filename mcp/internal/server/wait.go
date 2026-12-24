@@ -48,7 +48,8 @@ func socketReplaced(base baseline, reply hypr.WaitReply, err error) bool {
 }
 
 // waitForWindow waits for the window to redraw and settle, until sendBy at the latest. A drag-and-drop after the one
-// with the id drags keeps it from ending while it goes on, and its end ends the change phase as a redraw does.
+// with the id drags keeps it from ending while it goes on, and its end ends the change phase as a redraw does. The view
+// after it is the call's, so a busy app holds it: it may draw what the input did with the frame that it builds.
 func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline, drags *int64, sendBy time.Time) (*waitOut, error) {
 	expect := 0
 	if r.expectChange {
@@ -63,7 +64,7 @@ func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline
 			out.Ended, out.Summary, out.skipped = "timeout", waitSummary("timeout", false, false), true
 			return out, nil
 		}
-		reply, err = s.wait(ctx, r.window, hypr.WaitArgs{Since: base.commits, ExpectMs: expect, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID(), Drags: drags})
+		reply, err = s.wait(ctx, r.window, hypr.WaitArgs{Since: base.commits, ExpectMs: expect, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID(), Drags: drags, HoldBusy: !r.passing})
 		// A counter of 0 counts from the new socket's start already, but a drag id may be the old socket's.
 		if base.commits == 0 && (drags == nil || *drags == 0) || !socketReplaced(base, reply, err) || ctx.Err() != nil {
 			break
@@ -123,7 +124,7 @@ func (s *Server) watchForRedraw(ctx, capCtx context.Context, r *actRequest, w *w
 	}
 	// A spinner or a blinking caret that was animating before the input does not count as the window drawing again.
 	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: w.counter, ExpectMs: int(expect), QuietMs: r.quietMs, DeadlineMs: int(deadline), ID: s.waitID(),
-		IgnoreAnimations: true})
+		IgnoreAnimations: true, HoldBusy: true})
 	var pe *hypr.Error
 	switch {
 	case errors.As(err, &pe) && pe.Code == "window_gone", err == nil && reply.Ended == "window_closed":
