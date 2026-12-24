@@ -172,7 +172,7 @@ func TestWording(t *testing.T) {
 		{"deadline, delivery partial, maxDeadline", asToolError(deadlineWhileSending("partial", maxDeadline)).Hint,
 			"The deadline stopped the input part-way. Once you have seen how far it got, send the rest in parts over several calls."},
 		{"resizing shot", resizingHint(&shotOut{ID: "s3", Resizing: true}),
-			"Shot s3 shows an older frame, since the window had not yet redrawn at its new size, so act takes no coordinates from it. To wait for the redraw, act with no actions and wait.expect_change false, and read the coordinates from the shot it returns; if the window does not redraw, use the keyboard or tell the user."},
+			"Shot s3 shows an older frame, since the window had not yet redrawn at its new size, so act takes no coordinates from it. To wait for the redraw, act with no actions and expect [\"nothing\"], and read the coordinates from the shot it returns; if the window does not redraw, use the keyboard or tell the user."},
 		{"starved shot", starvedHint(&shotOut{ID: "s3", starved: &starvation{WaitedMs: 1000}}),
 			"Shot s3 may show an older frame: the window is on a hidden workspace, where it gets no frame callbacks, which many applications wait for before they draw, and it did not redraw within 1000 ms of those this call sent it. If the shot looks complete, go on; if it looks empty or unfinished, as an application that is still starting does, wait: act with no actions, a larger wait.expect_ms and a deadline_ms at least 1000 above it, and use the shot it returns."},
 		{"starved shot without time to wait", starvedHint(&shotOut{ID: "s3", starved: &starvation{}}),

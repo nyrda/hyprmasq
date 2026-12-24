@@ -411,8 +411,8 @@ func actSchema(grace time.Duration) json.RawMessage {
 		"shot":      json.RawMessage(`{"type":"string","description":"Identifies the window and the shot the coordinates were read from, such as s4. Required if any action has coordinates."}`),
 		"next_page": json.RawMessage(`{"type":"object","description":"Measure a page scroll with overlap, optionally after edits to the current view. Ordinary notch scrolling is quicker for short moves. Put this in the same call as visible edits when continuing through a long page. The point must be on scrolling background, away from controls. x and y are pixels of the act's shot, as the actions' are, or of the shot named here.","properties":{"x":{"type":"number"},"y":{"type":"number"},"direction":{"type":"string","enum":["down","up"],"default":"down"},"shot":{"type":"string","description":"The shot that x and y were read from, when it is not the act's shot: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out."}},"required":["x","y"],"additionalProperties":false}`),
 		"actions":   json.RawMessage(fmt.Sprintf(`{"type":"array","items":%s,"default":[],"description":%q}`, actionSchema, actionsDescription)),
+		"expect":    expectSchema,
 		"wait": json.RawMessage(`{"type":"object","description":` + string(settle) + `,"properties":{
-		"expect_change":{"type":"boolean","default":true,"description":"Wait for a redraw first. False for input that may change nothing on screen."},
 		"expect_ms":{"type":"integer","minimum":1,"maximum":29000,"default":1000,"description":"How long to wait for the first redraw, at most deadline_ms minus 1000."}},"additionalProperties":false}`),
 		"capture":     json.RawMessage(captureSchema),
 		"deadline_ms": deadlineSchema,
@@ -425,6 +425,12 @@ var (
 	recordSchema  = json.RawMessage(`{"type":"string","enum":["slides","video","stop"],"description":"Record a demo when asked to show or prove a change in a recording, as for a pull request. slides or video starts before this call's input and records every later act of this session: slides a still of each act's input and result, video each act at real speed. stop ends once this call's result is captured and returns the video's path."}`)
 	captionSchema = json.RawMessage(fmt.Sprintf(`{"type":"string","maxLength":%d,"description":"With a recording: a short line about this step, shown from this call on until the next caption. Ignored without a recording."}`, captionMax))
 )
+
+// expectSchema names outcomes and no durations: Claude's models set those far too long, see actSchema.
+var expectSchema = json.RawMessage(`{"type":"array","items":{"type":"string","enum":["here","window","closes","nothing"]},"description":"What you expect the actions to do, so that act returns as soon as it has happened and tells you when it did not. ` +
+	`here: this window redraws, as for a field, a checkbox, a cell, or a menu, page or panel that opens inside it. window: a separate window opens, such as a dialog of a desktop app or a file chooser. ` +
+	`closes: this window closes, as a dialog does on OK. nothing: nothing visible, as for a hover. ` +
+	`List every one that may happen, such as [\"window\",\"here\"] when you are not sure that a button opens a window. Leave it out when you do not know."}`)
 
 // captureSchema names the limits of capture "changes", so that an agent knows when a full shot comes.
 var captureSchema = fmt.Sprintf(`{"description":"\"changes\": what changed since the shot, or your last shot, as a zoom shot into each changed region with a margin of %d px, nearby regions joined into at most %d; a full shot instead without an earlier shot, after a resize, for changes over %d%% of the window or too scattered to join, or after %d changes shots in a row, each compared with the one before. Tiny changes, such as a blinking caret, are left out and counted. \"window\" for a full overview shot, such as when you no longer have the earlier one, \"none\", or a region {shot,x,y,width,height} in pixels of an earlier shot.","anyOf":[{"type":"string","enum":["changes","window","none"]},%s],"default":"changes"}`,

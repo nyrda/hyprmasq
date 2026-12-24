@@ -27,8 +27,12 @@ const (
 // that end the batch gave the input as long to open a window, but leave pausedGraceMin. A page scroll takes a second or
 // so in waits and captures of its own after the actions before it have settled, and opens no window itself. Its time
 // counts when it moved a whole page: at the end of a page, GTK draws a glow that fades. The time that a busy app held the
-// wait after the window had been quiet counts too: the wait went on watching.
+// wait after the window had been quiet counts too: the wait went on watching. A call whose expected outcome has come has
+// nothing to watch for.
 func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
+	if r.outcome.came() || r.expect.settledAsExpected(out.Wait) {
+		return 0
+	}
 	grace := s.cfg.NewWindowGrace
 	if out.Wait == nil || out.Wait.Ended != "quiet" {
 		return grace

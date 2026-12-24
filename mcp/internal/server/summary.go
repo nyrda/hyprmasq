@@ -23,6 +23,7 @@ func summaryLine(out *actOut, batch []action) string {
 	if out.WindowClosed && (out.Wait == nil || out.Wait.Ended != "window_closed") {
 		add("window closed")
 	}
+	add(out.Expected.text())
 	if !split {
 		add(resultShotText(out))
 	}
@@ -218,6 +219,8 @@ func waitText(w *waitOut) string {
 		return "window closed"
 	case "cancelled":
 		return "cancelled"
+	case "outcome":
+		return fmt.Sprintf("came as expected after %d ms", w.ElapsedMs)
 	}
 	return w.Ended
 }

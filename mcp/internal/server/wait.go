@@ -96,6 +96,18 @@ func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline
 	return out, nil
 }
 
+// waitForOutcome waits as waitForWindow does, and ends as soon as a window or a close that the call expects has come.
+func (s *Server) waitForOutcome(ctx context.Context, r *actRequest, base baseline, drags *int64, sendBy time.Time) (*waitOut, error) {
+	start := time.Now()
+	wait, err := s.waitForWindow(r.outcome.context(ctx), r, base, drags, sendBy)
+	if err != nil || wait.Ended != "cancelled" || ctx.Err() != nil || !r.outcome.came() {
+		return wait, err
+	}
+	// The outcome ended the wait. When it is the close, finish finds the window gone.
+	wait.Ended, wait.Summary, wait.ElapsedMs = "outcome", "", int(time.Since(start).Milliseconds())
+	return wait, nil
+}
+
 // holdsForBusy tells whether a busy app holds the call's waits: it may draw what the input did only with the frame that
 // it builds, which the view that the call returns then has to show. A wait without such a view is not held.
 func (r *actRequest) holdsForBusy() bool {
@@ -129,7 +141,7 @@ func (s *Server) watchForRedraw(ctx, capCtx context.Context, r *actRequest, w *w
 		return false
 	}
 	// A spinner or a blinking caret that was animating before the input does not count as the window drawing again.
-	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: w.counter, ExpectMs: int(expect), QuietMs: r.quietMs, DeadlineMs: int(deadline), ID: s.waitID(),
+	reply, err := s.wait(r.outcome.context(ctx), r.window, hypr.WaitArgs{Since: w.counter, ExpectMs: int(expect), QuietMs: r.quietMs, DeadlineMs: int(deadline), ID: s.waitID(),
 		IgnoreAnimations: true, HoldBusy: r.holdsForBusy()})
 	var pe *hypr.Error
 	switch {
@@ -137,6 +149,9 @@ func (s *Server) watchForRedraw(ctx, capCtx context.Context, r *actRequest, w *w
 		return true
 	case ctx.Err() != nil:
 		w.Ended, w.Summary = "cancelled", ""
+		return false
+	case r.outcome.came():
+		// A window or a close that the call expects ended the watch: the capture finds a window that is gone.
 		return false
 	case err != nil, w.socket != "" && deref(reply.SocketID) != w.socket:
 		return false

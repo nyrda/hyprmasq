@@ -300,6 +300,8 @@ type mapWatch struct {
 	events, live <-chan hypr.Event
 	stop         context.CancelFunc
 	titles       bool
+	// Also when a window has closed.
+	closes bool
 }
 
 // watchMaps subscribes to Hyprland's events. A caller subscribes before it lists the windows, so that no window maps
@@ -336,7 +338,7 @@ func (m *mapWatch) next(ctx context.Context, until time.Time) bool {
 				// Events may have been lost, so the windows are listed again, and from now on every windowsPoll.
 				m.live = nil
 				return true
-			case e.Name == "openwindow", m.titles && e.Name == "windowtitlev2":
+			case e.Name == "openwindow", m.closes && e.Name == "closewindow", m.titles && e.Name == "windowtitlev2":
 				return true
 			}
 		}

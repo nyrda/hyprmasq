@@ -294,10 +294,12 @@ func oneImage(png []byte) [][]byte {
 type actOut struct {
 	Error *errorOut `json:"error,omitempty"`
 	resultText
-	Actions      *actionsOut `json:"actions,omitempty"`
-	Wait         *waitOut    `json:"wait,omitempty"`
-	Shot         *shotOut    `json:"shot,omitempty"`
-	CaptureError *errorOut   `json:"capture_error,omitempty"`
+	Actions *actionsOut `json:"actions,omitempty"`
+	Wait    *waitOut    `json:"wait,omitempty"`
+	// Present only when the call listed what it expected of input that was delivered: whether that came. See expect.go.
+	Expected     *expectedOut `json:"expected,omitempty"`
+	Shot         *shotOut     `json:"shot,omitempty"`
+	CaptureError *errorOut    `json:"capture_error,omitempty"`
 	// The window closed during the call: its wait ended so, or it closed after the wait.
 	WindowClosed bool `json:"window_closed,omitempty"`
 	// For a window that closed, the window it came from, if that is still open.
