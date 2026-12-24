@@ -97,6 +97,7 @@ namespace hyprmasq::x11 {
     // The most bytes of a text that answerRequest() gives, which go out without waiting for the X server to read.
     inline constexpr size_t MAX_SELECTION_TEXT = 65536;
     // Answers an X11 app's request for a selection that the window manager owns, as of timestamp, with a text in UTF-8,
-    // or refuses a type that a text does not have. True once the app has been given the text itself.
-    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string& text);
+    // or refuses a type that a text does not have, and every type without a text. True once the app has been given the text
+    // itself.
+    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string* text);
 }

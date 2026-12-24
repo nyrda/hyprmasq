@@ -578,9 +578,10 @@ In Wayland windows, what an agent copies or selects goes to an agent clipboard
 of its own, which pastes in the other windows it drives, never in yours, and
 `act` returns the text of a copy, see [Copying](#copying). Your input to an
 app that made the agent's copy ends that copy, so the app pastes your
-clipboard again. X11 apps of one X server share its selections, so an X11 app
-the agent drives can paste your X11 clipboard with Ctrl+V, and what it copies
-is available to your other apps on that X server. A `paste` still pastes only
+clipboard again, also in an X11 app. X11 apps of one X server share its
+selections, so an X11 app the agent drives can paste your X11 clipboard with
+Ctrl+V, and what it copies is available to your other apps on that X server
+until your focus moves to one of them. A `paste` still pastes only
 its own text, see [Pasting](#pasting), and [Clipboard and
 selections](automation.md#clipboard-and-selections) has the details.
 
