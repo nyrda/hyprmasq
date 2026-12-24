@@ -58,7 +58,7 @@ hyprctl hyprmasq eis close "$addr"
 | --- | --- | --- |
 | `screenshot <addr> <path> [X Y W H] [max PIXELS] [popups] [raw] [detail <path>]` | `ok` | Render the window, or a region of it, to a PNG at an absolute path. See [Screenshots](#screenshots). |
 | `wait <addr> [QUIET-MS [TIMEOUT-MS]]` | `settled` or `timeout` | Wait until the window has drawn nothing for QUIET-MS. See [Waiting](#waiting). |
-| `wait <addr> since COMMITS [expect MS] [quiet MS] [deadline MS] [id WORD] [ignore animations] [drags ID]` | how it ended | Wait for a change since a commit counter value, then for quiet. Needs a socket. |
+| `wait <addr> since COMMITS [expect MS] [quiet MS] [deadline MS] [id WORD] [ignore animations] [hold busy] [drags ID]` | how it ended | Wait for a change since a commit counter value, then for quiet. Needs a socket. |
 | `cancel <word>` | `cancelled` or `no pending wait` | End the pending `wait … since` with that `id`. |
 | `drawn <addr> since COMMITS` | `nothing`, `animation` or `changes` | What the window drew after a commit counter value. Needs a socket. See [Waiting](#waiting). |
 | `state <addr>` | `key: value` lines | Size, scale, socket, counter, lease, capabilities and more. See [Window state](#window-state). |
@@ -96,7 +96,7 @@ errors are JSON too, with `hyprctl` exiting 0, so check `ok`:
 | --- | --- |
 | `screenshot` | `{"ok":true,"path":"/tmp/w.png","width":1280,"height":960,"scale":2,"region":{"x":0,"y":0,"width":640,"height":480},"commits":123,"socketId":"9f3a61c2-3","resizing":false,"starved":false,"outdated":false,"detail":null}` |
 | `wait` | `{"ok":true,"settled":true,"waited":230,"frames":0,"framesSinceInput":3}` |
-| `wait … since` | `{"ok":true,"ended":"quiet","commits":131,"socketId":"9f3a61c2-3","redrawObserved":true,"commitsSince":8,"quietMs":200,"elapsedMs":412,"resizing":false,"animated":[]}` |
+| `wait … since` | `{"ok":true,"ended":"quiet","commits":131,"socketId":"9f3a61c2-3","redrawObserved":true,"commitsSince":8,"quietMs":200,"elapsedMs":412,"heldMs":0,"resizing":false,"animated":[]}` |
 | `cancel` | `{"ok":true,"cancelled":true}` |
 | `drawn` | `{"ok":true,"commits":131,"socketId":"9f3a61c2-3","commitsSince":2,"onlyAnimation":true,"animated":[{"x":440,"y":572,"width":1,"height":12}]}` |
 | `lease` | `{"ok":true,"held":true,"remainingMs":60000,"owner":"my-script"}` |
@@ -189,7 +189,17 @@ option may come once, in any order, and all times are 1 to 60000 ms.
 | `deadline MS` | 4500 | End the wait with `timeout` in either phase. |
 | `id WORD` | none | Name the wait so that `cancel WORD` ends it with `cancelled`. |
 | `ignore animations` | off | Frames that belong to an animation do not end the `expect` phase. |
+| `hold busy` | off | The `quiet` phase does not end while the application is too busy to answer a ping, see below. |
 | `drags ID` | none | Neither phase ends while a drag-and-drop newer than drag ID is going on, and its end counts as a change. See [Drag-and-drop](#drag-and-drop). |
+
+With `hold busy`, the `quiet` phase does not end while the application is busy. A GTK 4 window, for example, draws
+nothing for 300 to 600 ms when it first scrolls past the end of a page, and the last part of the scroll shows only with
+the frame that it builds meanwhile. So 16 ms before the phase would end, the plugin sends the application an
+`xdg_wm_base` ping, as Hyprland does to find the ones that hang. An application answers from its event loop, usually
+within those 16 ms, and a busy one once it has drawn, which starts the quiet time again. One that was busy with
+something else may draw only after its answer, so the first late answer leaves it 48 ms to draw, and it is asked once
+more. One that does not answer for 2 seconds is not waited for, and waits for the same window then no longer look for its
+answer until it has given one. X11 windows are not asked. In the JSON reply, `heldMs` is how long the wait went on after a busy application first kept it from ending.
 
 The wait also ends with `window_closed` when the window closes. While it runs,
 a window that Hyprland does not render, such as one on a hidden workspace or on
@@ -291,6 +301,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `paste` | A text of `clipboard set` can be pasted into the window. False for a window of Hyprland's XWayland while the X clipboard is a copy that you made in an X11 app, and for a window of Wine while your clipboard is a copy that you made in its prefix. See [Clipboard and selections](#clipboard-and-selections). |
 | `keyboard` | `x11-focus` for X11 windows not opened with `force`, whose keys depend on the X focus. Otherwise `yes`. |
 | `relative` | The plugin delivers relative motion to the window, which `look` sends. Always true. A plugin before relative motion does not report it. |
+| `holdBusy` | `wait … since` takes `hold busy`. Always true. A plugin before that option does not report it. |
 
 `x11` tells what Hyprland's close dispatcher does with the window.
 `overrideRedirect` is true for a window that the window manager does not

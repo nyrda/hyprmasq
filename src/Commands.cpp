@@ -39,7 +39,7 @@ namespace hyprmasq {
             "usage:\n"
             "  hyprctl hyprmasq screenshot <window-address> <absolute-path.png> [x y width height] [max pixels] [popups] [raw] [detail <absolute-path>]\n"
             "  hyprctl hyprmasq wait <window-address> [quiet-ms [timeout-ms]]\n"
-            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [drags id]\n"
+            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [hold busy] [drags id]\n"
             "  hyprctl hyprmasq cancel <word>\n"
             "  hyprctl hyprmasq drawn <window-address> since <commits>\n"
             "  hyprctl hyprmasq state <window-address>\n"
@@ -385,7 +385,7 @@ namespace hyprmasq {
             if (format == FORMAT_JSON)
                 return std::format(
                     R"({{"ok":true,"address":{},"stableId":"{:x}","xwayland":{},"x11":{},"size":{{"width":{},"height":{}}},"resizing":{},"starved":{},"outdated":{},"scale":{},)"
-                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
+                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"holdBusy":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
                     R"("pointer":{{"lock":{},"locks":{}}}}})",
                     jsonString(windowAddress(window)), hl::stableID(window), hl::isX11(window), x11Json(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late,
                     jsonOrNull(scale), socket ? jsonString(socket->path) : "null", socket ? jsonString(socket->id) : "null", jsonOrNull(commits), jsonOrNull(cut),
@@ -394,7 +394,8 @@ namespace hyprmasq {
                     lock.empty() ? "null" : jsonString(std::string{lock}), jsonOrNull(locks));
             return std::format(
                 "address: {}\nstableId: {:x}\nxwayland: {}\nx11: {}\nsize: {}x{}\nresizing: {}\nstarved: {}\noutdated: {}\nscale: {}\nsocket: {}\nsocketId: {}\ncommits: {}\n"
-                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true shared={} "
+                "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true hold_busy=true "
+                "shared={} "
                 "hold_blocked={}\nsource: {}\npopups: "
                 "{}\n"
                 "pointer: lock={} locks={}\n",
@@ -472,6 +473,10 @@ namespace hyprmasq {
                     if (value != "animations")
                         return error(format, eErrorCode::INVALID_ARGUMENTS, "ignore takes animations");
                     options.ignoreAnimations = true;
+                } else if (key == "hold") {
+                    if (value != "busy")
+                        return error(format, eErrorCode::INVALID_ARGUMENTS, "hold takes busy");
+                    options.holdBusy = true;
                 } else if (key == "expect" || key == "quiet" || key == "deadline") {
                     const auto ms = parseNumber<int>(value);
                     if (!ms || *ms < 1 || *ms > MAX_CHANGE_WAIT_MS)
@@ -498,9 +503,9 @@ namespace hyprmasq {
                     return error(format, *result.error);
                 if (format == FORMAT_JSON) {
                     return std::format(
-                        R"({{"ok":true,"ended":"{}","commits":{},"socketId":{},"redrawObserved":{},"commitsSince":{},"quietMs":{},"elapsedMs":{},"resizing":{},"animated":[{}]}})",
-                        result.ended, result.commits, jsonString(result.socketId), result.commitsSince > 0, result.commitsSince, result.quietMs, result.elapsedMs, result.resizing,
-                        boxesJson(result.animated));
+                        R"({{"ok":true,"ended":"{}","commits":{},"socketId":{},"redrawObserved":{},"commitsSince":{},"quietMs":{},"elapsedMs":{},"heldMs":{},"resizing":{},"animated":[{}]}})",
+                        result.ended, result.commits, jsonString(result.socketId), result.commitsSince > 0, result.commitsSince, result.quietMs, result.elapsedMs, result.heldMs,
+                        result.resizing, boxesJson(result.animated));
                 }
                 return std::string{result.ended};
             });

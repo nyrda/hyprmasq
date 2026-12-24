@@ -1290,3 +1290,79 @@ func TestAnActWithAPageScrollWatchesFromTheActionsBeforeIt(t *testing.T) {
 		t.Errorf("watched for %v ms after the scroll", watched)
 	}
 }
+
+// The views that a call returns wait for a busy app, which may draw the end of a scroll only with the frame that it
+// builds. The waits between the actions of a batch and between the steps of a page scroll, whose views are taken again,
+// do not, and a plugin that does not report the option is not asked for it.
+func TestOnlyTheWaitsForAReturnedViewHoldForABusyApp(t *testing.T) {
+	slow(t)
+	for _, takes := range []bool{true, false} {
+		e := newTestEnv(t)
+		e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Paint, w.Caps.HoldBusy = page(300), takes })
+		e.screenshot(`{"window":"0xa1"}`)
+		paintOnWaits(e, nil, page(300), page(300), page(315), page(390), page(450))
+		held, free := map[string]int{}, map[string]int{}
+		e.fake.with(func() {
+			wait := e.fake.onWait
+			e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+				e.fake.with(func() {
+					if args["hold"] == "busy" {
+						held[args["quiet"]]++
+					} else {
+						free[args["quiet"]]++
+					}
+				})
+				return wait(w, args, cancel)
+			}
+		})
+		res := e.act(`{"shot":"s1","actions":[[20,20],[30,30]],"next_page":{"x":200,"y":100}}`)
+		if res.IsError || get(t, res, "scroll.ended") != "page" {
+			t.Fatal(text(res))
+		}
+		call, step, answer := strconv.Itoa(defaultQuietMs), strconv.Itoa(pageStepQuietMs), strconv.Itoa(answerQuietMs)
+		if free[step] == 0 || free[answer] == 0 || takes && (held[call] < 2 || free[call] > 0 || len(held) != 1) || !takes && len(held) > 0 {
+			t.Errorf("plugin takes hold %v: waits by their quiet time, held %v, not held %v", takes, held, free)
+		}
+	}
+}
+
+// The time that a busy app held the wait is part of the watch for new windows, which a scroll of a whole page counts
+// from the actions before it anyway.
+func TestAHeldWaitCountsTowardsTheWatchForNewWindows(t *testing.T) {
+	s := &Server{cfg: Config{NewWindowGrace: 500 * time.Millisecond}}
+	for _, c := range []struct {
+		held int
+		want time.Duration
+	}{{0, 500 * time.Millisecond}, {350, 150 * time.Millisecond}, {900, 0}} {
+		out := &actOut{Wait: &waitOut{Ended: "quiet", held: c.held}, Scroll: &pageScrollOut{Ended: "movement_shortened"}}
+		if got := s.graceLeft(&actRequest{quietMs: defaultQuietMs}, out); got != c.want {
+			t.Errorf("held for %d ms: %v left, want %v", c.held, got, c.want)
+		}
+	}
+}
+
+// A call that returns no view does not wait for a busy app either.
+func TestAnActWithoutACaptureDoesNotHoldForABusyApp(t *testing.T) {
+	for capture, want := range map[string]bool{"window": true, "none": false} {
+		e := newTestEnv(t)
+		e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Caps.HoldBusy = true })
+		e.screenshot(`{"window":"0xa1"}`)
+		held := 0
+		e.fake.with(func() {
+			e.fake.onWait = func(_ *fakeWindow, args map[string]string, _ <-chan struct{}) string {
+				e.fake.with(func() {
+					if args["hold"] == "busy" {
+						held++
+					}
+				})
+				return ""
+			}
+		})
+		if res := e.act(`{"shot":"s1","capture":"` + capture + `","actions":[[20,20]]}`); res.IsError {
+			t.Fatal(text(res))
+		}
+		if held > 0 != want {
+			t.Errorf("capture %s: %d waits held for a busy app", capture, held)
+		}
+	}
+}

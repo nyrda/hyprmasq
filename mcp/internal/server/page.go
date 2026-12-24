@@ -287,7 +287,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		part.from = index
 		short := !last && r.quietMs > pageStepQuietMs
 		if short {
-			part.quietMs = pageStepQuietMs
+			part.quietMs, part.passing = pageStepQuietMs, true
 		}
 		// The window may draw between the view that this step measures from and its input. Asked right before the
 		// input, the plugin tells what it drew: the counter alone does not tell a caret that blinks from new content.
@@ -713,7 +713,7 @@ func (s *Server) restAfter(ctx context.Context, r *actRequest, view *frame, w *w
 	if view.reply.Commits == nil || remaining < 1 {
 		return false, nil
 	}
-	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: *view.reply.Commits, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID()})
+	reply, err := s.wait(ctx, r.window, hypr.WaitArgs{Since: *view.reply.Commits, QuietMs: r.quietMs, DeadlineMs: int(remaining), ID: s.waitID(), HoldBusy: true})
 	var pe *hypr.Error
 	switch {
 	case errors.As(err, &pe) && pe.Code == "window_gone":
@@ -727,7 +727,7 @@ func (s *Server) restAfter(ctx context.Context, r *actRequest, view *frame, w *w
 	}
 	w.Commits += reply.CommitsSince
 	w.animated = mergeAnimated(w.animated, reply.Animated)
-	w.QuietMs, w.ElapsedMs = reply.QuietMs, w.ElapsedMs+reply.ElapsedMs
+	w.QuietMs, w.ElapsedMs, w.held = reply.QuietMs, w.ElapsedMs+reply.ElapsedMs, w.held+reply.HeldMs
 	// What comes after the call's wait, as the watch for a redraw after input, counts from the end of this one.
 	w.counter = reply.Commits
 	if reply.Ended != "quiet" {

@@ -51,6 +51,15 @@ namespace hyprmasq::wait {
         bool changedSinceFrames() const {
             return lastChange > m_lastFrames;
         }
+        // Asks the window's app for a sign of life, an xdg_wm_base ping, which it answers from its event loop. An app that
+        // is busy there, such as one that builds a frame, answers only afterwards, and the frame comes before the answer.
+        // An X11 window is not asked.
+        void ask();
+        // True unless the app still owes the answer to the last ask(). An app that owed one for ANSWER_MAX counts as
+        // answering until it answers again: it is hung, or answers no pings at all, so a wait for it brings nothing.
+        bool answering() const;
+        static constexpr auto ANSWER_MAX = std::chrono::milliseconds(2000);
+
         // The boxes that the commits after since, a value of commits, damaged, joined as the animations of a wait are,
         // when each of those commits was part of an animation and drew where a commit before it had drawn. Nothing when
         // one of them did not, or when the damage of one is no longer remembered. So a caller that holds a frame with
@@ -64,6 +73,7 @@ namespace hyprmasq::wait {
         std::vector<CBox> lastAnimated;                  // the boxes of the last commit, when it is part of an animation
         Time::steady_tp   lastInput = {};                // when emulated input last reached the window, set by its socket
         CSignalT<>        committed;                     // after commits has risen
+        CSignalT<>        answered;                      // after the app has answered a ping
 
       private:
         struct SWatched {
@@ -90,6 +100,8 @@ namespace hyprmasq::wait {
         wl_event_source*                        m_rescan     = nullptr;
         Time::steady_tp                         m_lastFrames = {};
         bool                                    m_fed        = false;
+        CHyprSignalListener                     m_pong;
+        std::optional<Time::steady_tp>          m_asked; // the first ask() that the app has not answered
     };
 
     struct SResult {
@@ -112,6 +124,8 @@ namespace hyprmasq::wait {
         std::string id;
         // The change phase waits for a commit that is not part of an animation after the baseline.
         bool ignoreAnimations = false;
+        // The quiet phase does not end while the app is too busy to answer a ping, see CContentWatch::answering().
+        bool holdBusy = false;
         // The id of the last drag-and-drop of the socket that the caller knows of. While a later one goes on, before
         // its drop or the destination's finish, neither phase ends. Its end ends the change phase, as a redraw does,
         // and the quiet phase counts from it.
@@ -123,6 +137,7 @@ namespace hyprmasq::wait {
         uint64_t              commits = 0, commitsSince = 0;
         std::string           socketId;                   // of the socket whose counter the wait read
         int                   quietMs = 0, elapsedMs = 0; // quiet: nothing drawn but animation for this long
+        int                   heldMs   = 0;               // how long the wait went on after a busy app first held up its end
         bool                  resizing = false;           // see hyprmasq::resizing, when the wait ended
         std::vector<CBox>     animated;                   // the animations drawn during the wait, which it did not wait for
         std::optional<SError> error;                      // set when the wait ended without an answer

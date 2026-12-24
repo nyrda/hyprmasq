@@ -26,7 +26,8 @@ const (
 // grace period counts from, with the frame callbacks and the watch for a redraw that the grace period has. The pauses
 // that end the batch gave the input as long to open a window, but leave pausedGraceMin. A page scroll takes a second or
 // so in waits and captures of its own after the actions before it have settled, and opens no window itself. Its time
-// counts when it moved a whole page: at the end of a page, GTK's bounce draws late.
+// counts when it moved a whole page: at the end of a page, GTK draws a glow that fades. The time that a busy app held the
+// wait after the window had been quiet counts too: the wait went on watching.
 func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
 	grace := s.cfg.NewWindowGrace
 	if out.Wait == nil || out.Wait.Ended != "quiet" {
@@ -41,6 +42,8 @@ func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
 	}
 	if out.Scroll != nil && out.Scroll.Ended == "page" && !r.settledAt.IsZero() {
 		grace -= time.Since(r.settledAt)
+	} else {
+		grace -= time.Duration(out.Wait.held) * time.Millisecond
 	}
 	return max(0, grace-time.Duration(max(0, r.quietMs-defaultQuietMs))*time.Millisecond)
 }

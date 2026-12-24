@@ -165,6 +165,8 @@ type waitOut struct {
 	// The window's commit counter when the wait ended, and the socket it counts for, or "" when the plugin named none.
 	counter int64
 	socket  string
+	// How long a busy app held the wait, in milliseconds, see hypr.WaitReply.HeldMs.
+	held int
 }
 
 // animatedBoxes is the animations of the wait in window-local logical pixels, or nil without a wait.
@@ -205,7 +207,7 @@ func waitSummary(ended string, redrawObserved, resizing bool) string {
 func waitResult(r hypr.WaitReply) *waitOut {
 	resizing := r.Ended == "timeout" && r.Resizing
 	return &waitOut{Ended: r.Ended, Summary: waitSummary(r.Ended, r.RedrawObserved, resizing), RedrawObserved: r.RedrawObserved,
-		Commits: r.CommitsSince, QuietMs: r.QuietMs, ElapsedMs: r.ElapsedMs, Resizing: resizing, animated: r.Animated, counter: r.Commits, socket: deref(r.SocketID)}
+		Commits: r.CommitsSince, QuietMs: r.QuietMs, ElapsedMs: r.ElapsedMs, Resizing: resizing, animated: r.Animated, counter: r.Commits, socket: deref(r.SocketID), held: r.HeldMs}
 }
 
 type leaseOut struct {

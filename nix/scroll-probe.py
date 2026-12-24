@@ -1,6 +1,7 @@
 """GTK 4 scrolling fixture with a fixed entry and a log of actual viewport positions.
 
-With --spinner, a spinner turns beside the entry. With --second TITLE, the app has a second window. On SIGUSR1, a
+With --spinner, a spinner turns beside the entry. With --second TITLE, the app has a second window. With --busy MS, the
+app does nothing else for that long each time the page reaches its end, before it draws it there. On SIGUSR1, a
 notice appears between the entry and the page, which moves the page down, and the probe logs "notice"."""
 
 import signal
@@ -59,6 +60,15 @@ def activate(app):
     scroller.set_child(rows)
     adjustment = scroller.get_vadjustment()
     adjustment.connect("value-changed", lambda a: say("scroll", round(a.get_value()), round(a.get_page_size())))
+    if "--busy" in options:
+        busy = int(options[options.index("--busy") + 1])
+
+        def block(a):
+            if a.get_value() >= a.get_upper() - a.get_page_size():
+                say("busy")
+                time.sleep(busy / 1000)
+
+        adjustment.connect("value-changed", block)
     layout.append(scroller)
     window.set_child(layout)
     window.present()

@@ -221,8 +221,11 @@ namespace hyprmasq::wait {
             std::vector<CBox>              animated; // drawn during the wait
             Time::steady_tp                start = Time::steadyNow(), lastInput = start;
             bool                           changing = false; // in the change phase
-            wl_event_source*               timer    = nullptr;
-            CHyprSignalListener            commit, unmap, destroy, dragChange;
+            std::optional<Time::steady_tp> asked;            // when it asked the app for a sign of life, see check()
+            std::optional<Time::steady_tp> heldSince;        // when the busy app first kept it from ending
+            std::optional<Time::steady_tp> resumed;          // when that app first answered after that
+            wl_event_source*               timer = nullptr;
+            CHyprSignalListener            commit, answer, unmap, destroy, dragChange;
             std::promise<SChangeResult>    promise;
             // Keeps a hidden window from being told that it is suspended while the wait runs, see check().
             std::optional<suspension::CAwake> awake;
@@ -262,6 +265,7 @@ namespace hyprmasq::wait {
                         .socketId     = socketId,
                         .quietMs      = elapsedMs(quietSince(), now),
                         .elapsedMs    = elapsedMs(start, now),
+                        .heldMs       = heldSince ? elapsedMs(*heldSince, now) : 0,
                         .resizing     = w && hl::mapped(w) && hyprmasq::resizing(w),
                         .animated     = animated,
                         .error        = std::nullopt};
@@ -269,6 +273,13 @@ namespace hyprmasq::wait {
         };
 
         std::vector<std::unique_ptr<SChangeWaiter>> changeWaiters;
+
+        // How long before the end of its quiet phase a wait asks the app for a sign of life: a frame at 60 Hz, which an
+        // app that is not busy answers within.
+        constexpr auto ASK_BEFORE = milliseconds(16);
+        // How long an app that was busy gets to draw once it has answered: three of the frame callbacks that a hidden
+        // window draws at.
+        constexpr auto RESUME = milliseconds(48);
 
         // The hold of a wait that ended by itself stays for AWAKE_AFTER. A capture or input follows such a wait at once,
         // and a window that is told in between that it is suspended may draw in answer: Firefox commits a frame that
@@ -336,6 +347,9 @@ namespace hyprmasq::wait {
             // A window that has not caught up with a resize shows a frame of another size, so it is not quiet yet, and
             // neither is one whose drag-and-drop goes on.
             bool behind = waiter->dragged() && waiter->drags->pending();
+            // The app owes an answer, see below.
+            bool                           busy = false;
+            std::optional<Time::steady_tp> wakeAt;
             // A drag-and-drop that ended answers the input, as a redraw does.
             if (waiter->changing && waiter->dragEnded())
                 waiter->changing = false;
@@ -346,9 +360,33 @@ namespace hyprmasq::wait {
                 phaseEnd    = waiter->quietSince() + milliseconds(options.quietMs);
                 phaseEnding = "quiet";
                 behind      = behind || hyprmasq::resizing(w);
+                // A window that draws nothing may be about to: its app can be busy with the frame. A GTK 4 app was for
+                // 330 to 560 ms when it first scrolled past the end of a page, whose glow it had never drawn, and the
+                // last part of the scroll came with that frame. So the app has to answer a ping before the phase ends,
+                // which it cannot while it is busy. It is asked ASK_BEFORE the end, so that the answer costs an idle app
+                // no time, and again when the window has changed since.
+                //
+                // An app that was busy with an event, and not with a frame, may answer first and draw what the event
+                // changed after that. So the first answer that comes late leaves it RESUME, and it is asked once more.
+                // Only once: an app that always takes longer than ASK_BEFORE to answer would hold the wait for good.
+                if (options.holdBusy) {
+                    if (waiter->resumed)
+                        phaseEnd = std::max(phaseEnd, *waiter->resumed + RESUME);
+                    if (waiter->asked && *waiter->asked < std::max(waiter->quietSince(), waiter->resumed.value_or(waiter->start)))
+                        waiter->asked.reset();
+                    if (!waiter->asked && phaseEnd - ASK_BEFORE <= now) {
+                        waiter->asked = now;
+                        waiter->content->ask();
+                    }
+                    busy = !waiter->content->answering();
+                    if (!waiter->asked)
+                        wakeAt = phaseEnd - ASK_BEFORE;
+                    if (busy && !behind && phaseEnd <= now && !waiter->heldSince)
+                        waiter->heldSince = now;
+                }
             }
             // The phase's ending wins a tie with the deadline: it holds just as well and says more.
-            if (!behind && phaseEnd <= now && phaseEnd <= deadlineAt) {
+            if (!behind && !busy && phaseEnd <= now && phaseEnd <= deadlineAt) {
                 keepAwake(waiter);
                 finish(waiter, waiter->result(phaseEnding));
                 return;
@@ -359,7 +397,7 @@ namespace hyprmasq::wait {
                 return;
             }
             // The window can stop being rendered at any moment, and then only this sends it frame callbacks.
-            const auto next  = behind ? deadlineAt : std::min(phaseEnd, deadlineAt);
+            const auto next  = behind || busy ? deadlineAt : std::min(wakeAt.value_or(phaseEnd), deadlineAt);
             const auto delay = std::clamp<int64_t>(std::chrono::ceil<milliseconds>(next - now).count(), 1, 16);
             wl_event_source_timer_update(waiter->timer, sc<int>(delay));
         }
@@ -367,6 +405,12 @@ namespace hyprmasq::wait {
 
     CContentWatch::CContentWatch(const PHLWINDOW& window) : m_window(window) {
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) { m_surfaces[s.get()] = watch(s); });
+        // Hyprland pings every app too, and the signal does not tell whose ping was answered. The answer to one of
+        // Hyprland's that comes after ask() shows as well that the app is back in its event loop.
+        m_pong = window->backend().m_events.pong.listen([this] {
+            m_asked.reset();
+            answered.emit();
+        });
     }
 
     CContentWatch::~CContentWatch() {
@@ -578,6 +622,19 @@ namespace hyprmasq::wait {
         });
     }
 
+    void CContentWatch::ask() {
+        const auto window = m_window.lock();
+        if (!window || !hl::mapped(window) || hl::isX11(window))
+            return;
+        if (!m_asked)
+            m_asked = Time::steadyNow();
+        window->backend().ping();
+    }
+
+    bool CContentWatch::answering() const {
+        return !m_asked || Time::steadyNow() - *m_asked >= ANSWER_MAX;
+    }
+
     std::expected<std::future<SResult>, SError> start(const PHLWINDOW& window, int quietMs, int timeoutMs) {
         auto waiter   = std::make_unique<SWaiter>(window, quietMs, timeoutMs);
         waiter->timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, tick, waiter.get());
@@ -630,6 +687,12 @@ namespace hyprmasq::wait {
                 raw->changing = false;
                 raw->wake();
             }
+        });
+        waiter->answer     = socket->content->answered.listen([raw] {
+            if (raw->heldSince && !raw->resumed)
+                raw->resumed = Time::steadyNow();
+            if (raw->asked)
+                raw->wake();
         });
         waiter->dragChange = socket->drags->changed.listen([raw] { raw->wake(); });
         waiter->unmap      = window->m_events.unmap.listen([raw] { raw->wake(); });

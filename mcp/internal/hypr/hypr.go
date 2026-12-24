@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,8 @@ const Interface = 6
 // plugin reply is ready, so a request can take as long as its context allows.
 type Client struct {
 	Socket string
+	// Whether the last state that the plugin told had Capabilities.HoldBusy.
+	holdsBusy atomic.Bool
 }
 
 // Error is a JSON error reply of the plugin.
@@ -228,6 +231,9 @@ type Capabilities struct {
 	Keyboard string `json:"keyboard"`
 	// The plugin delivers relative motion to the window, which a look sends. Nil from a plugin that has none.
 	Relative *bool `json:"relative,omitempty"`
+	// The plugin's waits take WaitArgs.HoldBusy. False from a plugin that has it not, as one that runs on after the
+	// server was updated.
+	HoldBusy bool `json:"holdBusy"`
 }
 
 // Pointer tells what the window's app has asked of the pointer.
@@ -416,6 +422,9 @@ func (c *Client) Launch(ctx context.Context, workspace, token, line string) (int
 func (c *Client) State(ctx context.Context, addr string) (State, error) {
 	var s State
 	err := c.Plugin(ctx, "state "+addr, &s)
+	if err == nil {
+		c.holdsBusy.Store(s.Capabilities.HoldBusy)
+	}
 	return s, err
 }
 
@@ -551,6 +560,9 @@ type WaitArgs struct {
 	ID         string
 	// IgnoreAnimations makes the change phase wait for a commit that is not part of an animation.
 	IgnoreAnimations bool
+	// HoldBusy keeps the quiet phase from ending while the window's app is too busy to answer a ping, as with a frame. A
+	// plugin whose last state had no Capabilities.HoldBusy is not asked for it.
+	HoldBusy bool
 	// Drags is the id of the last drag-and-drop the caller knows of, or nil. Neither phase ends while a later one goes
 	// on, and its end ends the change phase.
 	Drags *int64
@@ -563,6 +575,8 @@ type WaitReply struct {
 	CommitsSince   int64  `json:"commitsSince"`
 	QuietMs        int    `json:"quietMs"`
 	ElapsedMs      int    `json:"elapsedMs"`
+	// How long the wait went on after a busy app first held up its end, see WaitArgs.HoldBusy.
+	HeldMs int `json:"heldMs"`
 	// The socket whose counter the wait read.
 	SocketID *string `json:"socketId"`
 	// The window had not caught up with its size when the wait ended.
@@ -583,6 +597,9 @@ func (c *Client) Wait(ctx context.Context, addr string, a WaitArgs) (WaitReply, 
 	}
 	if a.IgnoreAnimations {
 		args += " ignore animations"
+	}
+	if a.HoldBusy && c.holdsBusy.Load() {
+		args += " hold busy"
 	}
 	if a.Drags != nil {
 		args += fmt.Sprintf(" drags %d", *a.Drags)

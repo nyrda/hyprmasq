@@ -239,6 +239,40 @@ with subtest("a page scroll goes on beside a spinner, and stops when the window 
     machine.succeed(f"kill {client('hm-page-spin')['pid']}")
     wait_for("the spinner page closed", lambda: client("hm-page-spin") is None and client("hm-page-spin-2") is None)
 
+with subtest("a scroll to the end of a page returns the view at rest when the app is busy before it draws it"):
+    # GTK 4 builds the first frame with the glow at a page's end for 300 to 600 ms, and the last part of the scroll shows
+    # with that frame. The probe blocks for as long at its end, whatever the machine draws with.
+    # At this height the last notch to the end moves the page by about half a row.
+    output_mode(1280, 700)
+    scr_busy = scr_hidden("env GDK_BACKEND=wayland hyprmasq-scroll-probe hm-page-busy --busy 600", "page-busy", "hm-page-busy", 104)
+    scr_shot = scr_shot_of(scr_busy)
+    scr_x, scr_y = 100, 500
+    # The wheel goes to the end alone in its call, as notches and as a page: a click with it would get the watch for
+    # windows that open, which sees a late frame.
+    scr_ends = [{"actions": [{"action": "scroll", "x": scr_x, "y": scr_y, "dy": 60}] * 3}, {"next_page": {"x": scr_x, "y": scr_y}}]
+    for scr_count, scr_scroll in enumerate(scr_ends, 1):
+        scr_end = scr_agent.call("act", {"window": scr_busy, "shot": scr_shot, "capture": "window", **scr_scroll})
+        machine.log(f"page-busy: {scr_end.text}, {scr_probe_scrolls('page-busy')[-2:]}")
+        assert not scr_end.is_error and scr_end.data["wait"]["ended"] == "quiet", scr_end
+        assert [event for _, event in probe_events("page-busy")].count("busy") == scr_count, probe_events("page-busy")
+        # The last part of the scroll is no whole row, so a view without it shows other content at the point, and the
+        # click is refused with stale_shot.
+        scr_last = scr_probe_scrolls("page-busy")[-1][0] - scr_probe_scrolls("page-busy")[-2][0]
+        assert 8 < scr_last % 64 < 56, scr_probe_scrolls("page-busy")[-2:]
+        time.sleep(1.5)
+        scr_click = scr_agent.call("act", {"window": scr_busy, "shot": scr_end.data["shot"]["id"], "wait": {"expect_change": False},
+                                           "actions": [{"action": "click", "x": scr_x, "y": scr_y}]})
+        assert not scr_click.is_error and scr_click.data["actions"]["delivery"] == "complete", (scr_end, scr_click)
+        if scr_count < len(scr_ends):
+            scr_back = scr_agent.call("act", {"window": scr_busy, "shot": scr_end.data["shot"]["id"], "capture": "window",
+                                              "actions": [{"action": "scroll", "x": scr_x, "y": scr_y, "dy": -200, "unit": "px"}]})
+            assert not scr_back.is_error, scr_back
+            scr_shot = scr_back.data["shot"]["id"]
+            time.sleep(1.5)
+    assert snapshot() == (99, scr_user), snapshot()
+    machine.succeed(f"kill {client('hm-page-busy')['pid']}")
+    wait_for("the busy page closed", lambda: client("hm-page-busy") is None)
+
 with subtest("next_page takes a point of the shot that it names after a click in a zoom, and refuses it without"):
     # An agent that clicks in a zoom tends to give next_page the point that it read from a full shot, as its background
     # is not in the zoom: of a zoom into the entry above the page here, which shows none of the page.
