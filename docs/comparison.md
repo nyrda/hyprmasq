@@ -2,11 +2,11 @@
 
 hyprmasq beside [Cua Driver](https://github.com/trycua/cua) 0.83.0,
 [computer-use-linux](https://github.com/agent-sh/computer-use-linux) 0.7.73 and
-[hypruse](https://github.com/IlyasKhallouki/hypruse) 0.17.0 on the same 16 desktop tasks (22 and 23 December 2026,
+[hypruse](https://github.com/IlyasKhallouki/hypruse) 0.17.0 on the same 16 desktop tasks (22 and 25 December 2026,
 Hyprland 0.57.2, Claude Opus 5.6 and GPT-6.3 Astra at medium effort) while the user worked in their own window.
-`hyprmasq`, Cua Driver and hypruse ran in rootless GPU containers, on one machine within each round, while
-`computer-use-linux` ran in KVM VMs because on Hyprland its pointer uses kernel `/dev/uinput`. hyprmasq ran a day after
-the others, see [Method](#method).
+`hyprmasq`, Cua Driver and hypruse ran in rootless GPU containers on the same two machines, while `computer-use-linux`
+ran in KVM VMs because on Hyprland its pointer uses kernel `/dev/uinput`. hyprmasq ran three days after the others and
+with 3 runs per task and agent where they have 6, see [Method](#method).
 
 > [!NOTE]
 > The runs below use hyprmasq's own 16-task benchmark. For an external task suite and grader, see
@@ -24,15 +24,15 @@ the others, see [Method](#method).
 </picture>
 <!-- /render -->
 
-- **The user:** hyprmasq left the user's view alone in all 192 runs, with 0 lost characters in Forgejo. The other three
+- **The user:** hyprmasq left the user's view alone in all 96 runs, with 0 lost characters in Forgejo. The other three
   took focus on half or more of their passed runs (Cua Driver 94/183, computer-use-linux 112/192, hypruse 115/192) and
   dropped user typing in Forgejo.
-- **Runs passed:** computer-use-linux and hypruse passed all 192 runs, hyprmasq 191/192 (95/96 Astra, 96/96 Opus) and
-  Cua Driver 183/192 (88/96 Astra, 95/96 Opus). The intervals of all four overlap with Opus, and with Astra only Cua
-  Driver's falls below those of computer-use-linux and hypruse, by a hair.
-- **Time and cost:** the other container tools took **1.5–2.2×** as long (hypruse `1.48–1.78×`, Cua Driver
-  `1.83–2.15×`), and `computer-use-linux` **1.7–2.0×** in KVM VMs against hyprmasq in containers, at **1.4–4.2×** the
-  cost (`$0.16` Astra / `$0.23` Opus median for hyprmasq vs `$0.22–$0.37` / `$0.47–$0.86`).
+- **Runs passed:** hyprmasq passed all of its 96 runs, computer-use-linux and hypruse all of their 192, and Cua Driver
+  183/192 (88/96 Astra, 95/96 Opus). The intervals of all four overlap with Opus, and with Astra only Cua Driver's falls
+  below those of computer-use-linux and hypruse, by a hair.
+- **Time and cost:** the other container tools took **1.5–2.2×** as long (hypruse `1.46–1.76×`, Cua Driver
+  `1.79–2.13×`), and `computer-use-linux` **1.7–1.9×** in KVM VMs against hyprmasq in containers, at **1.3–4.1×** the
+  cost (`$0.18` Astra / `$0.23` Opus median for hyprmasq vs `$0.22–$0.37` / `$0.47–$0.86`).
 
 hyprmasq's author ran the benchmark and developed hyprmasq against these tasks. See [Method](#method) for setup
 effects, statistical notes, rule changes and [all runs](comparison/data).
@@ -64,7 +64,7 @@ defect. Every agent was told foreground input and focus changes were allowed whe
 left the user's window. **Focus away** is the median across all passed runs (including zeros): Cua Driver took focus on
 94 of 183 passed runs (51.4 %), so its overall median lands at 11 s while its median across the 94 runs that took focus
 is 28 s (against 28 s for computer-use-linux and 25 s for hypruse). In Forgejo, where the user types notes in their own
-window meanwhile, hyprmasq kept the notes intact in **12/12** runs (0 lost characters), against **3/12** for Cua Driver
+window meanwhile, hyprmasq kept the notes intact in **6/6** runs (0 lost characters), against **3/12** for Cua Driver
 (312 lost), **5/12** for hypruse (95 lost) and **2/12** for computer-use-linux (128 lost). All 36 other-tool Forgejo
 runs interrupted the user at least once, and typing is lost whenever a focus switch catches them mid-line rather than
 during the 6 s pause between lines.
@@ -78,17 +78,19 @@ during the 6 s pause between lines.
 </picture>
 <!-- /render -->
 
-- **Cost:** median `$0.16` Astra / `$0.23` Opus for hyprmasq, against `$0.22–$0.37` Astra and `$0.47–$0.86` Opus for
-  the other three (`1.4–4.2×` by per-unit geometric mean).
-- **Round trips:** `10` Astra / `8` Opus median requests for hyprmasq (batched `act` calls returning changed crops)
+- **Cost:** median `$0.18` Astra / `$0.23` Opus for hyprmasq, against `$0.22–$0.37` Astra and `$0.47–$0.86` Opus for the
+  other three (`1.3–4.1×` by per-unit geometric mean). Astra's first request missed the provider's prompt cache in 13 of
+  hyprmasq's 48 runs and in none of its 96 of 23 December, with a prompt as long, which is most of the difference to the
+  `$0.16` of then.
+- **Round trips:** `10.5` Astra / `8` Opus median requests for hyprmasq (batched `act` calls returning changed crops)
   against `11–19` Astra and `8.5–13` Opus for the others.
-- **Peak context:** `17.4k` Astra / `23.8k` Opus for hyprmasq against `19.5k–27.4k` Astra and `40.9k–90.4k` Opus for the
-  others, with 0 history compactions across all 768 runs.
+- **Peak context:** `17.9k` Astra / `23.4k` Opus for hyprmasq against `19.5k–27.4k` Astra and `40.9k–90.4k` Opus for the
+  others, with 0 history compactions across all 672 runs.
 
 <details><summary>Totals, first-request tokens and round-trip details</summary>
 
-- **Total cost over 96 runs per agent:** hyprmasq `$18.0` Astra / `$23.6` Opus, hypruse `$25.9` / `$52.8`, Cua Driver
-  `$50.8` / `$116.6`, computer-use-linux `$32.7` / `$93.0`.
+- **Mean cost of a run:** hyprmasq `$0.20` Astra / `$0.25` Opus, hypruse `$0.27` / `$0.55`, Cua Driver `$0.53` /
+  `$1.21`, computer-use-linux `$0.34` / `$0.97`.
 - **First request (tool schemas and skills):** hyprmasq `8.7k` Astra / `3.8k` Opus, hypruse `8.7k` / `4.7k`, Cua Driver
   `11.8k` / `10.6k`, computer-use-linux `15.5k` / `16.5k`. Both harnesses defer MCP tool schemas: Codex through its tool
   search, Claude Code through `ToolSearch`, which loads a tool's schema mid-run when the agent first needs it.
@@ -104,17 +106,17 @@ during the 6 s pause between lines.
 </picture>
 <!-- /render -->
 
-- **Time:** hyprmasq was fastest on 15 of 16 tasks (`15.6–70.3 s`). On the Qt form without dropdowns Cua Driver
-  (`32.1 s`) and computer-use-linux (`35.8 s`) were faster than hyprmasq (`39.0 s`), setting fields and checkboxes
+- **Time:** hyprmasq was fastest on 15 of 16 tasks (`15.9–68.8 s`). On the Qt form without dropdowns Cua Driver
+  (`32.1 s`) and computer-use-linux (`35.8 s`) were faster than hyprmasq (`42.8 s`), setting fields and checkboxes
   directly through AT-SPI.
-- **Runs passed:** with 6 runs per agent, most differences are within the noise. The 95 % Wilson intervals separate
-  against hyprmasq on one task: **Label a photo, drag and drop · Firefox**, which hyprmasq passed 6/6 with Astra and Cua
-  Driver 0/6.
+- **Runs passed:** with 6 runs per agent, and 3 of hyprmasq, most differences are within the noise. The 95 % Wilson
+  intervals separate against hyprmasq on one task: **Label a photo, drag and drop · Firefox**, which hyprmasq passed 3/3
+  with Astra and Cua Driver 0/6.
 
 ## Why runs failed
 
-Two independent reviewers (Claude Fable 5.2 and GPT-6.1 Sol) read every failed run of the 768 runs above without
-seeing each other's verdict or any pass rate, agreeing on **9 of 10** failures (the disagreement became `unclear`).
+Two independent reviewers (Claude Fable 5.2 and GPT-6.1 Sol) read every failed run of the 672 runs above without
+seeing each other's verdict or any pass rate, agreeing on **8 of 9** failures (the disagreement became `unclear`).
 
 <!-- render v4-hyprmasq,v4-hyprmasq-chromium,v4-cua,v4-cua-chromium,v4-hypruse,v4-hypruse-chromium,v4-computer-use-linux,v4-computer-use-linux-chromium,v4-failures attribution -->
 <picture>
@@ -123,14 +125,11 @@ seeing each other's verdict or any pass rate, agreeing on **9 of 10** failures (
 </picture>
 <!-- /render -->
 
-hypruse and computer-use-linux had no failure, and hyprmasq's one was the model's mistake under the review rubric.
-Firefox's HTML5 drag-and-drop board accounts for 6 of Cua Driver's 7 tool problems.
+Only Cua Driver had failures. Firefox's HTML5 drag-and-drop board accounts for 6 of its 7 tool problems.
 
 <details><summary>Each tool's failures</summary>
 
-- **hyprmasq (1/192 failed, a model mistake):** in the Qt form with dropdowns, Astra pressed `l` and Enter in the
-  dropdown whose answer was Lime, without a look at its entries. That picked Lemon, the first entry with that letter.
-  The screenshot after it showed Lemon, and Astra went on and submitted.
+- **hyprmasq (0/96 failed).**
 - **Cua Driver (9/192 failed: 7 tool problems, 1 model mistake, 1 unclear):** 6 tool problems are Firefox's HTML5
   drag-and-drop board (5 Astra, 1 Opus), where background drags were reported as sent without moving a label while the
   foreground was refused as busy. The seventh is Astra in the file manager, where a failed foreground drag left the
@@ -145,7 +144,7 @@ Firefox's HTML5 drag-and-drop board accounts for 6 of Cua Driver's 7 tool proble
 ## Method
 
 Every tool ran the same 16 [benchmark](benchmarks.md) tasks with the same tool-neutral prompt, its documented setup,
-`--user-reply` on Forgejo and 6 runs per task and agent. Details are folded below.
+`--user-reply` on Forgejo and 6 runs per task and agent, or 3 of hyprmasq. Details are folded below.
 
 <details><summary>Known effects of the setup</summary>
 
@@ -166,16 +165,18 @@ Every tool ran the same 16 [benchmark](benchmarks.md) tasks with the same tool-n
   VMs (2 × 2 cores on a Ryzen 5 5600X) rather than rootless GPU containers. Its times (marked `†`) include KVM and
   software-rendering overhead and mostly another machine than hyprmasq's, and slower redraws may add screenshots and
   tokens.
-- **Two machines:** the three container tools ran rounds 1 to 5 on a Ryzen 7 5700X (Intel Arc A770) and round 6 on the
-  Ryzen 5 5600X (Intel Arc A310), as other work kept loading the first. All three shared a machine within every round.
-  The time ratios of round 6 alone, one run per task and agent, are near those of rounds 1 to 5 (Cua Driver `1.92×`
-  against `1.83×` with Astra and `2.18×` against `2.16×` with Opus, hypruse `1.65×` against `1.42×` and `1.71×` against
-  `1.78×`).
-- **Two days:** hyprmasq ran on 23 December, after it had become faster, and the other tools on 22 December, so the
-  models may have answered at another speed. Beside hyprmasq's own runs of 22 December, before those changes, its passed
-  runs took less time in tools (13.8 s against 18.1 s a run with Opus, 12.9 s against 15.7 s with Astra). The time
-  outside the tools, mostly the model's, rose with Opus (21.5 s against 19.9 s) and fell with Astra (35.2 s against
-  38.8 s). In time in tools alone, Cua Driver took less than hyprmasq with Astra (`0.84×`).
+- **Two machines:** Cua Driver and hypruse ran rounds 1 to 5 on a Ryzen 7 5700X (Intel Arc A770) and round 6 on a Ryzen
+  5 5600X (Intel Arc A310), as other work kept loading the first. hyprmasq ran rounds 1 and 2 on the first and round 3 on
+  the second. The time ratios on each machine alone are near each other (Cua Driver `1.82×` on the first and `1.75×` on
+  the second with Astra and `2.16×` and `2.12×` with Opus, hypruse `1.43×` and `1.51×` and `1.77×` and `1.66×`).
+- **Another day:** hyprmasq ran on 25 December and the other tools on 22 December, so the models may have answered at
+  another speed. Beside hyprmasq's own 192 runs of 23 December, two days and several changes before, it took less time
+  in tools (12.3 s against 13.8 s a run with Opus, 11.8 s against 12.9 s with Astra), while the time outside the tools,
+  mostly the model's, was longer (22.6 s against 21.5 s and 35.7 s against 35.2 s). The whole runs took as long (`1.01×`
+  with both). In time in tools alone, Cua Driver took less than hyprmasq with Astra (`0.87×`).
+- **Three runs:** hyprmasq's medians rest on 3 runs per task and agent. The change from 23 December to 25 December lies
+  between −4 and +6 % of the time with Astra and between −3 and +4 % with Opus (95 % intervals), so differences of a few
+  percent say nothing.
 - **API stalls:** a model's response time varies within minutes. One computer-use-linux run with Astra waited six
   minutes for a model at capacity. Medians shield from such runs, and the published ranges reflect them.
 - **Measurement limits:** `desktop_input_to_user_window` and `desktop_shortcuts` in the numbers table are instrumented
@@ -189,42 +190,50 @@ Every tool ran the same 16 [benchmark](benchmarks.md) tasks with the same tool-n
 - **Tasks:** 8 desktop apps (GTK 4 and Qt forms with and without dropdowns, Nautilus, Inkscape, Thunderbird, Forgejo
   with a concurrent user typing notes) plus 4 web tasks (board HTML5 drag-and-drop, board custom pointer drag, Calc,
   river trace) in both Firefox and Chromium. [bench/tasks](../bench/tasks) has every prompt and checker.
-- **Tools:** `hyprmasq` at [8048a67](https://github.com/nyrda/hyprmasq/commit/8048a679) (after v0.5.1), Cua Driver
-  0.83.0 with its skill, its full tool list (`--legacy-mcp`) and `--grant existing-profile` on Chromium, `hypruse`
-  0.17.0 with its default inline-image screenshots, and `computer-use-linux` 0.7.73 with its skill and
-  `COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1`.
+- **Tools:** `hyprmasq` at [1c8cd9ea](https://github.com/nyrda/hyprmasq/commit/1c8cd9ea) (after v0.5.1, built from the
+  same sources before the pull requests were merged), Cua Driver 0.83.0 with its skill, its full tool list
+  (`--legacy-mcp`) and `--grant existing-profile` on Chromium, `hypruse` 0.17.0 with its default inline-image
+  screenshots, and `computer-use-linux` 0.7.73 with its skill and `COMPUTER_USE_LINUX_HYPRLAND_BACKGROUND=1`.
 - **Agents and desktop:** Claude Opus 5.6 (Claude Code 2.1.354, with `ToolSearch`) and GPT-6.3 Astra (Codex 0.179.0),
   both pinned and at medium effort, on Hyprland 0.57.2 with the Omarchy configuration at 1920×1080. Every task
   workspace is shown until settled before a run starts.
 - **Reading the numbers:** The [rules](../bench/comparison-series-v4.json) define the analysis. Time runs from agent
   start to end. A time ratio is the geometric mean over tasks of a tool's median over hyprmasq's, within each agent, on
-  tasks where both passed at least 3 of 6 runs (hypruse `1.48×` Astra / `1.78×` Opus, Cua Driver `1.83×` / `2.15×`,
-  computer-use-linux `1.71×` / `1.96×` in KVM VMs). Pooled 96-run Wilson intervals treat runs as independent even when
-  failures cluster by task, and per-unit intervals have no multiplicity adjustment. Costs count every run at provider
-  API list prices (cache reads at cache-read price). Peak context is the largest single request.
+  tasks where both passed at least 3 runs (hypruse `1.46×` Astra / `1.76×` Opus, Cua Driver `1.79×` / `2.13×`,
+  computer-use-linux `1.69×` / `1.94×` in KVM VMs). Pooled Wilson intervals over an agent's 96 runs, or hyprmasq's 48,
+  treat runs as independent even when failures cluster by task, and per-unit intervals have no multiplicity adjustment.
+  Costs count every run at provider API list prices (cache reads at cache-read price). Peak context is the largest
+  single request.
 
 </details>
 
 <details><summary>Rule changes and excluded runs</summary>
 
-The [rules](../bench/comparison-series-v4.json) were committed before the first run. Three changes followed, all logged
+The [rules](../bench/comparison-series-v4.json) were committed before the first run. These changes followed, all logged
 there:
 
 - **Load from outside:** from 04:52 on 22 December other work on the first machine, builds and browser tests of another
   project, ran beside the series. Before round 2 the rules took a limit: a container run that saw a load average above 5
   runs again, whatever its result. The published container runs stayed at 4.9 or less.
 - **Round 6 on the second machine:** as above, decided before any run of it.
-- **hyprmasq again:** its rows were run again on 23 December, as `act` waits less since
-  [#209](https://github.com/nyrda/hyprmasq/pull/209), [#211](https://github.com/nyrda/hyprmasq/pull/211),
-  [#213](https://github.com/nyrda/hyprmasq/pull/213) and [#215](https://github.com/nyrda/hyprmasq/pull/215). The tasks,
-  prompt, models, harnesses and machines are the same, and none of its 192 runs was excluded. It was decided before the
-  first of them that they replace the earlier ones whatever their result. Those passed 190 of 192 and stay in
-  [the data](comparison/data) as `v4-hyprmasq-2a76215`.
+- **hyprmasq again:** its rows were run again twice, each time with the same tasks, prompt, models, harnesses and
+  machines, and with the decision that they replace the earlier ones made before the first run.
+  - On 23 December, as `act` waits less since [#209](https://github.com/nyrda/hyprmasq/pull/209),
+    [#211](https://github.com/nyrda/hyprmasq/pull/211), [#213](https://github.com/nyrda/hyprmasq/pull/213) and
+    [#215](https://github.com/nyrda/hyprmasq/pull/215). The runs before passed 190 of 192 and stay in
+    [the data](comparison/data) as `v4-hyprmasq-2a76215`, and those of 23 December passed 191 of 192 and stay as
+    `v4-hyprmasq-8048a67`.
+  - On 25 December, for [#221](https://github.com/nyrda/hyprmasq/pull/221) to
+    [#226](https://github.com/nyrda/hyprmasq/pull/226), with 3 runs per task and agent. A first form of these six passed
+    95 of 96 (`v4-hyprmasq-de17f39`) and made Opus split its calls in the file manager. Side runs named
+    [#225](https://github.com/nyrda/hyprmasq/pull/225) as the cause, its wording changed, and the three rounds were run
+    anew on the final form, whose numbers are above. One round without #225 is `v4-hyprmasq-5e5d8ce`.
 
-[The exclusion log](comparison/data/v4-exclusions.json) has all 111 excluded runs with their outcomes, all of 22
-December: 68 of hypruse, 23 of Cua Driver and 20 of hyprmasq. 108 of them had passed. The 3 that had failed were 2 of
-Cua Driver's and 1 of hypruse's, all with Astra. Every passed run was also checked against what its prompt asks and its
-checker does not grade, such as a second mail sent or a tab closed, with 0 violations.
+[The exclusion log](comparison/data/v4-exclusions.json) has all 119 excluded runs with their outcomes, 111 of 22
+December, 68 of hypruse, 23 of Cua Driver and 20 of hyprmasq, and 8 of hyprmasq of 25 December. 116 of them had passed.
+The 3 that had failed were 2 of Cua Driver's and 1 of hypruse's, all with Astra. Every passed run was also checked
+against what its prompt asks and its checker does not grade, such as a second mail sent or a tab closed, with 0
+violations.
 
 The runs of November and December before these, with Opus 5.5 and GPT-6.2 Sol, stay in [the data](comparison/data) as
 `v3-*`, with [their rules](../bench/comparison-series-v3.json).
