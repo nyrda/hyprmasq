@@ -678,6 +678,21 @@
    "rounds": [
     3
    ]
+  },
+  "hyprmasq-226-final-rounds-4-6": {
+   "tools": [
+    "hyprmasq-226-final"
+   ],
+   "machine": "machine-e",
+   "container": true,
+   "reps": 6,
+   "results": "comparison-2026-12-v4/hyprmasq-226-final-rounds-4-6",
+   "about": "Rounds 4 to 6 of hyprmasq-226-final (96 runs) on machine E, so that hyprmasq has 6 runs per task unit and model like the other tools, 5 on machine E and 1 on machine D as theirs. Pooled with rounds 1 to 3.",
+   "rounds": [
+    4,
+    5,
+    6
+   ]
   }
  },
  "analysis": {
@@ -732,6 +747,10 @@
   {
    "date": "2026-12-25",
    "what": "After round 3 of hyprmasq-226-five (32 of 32 passed) and before any run of hyprmasq-226-final: #225 now asks an agent for expect only when its input opens or closes a window. In side runs outside the series (Opus 5.6, 10 runs each of the file manager, Forgejo, Thunderbird and Calc, interleaved with the five without #225 on machine D) all 80 runs passed, no batches were split, and Forgejo and Thunderbird took fewer calls. So all six are to be merged in this form (831419c), and the same three rounds are run on it by the same rules, on the same machines and the same day: hyprmasq-226-final and hyprmasq-226-final-round-3. They are the published rows if this code is merged, whatever their results. Rounds 1 and 2 of hyprmasq-226-five are not run, as that code will not be merged alone unless this series shows a regression. The runs of hyprmasq-226 and hyprmasq-226-five-round-3 are kept and not pooled with it."
+  },
+  {
+   "date": "2026-12-25",
+   "what": "After rounds 1 to 3 of hyprmasq-226-final (96 of 96 passed), whose numbers were known, and before any run of rounds 4 to 6: hyprmasq gets 3 more rounds, so that it has 6 runs per task unit and model like the other tools. The series hyprmasq-226-final-rounds-4-6 runs all 16 task units with both models in rounds 4, 5 and 6, all on machine E, which gives hyprmasq 5 rounds on machine E and 1 on machine D as the other tools have. The hyprmasq commit (831419c), tasks, prompt, models, efforts, pinned harnesses, concurrency, machine settings and rules for exclusions and reruns are those of hyprmasq-226-final. All six rounds count together and are the published rows, whatever the new ones show. A failed run counts and is read by the two reviewers. No other round is added afterwards."
   }
  ]
 }
