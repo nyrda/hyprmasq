@@ -39,6 +39,11 @@ with subtest("launching applications on a hidden workspace"):
     # The plugin goes on naming the launches that have ended, also after other launches, but not those that run.
     ended = json.loads(hypr("-j hyprmasq launched"))["ended"]
     assert [launch["status"] for launch in ended] == [0, 127, 3], ended
+    # An X11 splash screen is passed over for the window that follows it.
+    past_splash = launched(alice(f"{ipc} hyprmasq-launch --workspace hm-launch -- hyprmasq-focus-probe splash hm-launch-splash 1000 1500").strip())
+    assert past_splash["title"] == "hm-launch-splash" and past_splash["workspace"]["name"] == "hm-launch", past_splash
+    assert snapshot() == before_focus
+    dispatch('hl.dsp.window.close({ window = "address:' + past_splash["address"] + '" })')
 
     # Children whose environment lacks Hyprland's variables, as a browser's that its launcher script starts without
     # exec and that overwrites its environment: the plugin finds them by their parent, the launched process, and

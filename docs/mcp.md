@@ -17,7 +17,7 @@ agent needs once before acting on it, so agents need no further instructions.
 | Tool | Main arguments | What it does |
 | --- | --- | --- |
 | `windows` | `match`, `wait_ms` (0 to 10000) | List the windows, or those whose class or title contains `match`: address, class, title, workspace, visible or hidden, size, whether its app has the [pointer locked](#turning-a-3d-view), and the capabilities each lacks. When it lists exactly one window, it also returns a shot of it. With `wait_ms`, it first waits for a window that is not there yet. |
-| `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, and return its address with a shot. When the command exits without a window, it fails with [`exited`](#a-command-that-exits) instead of waiting on. |
+| `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, past a [splash screen](#splash-screens), and return its address with a shot. When the command exits without a window, it fails with [`exited`](#a-command-that-exits) instead of waiting on. |
 | `screenshot` | `window`, `region` | Take a shot of the window now. With `region`, zoom into part of an earlier shot. |
 | `act` | `window`, `shot`, `actions`, `next_page`, `expect`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
 | `macro` | `window`, `shot`, `events`, `detach`, `deadline_ms` | Schedule input by the clock: keys and buttons that stay down for a time, also across calls, and motion that takes a set time. See [macro](#macro). |
@@ -1104,6 +1104,30 @@ input is not an error.
 
 `no_redraw` and `timeout` are not errors: they are wait outcomes, returned
 with a shot and a hint.
+
+### Splash screens
+
+`launch` returns the app's window, not its splash screen:
+
+- **An X11 splash screen**, a window whose `_NET_WM_WINDOW_TYPE` is
+  `_NET_WM_WINDOW_TYPE_SPLASH`, such as LibreOffice's: `launch` waits for the
+  next window, up to 10 s after the splash screen opened. When none comes, as
+  from an app that has no other window, it returns the splash screen, and the
+  hint says so. `new_windows` leaves out a splash screen that is still open.
+- **A window that closes before it has settled**, such as Inkscape's splash
+  screen: `launch` waits up to 5 s more for the next one. When none comes, or
+  the command exits meanwhile, it fails with `window_gone`.
+
+Both waits end with `timeout_ms`. On a desktop, the windows of LibreOffice,
+Inkscape and GIMP opened within 6.9 s of the splash screen, and within 1.2 s of
+its closing. GIMP took longer in a VM without a GPU.
+
+Wayland has no type for a splash screen, and some X11 apps give theirs another
+type, as Inkscape does. Such a splash screen is returned as the app's window
+when it stays open and stops drawing for 300 ms, as GIMP's does at a slow start
+on Wayland. Call `windows` with `match` and `wait_ms` to find the window that
+follows it. With a plugin from before this, the same is true of every X11
+splash screen.
 
 ### A command that exits
 

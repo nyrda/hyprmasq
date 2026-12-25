@@ -18,6 +18,8 @@ else
         empty) : ;;
         query-failed) echo '{"windows":[]}'; exit 1 ;;
         no-window) echo '{"windows":[]}' ;;
+        splash-alone) printf '{"windows":[{"token":"%s","address":"0xde","splash":true}]}\\n' "$(cat "$TOKEN_FILE")" ;;
+        splash-beside) printf '{"windows":[{"token":"%s","address":"0xde","splash":true},{"token":"%s","address":"0xabc","splash":false}]}\\n' "$(cat "$TOKEN_FILE")" "$(cat "$TOKEN_FILE")" ;;
         ended*) printf '{"windows":[],"ended":[{"token":"ab","status":0},{"token":"%s","status":%s}]}\\n' "$(cat "$TOKEN_FILE")" "${SCENARIO#ended-}" ;;
         *) printf '{"windows":[{"token":"%s","address":"0xabc"}]}\\n' "$(cat "$TOKEN_FILE")" ;;
     esac
@@ -39,6 +41,11 @@ fi
     env["SCENARIO"] = "no-window"
     p = subprocess.run(["hyprmasq-launch", "--timeout", "1", "true"], env=env, capture_output=True, text=True, timeout=10)
     assert p.returncode == 1 and not p.stdout and "within 1s" in p.stderr, p
+    # A splash screen gives way to the window beside it, and is the window when no other follows, here before the timeout.
+    for scenario, address in [("splash-beside", "0xabc\n"), ("splash-alone", "0xde\n")]:
+        env["SCENARIO"] = scenario
+        p = subprocess.run(["hyprmasq-launch", "--timeout", "1", "true"], env=env, capture_output=True, text=True, timeout=10)
+        assert p.returncode == 0 and p.stdout == address and not p.stderr, (scenario, p)
     env["SCENARIO"] = "success"
     p = subprocess.run(["hyprmasq-launch", "--workspace", "-A.z_09", "--timeout", "00008", "--", "true"], env=env, capture_output=True, text=True, timeout=10)
     assert p.returncode == 0 and p.stdout == "0xabc\n" and not p.stderr, p

@@ -3,6 +3,7 @@
 #include "Hyprland.hpp"
 #include "Process.hpp"
 #include "Windows.hpp"
+#include "X11.hpp"
 #include <hyprland/src/Compositor.hpp>
 
 #include <hyprland/src/config/supplementary/executor/Executor.hpp>
@@ -351,7 +352,7 @@ namespace hyprmasq::launch {
         std::vector<SLaunched> result;
         for (const auto& t : tracked)
             if (const auto window = t.window.lock(); window && hl::mapped(window) && !t.token.empty())
-                result.push_back({.address = windowAddress(window), .stableId = std::format("{:x}", hl::stableID(window)), .token = t.token});
+                result.push_back({.address = windowAddress(window), .stableId = std::format("{:x}", hl::stableID(window)), .token = t.token, .splash = x11::splash(window)});
         return result;
     }
 

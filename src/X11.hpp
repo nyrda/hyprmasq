@@ -80,6 +80,9 @@ namespace hyprmasq::x11 {
     // Nullopt for a window that is not one of Hyprland's XWayland.
     std::optional<SWindowKind> kind(const PHLWINDOW& window);
 
+    // Whether its app calls an XWayland window a splash screen, by its _NET_WM_WINDOW_TYPE.
+    bool splash(const PHLWINDOW& window);
+
     // Whether an X window belongs to the app of an XWayland window: to its process, or to another of its Wine prefix.
     bool ownsWindow(const PHLWINDOW& window, xcb_window_t other);
     // Whether two windows are XWayland windows of one app, as ownsWindow() tells.

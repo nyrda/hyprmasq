@@ -149,6 +149,50 @@ with subtest("hyprmasq-mcp says that a launched command has exited without a win
     dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
     wait_for("focus back", lambda: snapshot() == (4, visible))
 
+with subtest("hyprmasq-mcp launches past a splash screen, and tells of a window that closed for good"):
+    def splash_launch(command, code=None):
+        """Launches the command, and returns the result and the seconds that it took."""
+        began = time.monotonic()
+        result = mcp.call("launch", {"command": command, "workspace": "hm-m-splash"})
+        took = time.monotonic() - began
+        assert not result.is_error if code is None else result.data["error"]["code"] == code, result
+        # The user keeps their window, whatever opens and closes.
+        assert snapshot() == (4, visible), snapshot()
+        return result, took
+
+    def splash_close():
+        for window in clients():
+            if window["workspace"]["name"] == "hm-m-splash":
+                dispatch(f'hl.dsp.window.close({{ window = "address:{window["address"]}" }})')
+        wait_for("the splash windows closed", lambda: not any(c["workspace"]["name"] == "hm-m-splash" for c in clients()))
+
+    splash_probe = ["hyprmasq-focus-probe", "splash"]
+    # An X11 splash screen that closes half a second before the app's window opens, and one that stays open beside it,
+    # as LibreOffice's does without and with a dialog. It is no new window of the launch either.
+    for title, closes, opens in [("hm-m-splash-closes", 1000, 1500), ("hm-m-splash-stays", -1, 1000)]:
+        found, _ = splash_launch([*splash_probe, title, str(closes), str(opens)])
+        assert found.data["window"]["title"] == title and found.data["new_windows"] == [], found
+        assert "splash screen" not in found.text, found
+        assert (client(f"{title} splash") is not None) == (closes < 0), clients()
+        keep(found, title.removeprefix("hm-m-"))
+        splash_close()
+    # A Wayland window that closes while launch waits for it to settle, as Inkscape's splash screen, and the next one.
+    found, _ = splash_launch(["sh", "-c", "foot -T hm-m-splash-first sleep 0.2; sleep 0.5; exec foot -T hm-m-splash-next sleep 600"])
+    assert found.data["window"]["title"] == "hm-m-splash-next" and found.data["new_windows"] == [], found
+    splash_close()
+    # An app that has nothing but a splash screen gets it as its window, after the 10 s in which another could open.
+    found, took = splash_launch([*splash_probe, "hm-m-splash-alone", "-1", "-1"])
+    assert found.data["window"]["title"] == "hm-m-splash-alone splash" and "calls this window a splash screen" in found.data["hint"], found
+    assert 10 <= took < 20, took
+    splash_close()
+    # A window that closes for good: the launch ends with its command, or after 5 s while the command goes on, and says
+    # that there was a window.
+    gone, took = splash_launch(["sh", "-c", "foot -T hm-m-splash-gone sleep 0.2; exit 3"], code="window_gone")
+    assert "closed right after it appeared, and the command exited with status 3" in gone.text and took < 5, (took, gone)
+    gone, took = splash_launch([*splash_probe, "hm-m-splash-gone", "500", "-1"], code="window_gone")
+    assert "closed right after it appeared, and no other opened" in gone.text and 5 <= took < 15, (took, gone)
+    machine.succeed("pkill -f 'hyprmasq-focus-probe [s]plash hm-m-splash-gone'")
+
 with subtest("hyprmasq-mcp gives Claude Code the text in place of structured content"):
     # Claude Code passes the model a result's structured content in place of its text, so it gets none.
     claude = Mcp("claude")
