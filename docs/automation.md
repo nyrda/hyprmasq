@@ -68,7 +68,7 @@ hyprctl hyprmasq eis close "$addr"
 | `eis close <addr>` | `ok` | Remove the socket and disconnect its sender. |
 | `eis list` | `address path [force]` lines | List the open sockets, or `no open sockets`. |
 | `launch <workspace-hex> <token> <command-line-hex>` | `launched pid N` | Start a shell command line whose windows open silently on a workspace: a name, or the number of a numbered workspace. Both are written in hex. Use [`hyprmasq-launch`](#hyprmasq-launch) instead. |
-| `launched` | `address token` lines | The mapped windows of launches, or `no launched windows`. The JSON also has `ended`, the launches of the last minute or so that can open no window any more, since every process of the command has exited, with the command's exit status, or `null` when `hyprmasq-reaper` did not tell it. |
+| `launched` | `address token` lines | The mapped windows of launches, or `no launched windows`. The JSON also has `splash`, true for an X11 window whose app gave it the type `_NET_WM_WINDOW_TYPE_SPLASH`, and `ended`, the launches of the last minute or so that can open no window any more, since every process of the command has exited, with the command's exit status, or `null` when `hyprmasq-reaper` did not tell it. |
 | `clipboard set <text-hex> [addr]` | `text N` | Make the text, written in hex, the agent's clipboard, which the plugin holds and pastes. `N` is its serial. An X11 window, or one of Wine, pastes it only when its address is given. See [Clipboard and selections](#clipboard-and-selections). |
 | `clipboard stage <offset> <text-hex>` | `staged N` | Add a part of a text that is too long for one request, at its offset in bytes, `0` for the first, which starts anew. `N` is the length so far, at most 1048576. |
 | `clipboard set staged <bytes> [addr]` | `text N` | `clipboard set` with the staged text, which has to have that length. |
@@ -105,7 +105,7 @@ errors are JSON too, with `hyprctl` exiting 0, so check `ok`:
 | `eis close` | `{"ok":true}` |
 | `eis list` | `{"ok":true,"sockets":[{"address":"0x…","path":"…","socketId":"9f3a61c2-3","force":false}]}` |
 | `launch` | `{"ok":true,"pid":4242}` |
-| `launched` | `{"ok":true,"windows":[{"address":"0x…","stableId":"1a","token":"9c1f0e4ab27d3365"}],"ended":[{"token":"52d0c7be9a4f1e08","status":127}]}` |
+| `launched` | `{"ok":true,"windows":[{"address":"0x…","stableId":"1a","token":"9c1f0e4ab27d3365","splash":false}],"ended":[{"token":"52d0c7be9a4f1e08","status":127}]}` |
 | `clipboard set` | `{"ok":true,"serial":3}` |
 | `clipboard stage` | `{"ok":true,"staged":16000}` |
 | `clipboard` | `{"ok":true,"serial":3,"held":true,"asked":1,"ended":1,"complete":1,"copy":{"serial":2,"held":false,"pid":0,"types":[]}}` |
@@ -752,6 +752,13 @@ timeout, so a launcher that forks the application away and exits does not
 end it. Once the last one has exited, no window can come any more, and the
 launch fails at once and prints the command's exit status, such as 127 for a
 program that Hyprland's `PATH` does not have.
+
+An X11 splash screen, such as LibreOffice's, is passed over for the next
+window. When none opens within 10 s or before the timeout, the launcher prints
+the splash screen's address. When the splash screen closes and none opens
+within 5 s of that, the launch fails. The launcher does not wait for a window
+to settle, so unlike [`launch`](mcp.md#splash-screens) of `hyprmasq-mcp` it
+prints the address of a Wayland splash screen, such as Inkscape's.
 
 The plugin finds `hyprmasq-reaper` next to `hyprmasq.so`, in `../libexec`
 relative to it, or on `PATH`. Without it, the windows of an application whose

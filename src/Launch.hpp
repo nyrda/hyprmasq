@@ -36,6 +36,7 @@ namespace hyprmasq::launch {
         std::string address;  // as hyprctl clients prints it
         std::string stableId; // as hyprctl clients prints it, which tells the window from a later one at its address
         std::string token;
+        bool        splash = false; // an X11 window that its app calls a splash screen
     };
     // The mapped windows of launches, in the order Hyprland created them.
     std::vector<SLaunched> windows();

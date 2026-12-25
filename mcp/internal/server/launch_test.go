@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -265,6 +266,186 @@ func TestLaunchLeavesOutAWindowOfAnotherLaunchThatClosesMeanwhile(t *testing.T) 
 	})
 	if res := e.launch(`{"command":["app"]}`); errorCode(t, res) != "exited" || get(t, res, "new_windows") != nil {
 		t.Error(text(res))
+	}
+}
+
+// launchedWindow is a window of the launched process.
+func launchedWindow(address, title string, splash bool) *fakeWindow {
+	return &fakeWindow{Window: hypr.Window{Address: address, StableID: address[2:], Class: "app", Title: title, PID: 5000}, Width: 320, Height: 200, Splash: splash}
+}
+
+// closesWhileSettling ends the wait on the window with its closing, and calls then.
+func closesWhileSettling(e *testEnv, address string, then func()) func(*fakeWindow, map[string]string, <-chan struct{}) string {
+	return func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+		if w.Address != address {
+			return ""
+		}
+		e.fake.removeWindow(address)
+		then()
+		return jsonReply(map[string]any{"ok": true, "ended": "window_closed", "commits": 0, "redrawObserved": false, "commitsSince": 0, "quietMs": 0, "elapsedMs": 600})
+	}
+}
+
+// LibreOffice's splash screen has the X11 type of one, and can stay open beside the app's window. Inkscape's is a Wayland
+// window like any other that closes before the document's opens.
+func TestLaunchReturnsTheWindowAfterASplashScreen(t *testing.T) {
+	for _, typed := range []bool{true, false} {
+		e := newTestEnv(t)
+		document := func() { e.fake.addWindow(launchedWindow("0xe2", "Document", false)) }
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				e.fake.addWindow(launchedWindow("0xe1", "Splash", typed))
+				if typed {
+					time.AfterFunc(300*time.Millisecond, document)
+				}
+			}
+			e.fake.onWait = closesWhileSettling(e, "0xe1", func() { time.AfterFunc(300*time.Millisecond, document) })
+		})
+		res := e.launch(`{"command":["app"]}`)
+		if res.IsError || get(t, res, "window.window") != "0xe2" {
+			t.Errorf("typed %v: %s", typed, text(res))
+			continue
+		}
+		if windows := get(t, res, "new_windows").([]any); len(windows) != 0 || strings.Contains(text(res), "0xe1") || strings.Contains(text(res), "splash") {
+			t.Errorf("typed %v: the splash screen is reported: %s", typed, text(res))
+		}
+	}
+}
+
+// The splash screen and the app's window may both be there at the first look, in either order.
+func TestLaunchLeavesOutASplashScreenThatOpensWithTheWindow(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		e := newTestEnv(t)
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				windows := []*fakeWindow{launchedWindow("0xe1", "Splash", true), launchedWindow("0xe2", "Document", false)}
+				if !first {
+					slices.Reverse(windows)
+				}
+				e.fake.addWindow(windows[0])
+				e.fake.addWindow(windows[1])
+			}
+		})
+		res := e.launch(`{"command":["app"]}`)
+		if res.IsError || get(t, res, "window.window") != "0xe2" || len(get(t, res, "new_windows").([]any)) != 0 {
+			t.Errorf("splash first %v: %s", first, text(res))
+		}
+	}
+}
+
+// The timeout may end a request to the plugin instead of the wait between two.
+func TestLaunchReturnsALoneSplashScreenWhenTheTimeoutEndsARequest(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	var looks atomic.Int32
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) { e.fake.addWindow(launchedWindow("0xe1", "Panel", true)) }
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] == "launched" && looks.Add(1) == 2 {
+				time.Sleep(1200 * time.Millisecond)
+			}
+			return "", false
+		}
+	})
+	if res := e.launch(`{"command":["app"],"timeout_ms":1000}`); res.IsError || get(t, res, "window.window") != "0xe1" {
+		t.Error(text(res))
+	}
+}
+
+// A command may show its splash screen before it hands over to a running instance, whose window is then named, also when
+// the command exits right before the wait for the next window ends.
+func TestLaunchThatHandsOverAfterItsSplashScreen(t *testing.T) {
+	for _, after := range []time.Duration{0, launchNext - launchLinger/4} {
+		if after > 0 {
+			slow(t)
+		}
+		e := newTestEnv(t)
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				e.fake.addWindow(launchedWindow("0xe1", "Splash", true))
+				time.AfterFunc(300*time.Millisecond, func() {
+					if after == 0 {
+						e.exit(ptr(0))
+					}
+					e.fake.removeWindow("0xe1")
+					time.AfterFunc(after, func() {
+						e.exit(ptr(0))
+						time.AfterFunc(launchLinger/2, func() {
+							e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "app", Title: "Running", PID: 7000}, Width: 320, Height: 200})
+						})
+					})
+				})
+			}
+		})
+		res := e.launch(`{"command":["app"]}`)
+		windows, _ := get(t, res, "new_windows").([]any)
+		if code := errorCode(t, res); code != "window_gone" || len(windows) != 1 || windows[0].(map[string]any)["window"] != "0xf1" || !strings.Contains(text(res), "Opened meanwhile") {
+			t.Errorf("exit %v after the splash screen: code %q: %s", after, code, text(res))
+		}
+	}
+}
+
+// An app may have nothing but a window with the type of a splash screen, as Qt's frameless SplashScreen windows.
+func TestLaunchReturnsALoneSplashScreen(t *testing.T) {
+	slow(t)
+	for _, c := range []struct {
+		args string
+		at   time.Duration
+	}{
+		{`{"command":["app"]}`, launchSplash},
+		{`{"command":["app"],"timeout_ms":1000}`, time.Second},
+	} {
+		e := newTestEnv(t)
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) { e.fake.addWindow(launchedWindow("0xe1", "Panel", true)) }
+		})
+		start := time.Now()
+		res := e.launch(c.args)
+		if elapsed := time.Since(start); elapsed < c.at || elapsed > c.at+3*time.Second {
+			t.Errorf("%s: took %v", c.args, elapsed)
+		}
+		if res.IsError || get(t, res, "window.window") != "0xe1" || !hasImage(res) || !strings.Contains(text(res), "calls this window a splash screen") {
+			t.Errorf("%s: %s", c.args, text(res))
+		}
+	}
+}
+
+// A launch whose window closed for good ends at once with its command, and long before its timeout while the command
+// goes on. Either way it says that there was a window.
+func TestLaunchWhoseWindowClosesForGood(t *testing.T) {
+	slow(t)
+	for _, c := range []struct {
+		typed, exits bool
+		message      string
+	}{
+		{false, true, "window 0xe1 of app closed right after it appeared, and the command exited with status 3"},
+		{true, true, "window 0xe1 of app closed right after it appeared, and the command exited with status 3"},
+		{false, false, "window 0xe1 of app closed right after it appeared, and no other opened within"},
+	} {
+		e := newTestEnv(t)
+		gone := func() {
+			if c.exits {
+				e.exit(ptr(3))
+			}
+		}
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				e.fake.addWindow(launchedWindow("0xe1", "Splash", c.typed))
+				if c.typed {
+					time.AfterFunc(300*time.Millisecond, func() { gone(); e.fake.removeWindow("0xe1") })
+				}
+			}
+			e.fake.onWait = closesWhileSettling(e, "0xe1", gone)
+		})
+		start := time.Now()
+		res := e.launch(`{"command":["app"]}`)
+		elapsed := time.Since(start)
+		if code := errorCode(t, res); code != "window_gone" || !strings.Contains(text(res), c.message) {
+			t.Errorf("%+v: code %q: %s", c, code, text(res))
+		}
+		if c.exits && elapsed > launchNext/2 || !c.exits && (elapsed < launchNext || elapsed > launchNext+3*time.Second) {
+			t.Errorf("%+v: took %v", c, elapsed)
+		}
 	}
 }
 

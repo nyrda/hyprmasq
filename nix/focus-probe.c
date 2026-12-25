@@ -35,6 +35,7 @@ enum mode {
     MODE_IMPORTED,
     MODE_STARTED,
     MODE_X11_STARTED,
+    MODE_SPLASH,
     MODE_ANSWER,
     MODE_MENU,
     MODE_SHORTCUTS,
@@ -974,12 +975,13 @@ static xcb_atom_t intern(xcb_connection_t* c, const char* name) {
     free(reply);
     return atom;
 }
-static int run_x11_started(char** arguments, int count) {
-    const char* title = arguments[0];
-    const char* token = getenv("DESKTOP_STARTUP_ID");
-    CHECK(token);
+static xcb_connection_t* connect_x11(void) {
     xcb_connection_t* c = xcb_connect(NULL, NULL);
     CHECK(!xcb_connection_has_error(c));
+    return c;
+}
+// Creates a window without mapping it.
+static xcb_window_t create_x11(xcb_connection_t* c, const char* title) {
     const xcb_screen_t* screen   = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
     const xcb_window_t  window   = xcb_generate_id(c);
     const uint32_t      values[] = {screen->white_pixel};
@@ -991,12 +993,45 @@ static int run_x11_started(char** arguments, int count) {
     xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 8, sizeof(class), class);
     const uint32_t pid = getpid();
     xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, intern(c, "_NET_WM_PID"), XCB_ATOM_CARDINAL, 32, 1, &pid);
+    return window;
+}
+static int run_x11_started(char** arguments, int count) {
+    const char* token = getenv("DESKTOP_STARTUP_ID");
+    CHECK(token);
+    xcb_connection_t*  c      = connect_x11();
+    const xcb_window_t window = create_x11(c, arguments[0]);
+    const xcb_atom_t   utf8   = intern(c, "UTF8_STRING");
     xcb_change_property(c, XCB_PROP_MODE_REPLACE, window, intern(c, "_NET_STARTUP_ID"), utf8, 8, strlen(token), token);
     say("presented %s", token);
     xcb_map_window(c, window);
     xcb_flush(c);
     for (xcb_generic_event_t* e; (e = xcb_wait_for_event(c));)
         free(e);
+    return 0;
+}
+
+// Splash mode: an X11 app that opens a splash screen "TITLE splash", as LibreOffice does, closes it after CLOSE
+// milliseconds and opens its window TITLE after OPEN, both multiples of 50, or -1 for never. It goes on running without
+// a window, and exits once the X server closes its connection.
+static int run_splash(char** arguments, int count) {
+    const int close = atoi(arguments[1]), open = atoi(arguments[2]);
+    char      title[256];
+    snprintf(title, sizeof(title), "%s splash", arguments[0]);
+    xcb_connection_t*  c      = connect_x11();
+    const xcb_window_t splash = create_x11(c, title);
+    const xcb_atom_t   type   = intern(c, "_NET_WM_WINDOW_TYPE_SPLASH");
+    xcb_change_property(c, XCB_PROP_MODE_REPLACE, splash, intern(c, "_NET_WM_WINDOW_TYPE"), XCB_ATOM_ATOM, 32, 1, &type);
+    xcb_map_window(c, splash);
+    for (int ms = 0; !xcb_connection_has_error(c); ms += 50) {
+        if (ms == close)
+            xcb_destroy_window(c, splash);
+        if (ms == open)
+            xcb_map_window(c, create_x11(c, arguments[0]));
+        xcb_flush(c);
+        usleep(50000);
+        for (xcb_generic_event_t* e; (e = xcb_poll_for_event(c));)
+            free(e);
+    }
     return 0;
 }
 
@@ -1585,14 +1620,16 @@ static const struct mode_info modes[MODE_COUNT] = {
     [MODE_STARTED]     = {"started", "TITLE", "a toplevel that presents $XDG_ACTIVATION_TOKEN before its first buffer, as a browser that a link starts", 1, 1, true, false, NULL,
                           run_started},
     [MODE_X11_STARTED] = {"x11-started", "TITLE", "an X11 window that names $DESKTOP_STARTUP_ID in _NET_STARTUP_ID before it maps", 1, 1, true, false, NULL, run_x11_started},
-    [MODE_ANSWER]      = {"answer", "TITLE MS", "a toplevel that draws its answer to a click at a frame callback MS milliseconds later", 2, 2, true, false, NULL, run_answer},
-    [MODE_MENU]        = {"menu", "TITLE MS", "a toplevel whose click opens a menu over MS milliseconds of frame callbacks", 2, 2, true, false, NULL, run_menu},
-    [MODE_SHORTCUTS]   = {"shortcuts", "TITLE TITLE MS", "two toplevels that run a shortcut MS milliseconds after its key if still active", 3, 3, true, false, NULL, run_shortcuts},
-    [MODE_ACTIVATE]    = {"activate", "TITLE TITLE MS", "two toplevels that ask for activation MS milliseconds after B (its own) or O (the other)", 3, 3, true, false, NULL,
-                          run_activate},
-    [MODE_SHIFT]       = {"shift", "TITLE MS", "a toplevel whose button moves down MS milliseconds after SIGUSR1", 2, 2, true, false, shift_paint, run_shift},
-    [MODE_TILES]       = {"tiles", "TITLE", "a toplevel that redraws a tile with a spinner at every frame callback", 1, 1, true, false, tiles_paint, run_tiles},
-    [MODE_VIDEO]       = {"video", "TITLE", "a toplevel that redraws most of itself at every frame callback", 1, 1, true, false, video_paint, run_tiles},
+    [MODE_SPLASH] = {"splash", "TITLE CLOSE OPEN", "an X11 splash screen that closes after CLOSE milliseconds, and a window that opens after OPEN, -1 for never", 3, 3, true, false,
+                     NULL, run_splash},
+    [MODE_ANSWER] = {"answer", "TITLE MS", "a toplevel that draws its answer to a click at a frame callback MS milliseconds later", 2, 2, true, false, NULL, run_answer},
+    [MODE_MENU]   = {"menu", "TITLE MS", "a toplevel whose click opens a menu over MS milliseconds of frame callbacks", 2, 2, true, false, NULL, run_menu},
+    [MODE_SHORTCUTS] = {"shortcuts", "TITLE TITLE MS", "two toplevels that run a shortcut MS milliseconds after its key if still active", 3, 3, true, false, NULL, run_shortcuts},
+    [MODE_ACTIVATE]  = {"activate", "TITLE TITLE MS", "two toplevels that ask for activation MS milliseconds after B (its own) or O (the other)", 3, 3, true, false, NULL,
+                        run_activate},
+    [MODE_SHIFT]     = {"shift", "TITLE MS", "a toplevel whose button moves down MS milliseconds after SIGUSR1", 2, 2, true, false, shift_paint, run_shift},
+    [MODE_TILES]     = {"tiles", "TITLE", "a toplevel that redraws a tile with a spinner at every frame callback", 1, 1, true, false, tiles_paint, run_tiles},
+    [MODE_VIDEO]     = {"video", "TITLE", "a toplevel that redraws most of itself at every frame callback", 1, 1, true, false, video_paint, run_tiles},
 };
 
 static void print_mode(const struct mode_info* m) {

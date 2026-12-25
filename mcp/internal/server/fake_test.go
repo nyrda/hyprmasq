@@ -459,6 +459,8 @@ type fakeWindow struct {
 	Source *hypr.Source
 	// What decides how Hyprland closes a window of its XWayland, which state reports, or nil for other windows.
 	X11 *hypr.X11Kind
+	// An X11 window that its app calls a splash screen, which launched reports.
+	Splash bool
 	// The plugin's count of the user's input that took the keyboard back before a shortcut had settled.
 	Interrupted int64
 	// Why the plugin last paused the socket's devices, which state reports with a socket, or "" for none.
@@ -847,10 +849,10 @@ func (f *fakeHyprland) plugin(words []string) string {
 	if words[0] == "launched" {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		windows := []map[string]string{}
+		windows := []map[string]any{}
 		for _, w := range f.windows {
 			if token := f.launchToken(w.PID); token != "" {
-				windows = append(windows, map[string]string{"address": w.Address, "stableId": w.StableID, "token": token})
+				windows = append(windows, map[string]any{"address": w.Address, "stableId": w.StableID, "token": token, "splash": w.Splash})
 			}
 		}
 		ended := []map[string]any{}

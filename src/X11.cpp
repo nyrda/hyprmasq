@@ -814,6 +814,11 @@ namespace hyprmasq::x11 {
         return SWindowKind{.overrideRedirect = surface->m_overrideRedirect, .deleteWindow = std::ranges::contains(surface->m_protocols, HYPRATOMS["WM_DELETE_WINDOW"])};
     }
 
+    bool splash(const PHLWINDOW& window) {
+        const auto surface = xSurface(window);
+        return surface && std::ranges::contains(surface->m_atoms, HYPRATOMS["_NET_WM_WINDOW_TYPE_SPLASH"]);
+    }
+
     std::optional<std::string> startupId(const PHLWINDOW& window) {
         // The connection, the request and its reply share one budget. The request is a write, which x() refuses while
         // XWayland does not read, as libxcb would wait for it to flush a full buffer.

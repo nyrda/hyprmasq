@@ -441,6 +441,8 @@ type LaunchedWindow struct {
 	// Tells the window from a later one that Hyprland gives the address to.
 	StableID string `json:"stableId"`
 	Token    string `json:"token"`
+	// An X11 window that its app calls a splash screen. An older plugin does not tell.
+	Splash bool `json:"splash"`
 }
 
 // EndedLaunch is a launch that can open no further window, since all of its processes have exited.

@@ -284,8 +284,8 @@ namespace hyprmasq {
             std::string out;
             for (const auto& w : launch::windows()) {
                 if (format == FORMAT_JSON)
-                    out +=
-                        std::format(R"({}{{"address":{},"stableId":{},"token":{}}})", out.empty() ? "" : ",", jsonString(w.address), jsonString(w.stableId), jsonString(w.token));
+                    out += std::format(R"({}{{"address":{},"stableId":{},"token":{},"splash":{}}})", out.empty() ? "" : ",", jsonString(w.address), jsonString(w.stableId),
+                                       jsonString(w.token), w.splash);
                 else
                     out += std::format("{} {}\n", w.address, w.token);
             }
