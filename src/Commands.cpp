@@ -288,8 +288,12 @@ namespace hyprmasq {
                 else
                     out += std::format("{} {}\n", w.address, w.token);
             }
-            if (format == FORMAT_JSON)
-                return R"({"ok":true,"windows":[)" + out + "]}";
+            if (format == FORMAT_JSON) {
+                std::string ended;
+                for (const auto& l : launch::ended())
+                    ended += std::format(R"({}{{"token":{},"status":{}}})", ended.empty() ? "" : ",", jsonString(l.token), l.status ? std::to_string(*l.status) : "null");
+                return std::format(R"({{"ok":true,"windows":[{}],"ended":[{}]}})", out, ended);
+            }
             // hyprctl prints "unknown request" for an empty reply.
             return out.empty() ? "no launched windows" : out;
         }

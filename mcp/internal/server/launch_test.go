@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +148,169 @@ func TestLaunchTimeout(t *testing.T) {
 		if code := errorCode(t, e.launch(args)); code != "invalid_arguments" {
 			t.Errorf("%s: code %q", args, code)
 		}
+	}
+}
+
+// exit ends the launched process, with the status that the plugin knows, if any.
+func (e *testEnv) exit(status *int) {
+	e.fake.with(func() {
+		e.fake.exited[5000] = true
+		if status != nil {
+			e.fake.statuses[5000] = *status
+		}
+	})
+}
+
+// A launch whose command has ended opens no window any more, so the call ends long before its timeout, and says what
+// the exit status tells. A window can still come from a running instance unless the command failed.
+func TestLaunchEndsWithItsCommand(t *testing.T) {
+	for _, c := range []struct {
+		status        *int
+		message, hint string
+		lingers       bool
+	}{
+		{ptr(127), "app exited with status 127 without opening a window", "Hyprland's PATH", false},
+		{ptr(1), "app exited with status 1 without opening a window", "in your shell", false},
+		{ptr(0), "app exited with status 0 without opening a window", "already running", true},
+		{nil, "app exited without opening a window", "already running", true},
+	} {
+		e := newTestEnv(t)
+		e.fake.with(func() { e.fake.onLaunch = func(workspace, token, line string) { e.exit(c.status) } })
+		start := time.Now()
+		res := e.launch(`{"command":["app"]}`)
+		elapsed := time.Since(start)
+		if code := errorCode(t, res); code != "exited" || !strings.Contains(text(res), c.message) || !strings.Contains(text(res), c.hint) {
+			t.Errorf("code %q: %s", code, text(res))
+		}
+		if lingered := elapsed >= launchLinger; lingered != c.lingers || elapsed > 10*time.Second {
+			t.Errorf("%s: took %v", c.message, elapsed)
+		}
+	}
+}
+
+// A window that opens around the exit of a command that handed over is named, but not as the launch's, and one of
+// another launch is not named.
+func TestLaunchNamesAPossibleHandover(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		e := newTestEnv(t)
+		e.window("0xa1", "1a", 640, 480)
+		e.setLaunched(6000, "0123456789abcdef")
+		browser := &fakeWindow{Window: hypr.Window{Address: "0xe1", StableID: "e1", Class: "firefox", Title: "News", PID: 7000}, Width: 320, Height: 200}
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "foot", PID: 6000}, Width: 320, Height: 200})
+				if before {
+					e.fake.addWindow(browser)
+				} else {
+					time.AfterFunc(launchLinger/3, func() { e.fake.addWindow(browser) })
+				}
+				e.exit(ptr(0))
+			}
+		})
+		start := time.Now()
+		res := e.launch(`{"command":["firefox","https://example.org"]}`)
+		if elapsed := time.Since(start); elapsed >= launchLinger {
+			t.Errorf("before the exit %v: waited on after the window opened, for %v", before, elapsed)
+		}
+		windows, _ := get(t, res, "new_windows").([]any)
+		if code := errorCode(t, res); code != "exited" || len(windows) != 1 || windows[0].(map[string]any)["window"] != "0xe1" || windows[0].(map[string]any)["launched"] != false {
+			t.Errorf("before the exit %v: code %q, windows %v", before, code, windows)
+		}
+		if !strings.Contains(text(res), `Opened meanwhile: new window 0xe1 (firefox "News")`) || !strings.Contains(text(res), "may have") || strings.Contains(text(res), "0xf1") {
+			t.Errorf("before the exit %v: %s", before, text(res))
+		}
+	}
+}
+
+// A window of another launch that maps between the two requests of a look is not taken for a hand-over.
+func TestLaunchLeavesOutAWindowOfAnotherLaunchThatMapsMeanwhile(t *testing.T) {
+	e := newTestEnv(t)
+	e.setLaunched(6000, "0123456789abcdef")
+	var launch string
+	mapped := false
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) { launch = token; e.exit(ptr(0)) }
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] != "launched" || mapped || launch == "" {
+				return "", false
+			}
+			mapped = true
+			reply := jsonReply(map[string]any{"ok": true, "windows": []any{}, "ended": []any{map[string]any{"token": launch, "status": 0}}})
+			e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "foot", PID: 6000}, Width: 320, Height: 200})
+			return reply, true
+		}
+	})
+	if res := e.launch(`{"command":["app"]}`); errorCode(t, res) != "exited" || get(t, res, "new_windows") != nil {
+		t.Error(text(res))
+	}
+}
+
+// Nor is one that closes between the two requests, with which the plugin no longer names it.
+func TestLaunchLeavesOutAWindowOfAnotherLaunchThatClosesMeanwhile(t *testing.T) {
+	e := newTestEnv(t)
+	e.setLaunched(6000, "0123456789abcdef")
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) {
+			e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "foot", PID: 6000}, Width: 320, Height: 200})
+			e.exit(ptr(0))
+		}
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] == "launched" {
+				e.fake.with(func() {
+					e.fake.windows = slices.DeleteFunc(e.fake.windows, func(w *fakeWindow) bool { return w.Address == "0xf1" })
+				})
+			}
+			return "", false
+		}
+	})
+	if res := e.launch(`{"command":["app"]}`); errorCode(t, res) != "exited" || get(t, res, "new_windows") != nil {
+		t.Error(text(res))
+	}
+}
+
+// Without Hyprland's events, a window that maps right before the linger ends is still named.
+func TestLaunchLooksOnceMoreAsTheLingerEnds(t *testing.T) {
+	e := newTestEnv(t)
+	e.fake.events.Close()
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) {
+			e.exit(ptr(0))
+			time.AfterFunc(launchLinger-20*time.Millisecond, func() {
+				e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xe1", StableID: "e1", Class: "firefox", PID: 7000}, Width: 320, Height: 200})
+			})
+		}
+	})
+	if res := e.launch(`{"command":["firefox"]}`); errorCode(t, res) != "exited" || !strings.Contains(text(res), "0xe1") {
+		t.Error(text(res))
+	}
+}
+
+// A window that maps right before the launch ends comes in the same reply as the end, and is the launch's.
+func TestLaunchTakesAWindowFromBeforeTheEnd(t *testing.T) {
+	e := newTestEnv(t)
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) {
+			e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xe1", StableID: "e1", Class: "foot", PID: 5000}, Width: 320, Height: 200})
+			e.exit(ptr(1))
+		}
+	})
+	if res := e.launch(`{"command":["foot"]}`); res.IsError || get(t, res, "window.window") != "0xe1" {
+		t.Error(text(res))
+	}
+}
+
+// A plugin from before the ended launches says nothing about them, so the launch waits for its timeout.
+func TestLaunchWithAnOlderPluginWaits(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	e.fake.with(func() {
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			return jsonReply(map[string]any{"ok": true, "windows": []any{}}), words[0] == "launched"
+		}
+		e.fake.onLaunch = func(workspace, token, line string) { e.exit(ptr(1)) }
+	})
+	if code := errorCode(t, e.launch(`{"command":["app"],"timeout_ms":1000}`)); code != "deadline" {
+		t.Errorf("code %q", code)
 	}
 }
 

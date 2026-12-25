@@ -24,6 +24,8 @@ type toolError struct {
 	// For a target that moved: the animations that the window drew meanwhile, which the shot taken after the failure
 	// records.
 	animated []hypr.IntRect
+	// The windows that opened while launch waited for one of its own.
+	newWindows []newWindowOut
 }
 
 func (e *toolError) Error() string {
@@ -168,12 +170,14 @@ func finalHint(te *toolError, out *actOut) string {
 type errorOnlyOut struct {
 	Error *errorOut `json:"error"`
 	resultText
+	// For launch: the windows that opened while it waited, none of them known to be the launch's.
+	NewWindows []newWindowOut `json:"new_windows,omitempty"`
 }
 
 // simpleError reports a failure of a tool other than act.
 func simpleError(err error) *mcp.CallToolResult {
 	te := asToolError(err)
-	out := &errorOnlyOut{Error: &errorOut{Code: te.Code, Message: te.Message}, resultText: resultText{Hint: te.Hint}}
+	out := &errorOnlyOut{Error: &errorOut{Code: te.Code, Message: te.Message}, resultText: resultText{Hint: te.Hint}, NewWindows: te.newWindows}
 	res := newResult(out, out.resultText, nil, errorLine(te))
 	res.IsError = true
 	return res

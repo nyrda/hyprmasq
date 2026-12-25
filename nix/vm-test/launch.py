@@ -27,10 +27,18 @@ with subtest("launching applications on a hidden workspace"):
     assert child["workspace"]["name"] == direct["workspace"]["name"] == "hm-launch", (child, direct)
     assert snapshot() == before_focus
     screenshot(direct["address"], "launched")
-    status, output = machine.execute(
-        "su - alice -c " + shlex.quote(f"{ipc} hyprmasq-launch --timeout 2 -- true 2>&1")
-    )
-    assert status == 1 and "no window" in output, (status, output)
+    # Once the command and every process it started have exited, no window can come, and the launch ends with the
+    # command's exit status. One whose process goes on without a window runs out its timeout.
+    for command, exit_status in [("true", 0), ("no-such-program", 127), ("sh -c '(sleep 1; true) & exit 3'", 3)]:
+        began = time.monotonic()
+        status, output = machine.execute("su - alice -c " + shlex.quote(f"{ipc} hyprmasq-launch -- {command} 2>&1"))
+        assert status == 1 and f"exited with status {exit_status}, and no window" in output, (status, output)
+        assert time.monotonic() - began < 15, (command, output)
+    status, output = machine.execute("su - alice -c " + shlex.quote(f"{ipc} hyprmasq-launch --timeout 2 -- sleep 30 2>&1"))
+    assert status == 1 and "no window of the command appeared within 2s" in output, (status, output)
+    # The plugin goes on naming the launches that have ended, also after other launches, but not those that run.
+    ended = json.loads(hypr("-j hyprmasq launched"))["ended"]
+    assert [launch["status"] for launch in ended] == [0, 127, 3], ended
 
     # Children whose environment lacks Hyprland's variables, as a browser's that its launcher script starts without
     # exec and that overwrites its environment: the plugin finds them by their parent, the launched process, and

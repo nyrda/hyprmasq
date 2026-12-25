@@ -502,6 +502,8 @@ type fakeHyprland struct {
 	// the windows of a process that has exited.
 	launches map[int]string
 	exited   map[int]bool
+	// The exit statuses of launched processes that hyprmasq-reaper told the plugin.
+	statuses map[int]int
 	// Called for every launch after it was recorded, without the lock.
 	onLaunch func(workspace, token, line string)
 }
@@ -548,7 +550,7 @@ func newFakeHyprland(t *testing.T) *fakeHyprland {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	f := &fakeHyprland{t: t, socket: filepath.Join(dir, ".socket.sock"), scale: 2, iface: hypr.Interface, waits: map[string]chan struct{}{},
-		environ: map[int]string{}, exe: map[int]string{}, maps: map[int]func() string{}, parents: map[int]int{}, launches: map[int]string{}, exited: map[int]bool{}}
+		environ: map[int]string{}, exe: map[int]string{}, maps: map[int]func() string{}, parents: map[int]int{}, launches: map[int]string{}, exited: map[int]bool{}, statuses: map[int]int{}}
 	l, err := net.Listen("unix", f.socket)
 	if err != nil {
 		t.Fatal(err)
@@ -833,7 +835,18 @@ func (f *fakeHyprland) plugin(words []string) string {
 				windows = append(windows, map[string]string{"address": w.Address, "stableId": w.StableID, "token": token})
 			}
 		}
-		return jsonReply(map[string]any{"ok": true, "windows": windows})
+		ended := []map[string]any{}
+		for pid, token := range f.launches {
+			if !f.exited[pid] {
+				continue
+			}
+			launch := map[string]any{"token": token, "status": nil}
+			if status, ok := f.statuses[pid]; ok {
+				launch["status"] = status
+			}
+			ended = append(ended, launch)
+		}
+		return jsonReply(map[string]any{"ok": true, "windows": windows, "ended": ended})
 	}
 	if words[0] == "cancel" {
 		f.mu.Lock()

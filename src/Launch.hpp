@@ -5,6 +5,7 @@
 #include <hyprland/src/desktop/DesktopTypes.hpp>
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <sys/types.h>
 #include <vector>
@@ -38,6 +39,14 @@ namespace hyprmasq::launch {
     };
     // The mapped windows of launches, in the order Hyprland created them.
     std::vector<SLaunched> windows();
+
+    struct SEnded {
+        std::string        token;
+        std::optional<int> status; // the command's exit status, or 128 plus the signal that ended it, if hyprmasq-reaper told it
+    };
+    // The launches that can open no further window, for a minute after they ended: their process has exited, which under
+    // hyprmasq-reaper is after every process of the command, and none of their windows has yet to map.
+    std::vector<SEnded> ended();
 
     // Puts a window that has not mapped yet silently on the workspace as it maps, floating at the size it asks for, with
     // a tag and a rule, or keeps or moves the placement that an earlier call made. A window that a launch places stays

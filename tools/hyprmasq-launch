@@ -6,7 +6,7 @@
 # The plugin starts COMMAND through Hyprland and opens the windows of the process and its children silently on the named
 # workspace, so neither the focus nor the visible workspace changes, and lists them under a random token; the first one
 # is printed. Applications that hand the request to an instance that is already running open their window from a
-# process outside the launch; the launch then times out.
+# process outside the launch; the launch then fails once the command and every process it started have exited.
 #
 # Needs hyprctl and jq on PATH, and HYPRLAND_INSTANCE_SIGNATURE of the Hyprland to use.
 
@@ -42,12 +42,12 @@ Options:
 
 Needs hyprctl and jq on PATH and HYPRLAND_INSTANCE_SIGNATURE for the compositor.
 The command's windows open without changing the user's focus or workspace.
-Apps that pass requests to an existing instance may time out.
+Apps that pass requests to an existing instance cannot be launched this way.
 
 Exit codes:
   0  A window address, help or version was printed on stdout.
-  1  Launch failed, the compositor reply was invalid or no window appeared
-     in time.
+  1  Launch failed, the compositor reply was invalid, or the command exited
+     without a window or opened none in time.
   2  Invalid arguments. Errors are printed on stderr.
 EOF
 }
@@ -104,22 +104,33 @@ case $reply in "launched pid "*) ;; *)
 esac
 
 deadline=$(($(date +%s) + timeout))
+found=
 while [ "$(date +%s)" -lt "$deadline" ]; do
     if ! reply=$(hyprctl -j hyprmasq launched); then
         echo "hyprmasq-launch: cannot query launched windows: $reply" >&2
         exit 1
     fi
-    if ! address=$(printf '%s\n' "$reply" | jq -rs --arg token "$token" 'if length != 1 or (.[0].windows | type) != "array" then error("expected a windows array") else [.[0].windows[] | select(.token == $token)][0].address // empty end' 2>/dev/null); then
+    # The address of the window, or "ended" and the exit status once no window can come any more, which an older plugin
+    # does not tell.
+    if ! found=$(printf '%s\n' "$reply" | jq -rs --arg token "$token" 'def ours: map(select(.token == $token))[0];
+        if length != 1 or (.[0].windows | type) != "array" then error("expected a windows array")
+        else .[0] | (.windows | ours.address) // (.ended // [] | ours | if . then "ended \(.status // "")" else empty end) end' 2>/dev/null); then
         echo "hyprmasq-launch: invalid JSON from hyprctl hyprmasq launched: $reply" >&2
         exit 1
     fi
-    if [ -n "$address" ]; then
-        echo "$address"
-        exit 0
-    fi
-    sleep 0.1
+    case $found in
+        '') sleep 0.1 ;;
+        "ended "*) break ;;
+        *) echo "$found"; exit 0 ;;
+    esac
 done
 
-echo "hyprmasq-launch: no window of the command appeared within ${timeout}s." >&2
+status=${found#ended}
+if [ -n "$status" ]; then
+    status=${status# }
+    echo "hyprmasq-launch: the command exited${status:+ with status $status}, and no window of it appeared." >&2
+else
+    echo "hyprmasq-launch: no window of the command appeared within ${timeout}s." >&2
+fi
 echo "Applications that pass the request to an instance that is already running cannot be launched this way." >&2
 exit 1

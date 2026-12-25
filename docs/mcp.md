@@ -17,7 +17,7 @@ agent needs once before acting on it, so agents need no further instructions.
 | Tool | Main arguments | What it does |
 | --- | --- | --- |
 | `windows` | `match`, `wait_ms` (0 to 10000) | List the windows, or those whose class or title contains `match`: address, class, title, workspace, visible or hidden, size, whether its app has the [pointer locked](#turning-a-3d-view), and the capabilities each lacks. When it lists exactly one window, it also returns a shot of it. With `wait_ms`, it first waits for a window that is not there yet. |
-| `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, and return its address with a shot. |
+| `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, and return its address with a shot. When the command exits without a window, it fails with [`exited`](#a-command-that-exits) instead of waiting on. |
 | `screenshot` | `window`, `region` | Take a shot of the window now. With `region`, zoom into part of an earlier shot. |
 | `act` | `window`, `shot`, `actions`, `next_page`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
 | `macro` | `window`, `shot`, `events`, `detach`, `deadline_ms` | Schedule input by the clock: keys and buttons that stay down for a time, also across calls, and motion that takes a set time. See [macro](#macro). |
@@ -970,7 +970,8 @@ input is not an error.
 | `cannot_type` | The keymap cannot produce a character. |
 | `unsupported` | The window lacks a capability the batch needs, such as `hold` while the user goes on using it, a paste with line breaks or other control characters would end your copy in an X11 app, or `close` would end or break the window's whole X11 app. |
 | `input_paused` | The plugin paused input: the user held a button or key in a window of the same Wayland connection, their own input or focus ended a button or key that the input held there, or, for an X11 window, the user is in another window of its X server. |
-| `deadline` | The deadline arrived before or while the input was sent, or `launch` found no window within `timeout_ms`. |
+| `deadline` | The deadline arrived before or while the input was sent, or `launch` found no window within `timeout_ms`, while the command still ran. |
+| `exited` | The command of `launch` and every process it started have exited without opening a window. See [A command that exits](#a-command-that-exits). |
 | `busy` | A [macro](#macro) keeps the window's input, or that of its app, to itself. Nothing was sent. |
 | `cancelled` | The server is shutting down, or the call was cancelled. |
 | `unconfirmed`, `connect_failed`, `no_devices` | The sender could not deliver or confirm the input. |
@@ -981,6 +982,27 @@ input is not an error.
 
 `no_redraw` and `timeout` are not errors: they are wait outcomes, returned
 with a shot and a hint.
+
+### A command that exits
+
+`launch` waits for a window for as long as any process of the command runs,
+up to `timeout_ms`. An application whose launcher forks it away and exits is
+still found. Once the last process has exited, no window of the launch can
+come any more, and `launch` fails with `exited` and the command's exit
+status:
+
+- **The command failed:** the result comes at once. Status 127 usually means
+  that a program was not found on Hyprland's `PATH`.
+- **It exited with 0, or the status is not known:** it may have handed over to
+  an instance that is already running, as `firefox` and `chromium` do while
+  they are open. `launch` then waits up to a second more, and ends as soon as a
+  window opens.
+
+A window that opened since the launch and belongs to no other launch comes in
+`new_windows` and is named in the hint. It is only a guess: the user may have
+opened it. It opens where Hyprland puts it, not on the launch's workspace.
+
+With a plugin from before this, `launch` waits for `timeout_ms`.
 
 ## Several agents at once
 

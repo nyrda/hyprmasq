@@ -436,14 +436,25 @@ type LaunchedWindow struct {
 	Token    string `json:"token"`
 }
 
-// Launched lists the mapped windows of launches, which the plugin found by the launched process among the parents of
-// their process.
-func (c *Client) Launched(ctx context.Context) ([]LaunchedWindow, error) {
-	var r struct {
-		Windows []LaunchedWindow `json:"windows"`
-	}
+// EndedLaunch is a launch that can open no further window, since all of its processes have exited.
+type EndedLaunch struct {
+	Token string `json:"token"`
+	// The command's exit status, or 128 plus the number of the signal that ended it, or nil when the plugin does not
+	// know it.
+	Status *int `json:"status"`
+}
+
+// Launches are the mapped windows of launches, which the plugin found by the launched process among the parents of
+// their process, and the launches that have ended within the last minute. An older plugin names none as ended.
+type Launches struct {
+	Windows []LaunchedWindow `json:"windows"`
+	Ended   []EndedLaunch    `json:"ended"`
+}
+
+func (c *Client) Launched(ctx context.Context) (Launches, error) {
+	var r Launches
 	err := c.Plugin(ctx, "launched", &r)
-	return r.Windows, err
+	return r, err
 }
 
 // EisOpen opens the window's input socket, or returns the one that is open.

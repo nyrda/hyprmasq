@@ -17,6 +17,11 @@ const (
 	// A new window settles once it has not drawn for this long.
 	launchQuietMs   = 300
 	launchSettleMax = 5 * time.Second
+	// How long launch waits for a window once its command has exited with success, since a running instance that the
+	// command handed over to opens its window by itself. After the command's exit, the windows of Firefox, Chromium, foot
+	// and GNOME Text Editor mapped within 84 ms, and within 509 ms with two busy loops per core (2026-12-25). All of
+	// these commands exited with 0, so launch does not wait after a failure.
+	launchLinger = time.Second
 )
 
 type launchArgs struct {
@@ -116,6 +121,10 @@ func (s *Server) launchTool(ctx context.Context, c *call) *mcp.CallToolResult {
 	p.set("waiting for the first window")
 	window, after, err := s.findLaunched(ctx, before, token, start.Add(timeout))
 	if err != nil {
+		var ended *launchEnded
+		if errors.As(err, &ended) {
+			return simpleError(s.launchEndedError(ctx, args.Command[0], ended, before))
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return simpleError(&toolError{Code: "deadline", Message: fmt.Sprintf("no window of %s appeared within %d ms", args.Command[0], timeoutMs),
 				Hint: "The command may still be starting, or it handed the request to an instance that is already running, which opens the window elsewhere. Call windows, or launch with an option for a separate instance."})
@@ -224,7 +233,42 @@ type launchOut struct {
 	NewWindows []newWindowOut `json:"new_windows"`
 }
 
-// findLaunched polls the windows until one that was not there before carries the token.
+// launchEnded is the error of findLaunched when every process of the launch has exited and none has opened a window.
+type launchEnded struct {
+	status *int
+	// The windows that opened since the launch and belong to none.
+	others []hypr.Window
+}
+
+func (e *launchEnded) Error() string { return "the launched command exited without opening a window" }
+
+// launchEndedError tells the agent that its command has ended, with what is known of why, and what to do next. A window
+// that opened meanwhile is only ever a guess: the user, or another agent, may have opened it.
+func (s *Server) launchEndedError(ctx context.Context, command string, ended *launchEnded, before []hypr.Window) *toolError {
+	te := &toolError{Code: "exited", Message: command + " exited without opening a window"}
+	if ended.status != nil {
+		te.Message = fmt.Sprintf("%s exited with status %d without opening a window", command, *ended.status)
+	}
+	const separate = "for a window of your own, launch with an option for a separate instance, such as a profile of its own"
+	failed := ended.status != nil && *ended.status != 0
+	switch {
+	case failed && *ended.status == 127:
+		te.Hint = "Status 127 usually means that a program was not found. The command runs with Hyprland's PATH, not with your shell's: check the name, or give the full path."
+	case failed:
+		te.Hint = "Run the command in your shell to see its error."
+	case len(ended.others) == 0:
+		te.Hint = "It may have handed over to an instance that is already running, also to a window that was open before, or to a service, whose window can still open: call windows with match and wait_ms to find it. Or, " + separate + "."
+	}
+	if te.newWindows = s.newWindows(ctx, before, ended.others, "", 0, ""); len(te.newWindows) > 0 {
+		te.Hint = joinHints(te.Hint, fmt.Sprintf("Opened meanwhile: %s. A running instance that the command handed over to may have opened it, or the user did: take a screenshot before you act in it. Or, %s.",
+			newWindowsText(te.newWindows), separate))
+	}
+	return te
+}
+
+// findLaunched waits until a window that was not there before carries the token. It returns a *launchEnded once the
+// plugin says that the launch can open no window any more: at once when the command failed or another window has opened
+// since the launch, and otherwise when one opens or launchLinger has passed.
 func (s *Server) findLaunched(ctx context.Context, before []hypr.Window, token string, until time.Time) (hypr.Window, []hypr.Window, error) {
 	known := map[string]bool{}
 	for _, w := range before {
@@ -232,34 +276,80 @@ func (s *Server) findLaunched(ctx context.Context, before []hypr.Window, token s
 	}
 	ctx, cancel := context.WithDeadline(ctx, until)
 	defer cancel()
+	maps := s.watchMaps(ctx, false)
+	defer maps.close()
+	var ended *launchEnded
+	var lingerUntil time.Time
 	for {
-		launched, err := s.hypr.Launched(ctx)
+		lingered := ended != nil && !time.Now().Before(lingerUntil)
+		// The windows before the launches, so that the plugin has told the launch of every listed window that has one.
+		clients, err := s.listWindows(ctx)
+		var launched hypr.Launches
+		if err == nil {
+			launched, err = s.hypr.Launched(ctx)
+		}
 		if err != nil {
-			return hypr.Window{}, nil, err
+			return hypr.Window{}, nil, endedOr(ended, err)
 		}
-		// The address and the stable id, since the window may close between the two requests and leave its address to
+		// By the address and the stable id, since a window may close between the two requests and leave its address to
 		// another window.
-		ours := map[string]bool{}
-		for _, w := range launched {
-			if w.Token == token {
-				ours[windowKey(hypr.Window{Address: w.Address, StableID: w.StableID})] = true
+		tokens := map[string]string{}
+		for _, w := range launched.Windows {
+			tokens[windowKey(hypr.Window{Address: w.Address, StableID: w.StableID})] = w.Token
+		}
+		var others []hypr.Window
+		for _, w := range clients {
+			switch of, launch := tokens[windowKey(w)]; {
+			case known[windowKey(w)]:
+			case of == token:
+				return w, clients, nil
+			case !launch:
+				others = append(others, w)
 			}
 		}
-		if len(ours) > 0 {
-			clients, err := s.listWindows(ctx)
+		if i := slices.IndexFunc(launched.Ended, func(l hypr.EndedLaunch) bool { return l.Token == token }); i >= 0 && ended == nil {
+			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now()
+			if ended.status == nil || *ended.status == 0 {
+				lingerUntil = lingerUntil.Add(launchLinger)
+			} else {
+				lingered = true
+			}
+		}
+		// A window of the launch that mapped between the two requests is in the next list.
+		ours := slices.ContainsFunc(launched.Windows, func(w hypr.LaunchedWindow) bool { return w.Token == token })
+		if ended != nil && len(others) > 0 {
+			// A window of another launch that closed between the two requests has no token. One that is still open had
+			// none.
+			still, err := s.listWindows(ctx)
 			if err != nil {
-				return hypr.Window{}, nil, err
+				return hypr.Window{}, nil, endedOr(ended, err)
 			}
-			for _, w := range clients {
-				if ours[windowKey(w)] && !known[windowKey(w)] {
-					return w, clients, nil
-				}
-			}
+			others = slices.DeleteFunc(others, func(w hypr.Window) bool {
+				return !slices.ContainsFunc(still, func(o hypr.Window) bool { return windowKey(o) == windowKey(w) })
+			})
 		}
-		select {
-		case <-ctx.Done():
-			return hypr.Window{}, nil, ctx.Err()
-		case <-time.After(launchPoll):
+		if ended != nil && !ours && (lingered || len(others) > 0) {
+			ended.others = others
+			return hypr.Window{}, nil, ended
+		}
+		// A window's event ends the wait at once. That the launch has ended comes with no event, so until then the plugin
+		// is asked every launchPoll.
+		next := time.Now().Add(launchPoll)
+		if ended != nil && !ours {
+			next = lingerUntil
+		}
+		maps.next(ctx, next)
+		if err := ctx.Err(); err != nil {
+			return hypr.Window{}, nil, endedOr(ended, err)
 		}
 	}
+}
+
+// endedOr is what findLaunched fails with when a request or its wait did: the launch's end, if that is known, in place
+// of the deadline.
+func endedOr(ended *launchEnded, err error) error {
+	if ended != nil && errors.Is(err, context.DeadlineExceeded) {
+		return ended
+	}
+	return err
 }
