@@ -651,7 +651,8 @@ its time.
 
 `nix/text-probe.py` shows a text field in GTK 3, GTK 4 or Qt 6 on Wayland, or in Tk on X11, and `guest/text-server.py`
 serves `guest/text.html` with one to Chromium and Firefox. Both log the length of the text at each character with its
-time, and the text once it rests. They can take a time for each character, and show nothing of the text.
+time, and the text once it rests. They can take a time for each character, and show nothing of the text. In the VM, which
+draws in software, only the plain fields of GTK and Qt have to be fast.
 
 | Subtest | Checks |
 | --- | --- |
