@@ -104,7 +104,7 @@ func TestShotBaseline(t *testing.T) {
 		{"", 10, state("", 50), 10, ""},
 		{"", 10, state("", 4), 4, ""},
 	} {
-		if got := shotBaseline(&shot{SocketID: c.shotSocket, Commits: c.shotCommits}, c.state); got != (baseline{c.want, c.wantSocketID}) {
+		if got := shotBaseline(&shot{SocketID: c.shotSocket, Commits: c.shotCommits}, c.state); got != (baseline{commits: c.want, socket: c.wantSocketID}) {
 			t.Errorf("shot %d of %q, now %d of %q: %+v", c.shotCommits, c.shotSocket, *c.state.Commits, deref(c.state.SocketID), got)
 		}
 	}

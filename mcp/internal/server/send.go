@@ -103,6 +103,8 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	// while the batch runs and the window redraws.
 	before, read := cur.Lease, time.Now()
 	s.renewLease(sendCtx, r.window, cur.Capabilities)
+	// From here on, a window that maps or a target that closes can be the input's doing.
+	s.startOutcome(r)
 	out, err = s.runBatch(clientCtx, sendCtx, r, steps, sh, cur, locale)
 	if out.Delivery == "none" && cur.Capabilities.Lease {
 		s.restoreLease(clientCtx, r.window, before, read)
@@ -169,6 +171,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 	left := time.Until(inputBy)
 	steps = s.keysSooner(r.pid, st, steps)
 	base := currentBaseline(st)
+	last := r.lastInput()
 	held := -1        // the sync where the batch stopped for a popup that its press would only close
 	var pasted uint64 // the serial of the text of the last paste
 	var unread []int
@@ -201,6 +204,9 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		}
 		base = s.answerClick(runCtx, r.window, base, steps[step+1:], inputBy, most)
 		s.settleKeys(runCtx, r.pid, st, steps[step], since)
+		if steps[step].Batch == last {
+			out.lastBase = s.baseAtSend(runCtx, r, steps[step], since, base)
+		}
 		if !press {
 			return "", true
 		}
@@ -381,15 +387,15 @@ func pausesFrom(steps []inputStep, reply senderReply) int {
 func (s *Server) answerClick(ctx context.Context, window string, base baseline, rest []inputStep, inputBy time.Time, most time.Duration) baseline {
 	limit := min(most, time.Until(inputBy)-sendTime(rest)).Milliseconds()
 	if limit < 1 || ctx.Err() != nil {
-		return base
+		return base.unsettled()
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(limit)*time.Millisecond)
 	defer cancel()
 	reply, err := s.wait(ctx, window, hypr.WaitArgs{Since: base.commits, ExpectMs: int(min(answerExpectMs, limit)), QuietMs: answerQuietMs, DeadlineMs: int(limit), ID: s.waitID()})
 	if err != nil || (base.socket != "" && deref(reply.SocketID) != base.socket) {
-		return base
+		return base.unsettled()
 	}
-	return baseline{reply.Commits, base.socket}
+	return baseline{commits: reply.Commits, socket: base.socket, settled: reply.Ended == "quiet"}
 }
 
 // watchGeometry stops the sender when the window is resized or replaced while the batch runs, since the coordinates

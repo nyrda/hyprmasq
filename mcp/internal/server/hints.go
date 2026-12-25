@@ -84,7 +84,7 @@ func waitHint(w *waitOut, batch []action, shotID string, actions *actionsOut, sh
 			return "The keys may have gone to another widget or had no visible effect" + laterWindow(batch) + ". " + look + " before repeating them."
 		case "move":
 			if !opensWindows(batch) {
-				return "The pointer motion had no visible effect. Use wait.expect_change false for hover that may change nothing."
+				return "The pointer motion had no visible effect. Use expect [\"nothing\"] for hover that may change nothing."
 			}
 			// The batch has other input before the motion, such as a click.
 			fallthrough
@@ -188,7 +188,7 @@ func resizingHint(s *shotOut) string {
 	if s == nil || !s.Resizing {
 		return ""
 	}
-	return fmt.Sprintf("Shot %s shows an older frame, since the window had not yet redrawn at its new size, so act takes no coordinates from it. To wait for the redraw, act with no actions and wait.expect_change false, and read the coordinates from the shot it returns; if the window does not redraw, use the keyboard or tell the user.", s.ID)
+	return fmt.Sprintf("Shot %s shows an older frame, since the window had not yet redrawn at its new size, so act takes no coordinates from it. To wait for the redraw, act with no actions and expect [\"nothing\"], and read the coordinates from the shot it returns; if the window does not redraw, use the keyboard or tell the user.", s.ID)
 }
 
 // starvedHint explains a shot of a starved window that did not draw before the capture, or "".

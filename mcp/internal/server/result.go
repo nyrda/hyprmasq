@@ -97,6 +97,10 @@ type actionsOut struct {
 	heldPress bool
 	// Present only when no paste of the app read the text of these paste actions within 3 s of their Shift+Insert.
 	UnreadPastes []int `json:"unread_pastes,omitempty"`
+	// The window's counter right before the last action went out, for telling its answer from a redraw that belongs to
+	// earlier input. It is settled only when the window had gone quiet by then, and otherwise such a redraw may still
+	// come after the last action. See lastInputDrew.
+	lastBase baseline
 	// Why characters typed through Compose may have arrived as others, for the hint.
 	composeNote string
 	// Present only when the window's app made a copy, through this act's input or after the session's last act on the
@@ -159,6 +163,8 @@ type waitOut struct {
 	expectMs int
 	// The deadline left no time for the wait, so it did not run.
 	skipped bool
+	// The window that ended the wait had closed again by the end of the call.
+	gone bool
 	// The wait followed the events of a macro call, which took time of their own before it: the summary says what
 	// the wait's time is counted from.
 	afterEvents bool
@@ -246,6 +252,8 @@ type newWindowOut struct {
 	workspaceID int
 	// It came from the target, as the plugin found it, or belongs to a launch by this server.
 	fromTarget bool
+	// The target's input opened it, for expect: the source that the plugin found decides, and the launch only without one.
+	opened bool
 	// For a late window: when this call claimed it.
 	claimed time.Time
 }
@@ -294,10 +302,12 @@ func oneImage(png []byte) [][]byte {
 type actOut struct {
 	Error *errorOut `json:"error,omitempty"`
 	resultText
-	Actions      *actionsOut `json:"actions,omitempty"`
-	Wait         *waitOut    `json:"wait,omitempty"`
-	Shot         *shotOut    `json:"shot,omitempty"`
-	CaptureError *errorOut   `json:"capture_error,omitempty"`
+	Actions *actionsOut `json:"actions,omitempty"`
+	Wait    *waitOut    `json:"wait,omitempty"`
+	// Present only when the call listed what it expected of input that was delivered: whether that came. See expect.go.
+	Expected     *expectedOut `json:"expected,omitempty"`
+	Shot         *shotOut     `json:"shot,omitempty"`
+	CaptureError *errorOut    `json:"capture_error,omitempty"`
 	// The window closed during the call: its wait ended so, or it closed after the wait.
 	WindowClosed bool `json:"window_closed,omitempty"`
 	// For a window that closed, the window it came from, if that is still open.

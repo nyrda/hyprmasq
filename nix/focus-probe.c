@@ -527,7 +527,7 @@ enum opening {
     OPEN_HANDLER_STALE
 };
 
-static struct window  opened[16];
+static struct window  opened[32]; // for all that the tests of one probe open, as no entry is used twice
 static int            opened_count, foreign_count, late_timer = -1, close_timer = -1;
 static struct window *late_from, *closing; // closing: the toplevel that close_timer closes
 static const char*    late_kind;

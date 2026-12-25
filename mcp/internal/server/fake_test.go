@@ -643,6 +643,7 @@ func (f *fakeHyprland) removeWindow(address string) {
 	for i, w := range f.windows {
 		if w.Address == address {
 			f.windows = append(f.windows[:i], f.windows[i+1:]...)
+			f.postLocked("closewindow", strings.TrimPrefix(address, "0x"))
 			return
 		}
 	}

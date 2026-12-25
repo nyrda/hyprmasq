@@ -144,7 +144,7 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 	tail := tailSteps(r.batch, k, c.sh)
 
 	c.p.set("waiting for the window to settle")
-	wait, err := s.waitForWindow(ctx, r, currentBaseline(cur), dragBaseline(cur), inputBy.Add(-sendTime(tail)-splitCaptureBudget))
+	wait, err := s.waitForOutcome(ctx, r, currentBaseline(cur), dragBaseline(cur), inputBy.Add(-sendTime(tail)-splitCaptureBudget))
 	if err != nil {
 		unsent("the wait for the actions before it failed")
 		return withError(s.finish(ctx, r, out, st, c.end, c.region, applied, c.before), asToolError(err), out, r.batch)
@@ -237,7 +237,7 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 	if pageWait != nil {
 		wait = pageWait
 	} else {
-		wait, err = s.waitForWindow(ctx, r, currentBaseline(cur), dragBaseline(st), c.sendBy)
+		wait, err = s.waitForWindow(ctx, r.lastWait(), currentBaseline(cur), dragBaseline(st), c.sendBy)
 	}
 	if err != nil {
 		return withError(s.finish(ctx, r, out, st, c.end, c.region, true, c.before), asToolError(err), out, r.batch)
@@ -252,7 +252,7 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 // before the input.
 func (s *Server) holdsScrollBack(ctx context.Context, r *actRequest, wait *waitOut, st hypr.State, before []hypr.Window) string {
 	switch wait.Ended {
-	case "quiet":
+	case "quiet", "outcome":
 	case "no_redraw":
 		return "the actions before it drew nothing, so they may have missed"
 	default:
@@ -266,6 +266,12 @@ func (s *Server) holdsScrollBack(ctx context.Context, r *actRequest, wait *waitO
 		if w.fromTarget {
 			return fmt.Sprintf("the actions before it opened window %s", w.Window)
 		}
+	}
+	if wait.Ended == "outcome" {
+		if w := findWindow(after, r.window); w != nil && w.StableID == st.StableID {
+			return "a window that the actions before it opened has closed again"
+		}
+		return "the window closed after the actions before it"
 	}
 	return ""
 }

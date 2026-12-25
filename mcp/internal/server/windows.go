@@ -103,7 +103,7 @@ func (s *Server) newWindows(ctx context.Context, before, after []hypr.Window, ta
 		token := launched[windowKey(w)]
 		windows = append(windows, newWindowOut{Window: w.Address, StableID: w.StableID, Class: w.Class, Title: w.Title, PID: w.PID,
 			SamePID: targetPID > 0 && w.PID == targetPID, Launched: token != "", Workspace: w.Workspace.Name, workspaceID: w.Workspace.ID,
-			fromTarget: token != "" && token == targetLaunch})
+			fromTarget: token != "" && token == targetLaunch, opened: token != "" && token == targetLaunch})
 	}
 	if len(windows) == 0 {
 		return windows
@@ -118,7 +118,8 @@ func (s *Server) newWindows(ctx context.Context, before, after []hypr.Window, ta
 			w.Source, w.Placed, w.NotPlaced = st.Source.Window, st.Source.Placed, st.Source.Reason
 			// A window that the plugin found the user's own input to have opened is theirs, also when it came from the
 			// target.
-			w.fromTarget = w.fromTarget || (st.Source.Window == target && st.Source.Reason != "user_input")
+			byTarget := st.Source.Window == target && st.Source.Reason != "user_input"
+			w.fromTarget, w.opened = w.fromTarget || byTarget, byTarget
 		}
 		// Besides the source, only a launch of the target's tells: the process says too little, since xwayland-satellite
 		// hosts every X11 app of its server in one, and another launch of this server is another app.
@@ -301,6 +302,8 @@ type mapWatch struct {
 	events, live <-chan hypr.Event
 	stop         context.CancelFunc
 	titles       bool
+	// Also when a window has closed.
+	closes bool
 }
 
 // watchMaps subscribes to Hyprland's events. A caller subscribes before it lists the windows, so that no window maps
@@ -337,7 +340,7 @@ func (m *mapWatch) next(ctx context.Context, until time.Time) bool {
 				// Events may have been lost, so the windows are listed again, and from now on every windowsPoll.
 				m.live = nil
 				return true
-			case e.Name == "openwindow", m.titles && e.Name == "windowtitlev2":
+			case e.Name == "openwindow", m.closes && e.Name == "closewindow", m.titles && e.Name == "windowtitlev2":
 				return true
 			}
 		}

@@ -293,13 +293,13 @@ Read each result's summary, and its hint when it has one, before the next call.`
 var actDescription = `Act, wait for redraw, show changes. Drive only windows the user named or you launched, and ask the user before anything irreversible: sending, deleting, buying, submitting.
 To record motion, set record "video" once. It samples the window during each act, including key holds, pauses and waits. Gaps between calls are omitted. record "stop" saves the MP4 and returns its path.
 Use pixels of a full shot or a zoom from screenshot region, whose own pixels act takes without conversion. Pass window only without a shot, which identifies it.
-Use compact action arrays: [x,y] clicks, [x,y,"right"], [x,y,"left",2], ["move",x,y], ["path",points,curve], ["scroll",x,y,dy,unit], ["type",text], ["paste",text], ["key",keys,repeat], ["hold",keys,ms], ["pause",ms]. keys: "right" or ["ctrl","l"], repeat optional.
-path presses once, follows [[x,y],...] and releases. Two points make a drag. curve "line" (default) joins points directly. "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse. button "none" moves without pressing.
-Changes from "shot" or your last shot come as zooms with boxes. "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5. A full shot may come instead, saying why. capture "window" asks for one.
+Actions are arrays: [x,y] clicks, [x,y,"right"], [x,y,"left",2], ["move",x,y], ["path",points,curve], ["scroll",x,y,dy,unit], ["type",text], ["paste",text], ["key",keys,repeat], ["hold",keys,ms], ["pause",ms]. keys: "right" or ["ctrl","l"].
+path presses once, follows [[x,y],...] and releases. Two points make a drag. curve "line" (default) is straight. "spline" passes through every point but curves between them, so for a precise trace give points close together, and use line where the target bends sharply or the points are sparse. button "none" moves without pressing.
+Changes from "shot" or your last shot come as zooms. "shot s7 = s5 + 2 changes" has s5's pixels, so keep reading coordinates from s5. capture "window" asks for a full shot.
+Give expect only if the input opens a window ("window") or closes this one ("closes"); never split a batch for it.
 Batch only targets visible in the shot. Known keys may follow, but get a new shot before clicking a new menu, dialog or page.
 A hold, a drag path, clicks with modifiers, and chords holding a non-modifier key while pressing the next need the hold capability (for drag-and-drop also dnd).
-type uses the active keymap; a line break presses Enter and a tab presses Tab, so for a new line in a chat or form use shift+enter.
-paste inserts long text at once; its line breaks and tabs stay text.
+type uses the active keymap; a line break presses Enter and a tab presses Tab, so for a new line in a chat or form use shift+enter, or paste, where they stay text.
 Never repeat input whose delivery is partial or uncertain, or from a call that timed out, before seeing a fresh shot.
 Example: {"shot":"s4","actions":[[412,88],["type","hello"],["key","enter"]]}`
 
@@ -402,7 +402,7 @@ var actionsDescription = "Run in order. An empty list waits for a change since t
 func actSchema(grace time.Duration) json.RawMessage {
 	watch := ""
 	if grace > 0 {
-		watch = fmt.Sprintf("After a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled. ", grace.Milliseconds())
+		watch = fmt.Sprintf("After a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled, unless expect makes that needless. ", grace.Milliseconds())
 	}
 	settle, _ := json.Marshal("act returns once the window has drawn the result and has settled, also for a page, a mail or a dialog that loads. " + watch +
 		"Settled does not mean that loading finished: if the shot still shows loading, act again with no actions, which returns once the window has changed and settled.")
@@ -411,8 +411,8 @@ func actSchema(grace time.Duration) json.RawMessage {
 		"shot":      json.RawMessage(`{"type":"string","description":"Identifies the window and the shot the coordinates were read from, such as s4. Required if any action has coordinates."}`),
 		"next_page": json.RawMessage(`{"type":"object","description":"Measure a page scroll with overlap, optionally after edits to the current view. Ordinary notch scrolling is quicker for short moves. Put this in the same call as visible edits when continuing through a long page. The point must be on scrolling background, away from controls. x and y are pixels of the act's shot, as the actions' are, or of the shot named here.","properties":{"x":{"type":"number"},"y":{"type":"number"},"direction":{"type":"string","enum":["down","up"],"default":"down"},"shot":{"type":"string","description":"The shot that x and y were read from, when it is not the act's shot: after a click in a zoom, the full shot, whose scrolling background the zoom leaves out."}},"required":["x","y"],"additionalProperties":false}`),
 		"actions":   json.RawMessage(fmt.Sprintf(`{"type":"array","items":%s,"default":[],"description":%q}`, actionSchema, actionsDescription)),
+		"expect":    expectSchema,
 		"wait": json.RawMessage(`{"type":"object","description":` + string(settle) + `,"properties":{
-		"expect_change":{"type":"boolean","default":true,"description":"Wait for a redraw first. False for input that may change nothing on screen."},
 		"expect_ms":{"type":"integer","minimum":1,"maximum":29000,"default":1000,"description":"How long to wait for the first redraw, at most deadline_ms minus 1000."}},"additionalProperties":false}`),
 		"capture":     json.RawMessage(captureSchema),
 		"deadline_ms": deadlineSchema,
@@ -425,6 +425,14 @@ var (
 	recordSchema  = json.RawMessage(`{"type":"string","enum":["slides","video","stop"],"description":"Record a demo when asked to show or prove a change in a recording, as for a pull request. slides or video starts before this call's input and records every later act of this session: slides a still of each act's input and result, video each act at real speed. stop ends once this call's result is captured and returns the video's path."}`)
 	captionSchema = json.RawMessage(fmt.Sprintf(`{"type":"string","maxLength":%d,"description":"With a recording: a short line about this step, shown from this call on until the next caption. Ignored without a recording."}`, captionMax))
 )
+
+// expectSchema names outcomes and no durations: Claude's models set those far too long, see actSchema. It asks for expect
+// only around windows, as act's description does: asked for one with every call, Opus 5.6 split its batches so that each
+// act had one outcome, which cost more rounds than leaving out the watch saved.
+var expectSchema = json.RawMessage(`{"type":"array","items":{"type":"string","enum":["window","closes","here","nothing"]},"description":"Only for actions that open a separate window or close this one: act then returns as soon as that has happened, and tells you when it did not. Otherwise leave it out, and do not split a batch for it. ` +
+	`window: a separate window opens, such as a dialog of a desktop app or a file chooser. Without here or nothing, act waits up to 3 s for it. closes: this window closes, as a dialog does on OK. ` +
+	`List both when either may happen, and add here when the actions may only change this window, as a button that opens a dialog inside it. ` +
+	`here or nothing alone, for a redraw of this window or no visible change, can leave out the watch for a late redraw or window, and nothing waits for no redraw."}`)
 
 // captureSchema names the limits of capture "changes", so that an agent knows when a full shot comes.
 var captureSchema = fmt.Sprintf(`{"description":"\"changes\": what changed since the shot, or your last shot, as a zoom shot into each changed region with a margin of %d px, nearby regions joined into at most %d; a full shot instead without an earlier shot, after a resize, for changes over %d%% of the window or too scattered to join, or after %d changes shots in a row, each compared with the one before. Tiny changes, such as a blinking caret, are left out and counted. \"window\" for a full overview shot, such as when you no longer have the earlier one, \"none\", or a region {shot,x,y,width,height} in pixels of an earlier shot.","anyOf":[{"type":"string","enum":["changes","window","none"]},%s],"default":"changes"}`,

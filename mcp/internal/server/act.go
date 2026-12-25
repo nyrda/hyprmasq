@@ -26,6 +26,7 @@ type actArgs struct {
 	Shot       string            `json:"shot"`
 	Actions    []json.RawMessage `json:"actions"`
 	NextPage   json.RawMessage   `json:"next_page"`
+	Expect     json.RawMessage   `json:"expect"`
 	Wait       json.RawMessage   `json:"wait"`
 	Capture    json.RawMessage   `json:"capture"`
 	DeadlineMs *int              `json:"deadline_ms"`
@@ -46,8 +47,15 @@ type actRequest struct {
 	shotID       string
 	batch        []action
 	expectChange bool
-	expectMs     int
-	quietMs      int
+	// What the agent expects its input to do, and the watch for a window or a close among it, or nil. See expect.go.
+	expect  expected
+	outcome *outcomeWatch
+	// The agent expects nothing that shows, so the call's last wait needs no redraw, see lastWait.
+	noRedraw bool
+	// The window drew the answer to the call's last action, and not only to one before it, see lastInputDrew.
+	lastDrawn bool
+	expectMs  int
+	quietMs   int
 	// The view after the wait is not one that the call returns, but one that a step of a page scroll measures and takes
 	// again when the window drew after it, see holdsForBusy.
 	passing bool
@@ -166,6 +174,9 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 			r.pageShotID = next.Shot
 		}
 	}
+	if r.expect, err = parseExpect(args.Expect); err != nil {
+		return nil, total, err
+	}
 	w := &waitArgs{}
 	if len(args.Wait) > 0 && string(args.Wait) != "null" {
 		if err := decodeStrict(args.Wait, w, "wait"); err != nil {
@@ -188,6 +199,7 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 	if r.record != "" && len(r.batch) == 0 {
 		r.expectChange = false
 	}
+	r.noRedraw = r.expect.has(expectNothing) && w.ExpectChange == nil
 	if w.ExpectChange != nil {
 		r.expectChange = *w.ExpectChange
 	}
@@ -424,6 +436,8 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	// The call waited for the last event of a macro that runs.
 	joined := false
 	if len(r.batch) > 0 {
+		r.outcome = s.newOutcomeWatch(callCtx, r, st.StableID, before)
+		defer r.outcome.end()
 		var locale targetLocale
 		if batchTypes(r.batch) {
 			locale = s.windowLocale(before, r.window, st.StableID)
@@ -542,7 +556,8 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	if wait == nil && waitErr == nil {
 		// The time that a short wait took before the usual one counts as waited.
 		tried := time.Since(began)
-		if wait, waitErr = s.waitForWindow(ctx, r, base, drags, sendBy); waitErr == nil {
+		if wait, waitErr = s.waitForOutcome(ctx, r.lastWait(), base, drags, sendBy); waitErr == nil {
+			r.lastDrawn = s.lastInputDrew(ctx, r, out.Actions, wait)
 			wait.ElapsedMs += int(tried.Milliseconds())
 			s.noteDrawing(r, st, wait)
 		}
@@ -624,7 +639,8 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	defer cancel()
 
 	watch := waited.Add(s.graceLeft(r, out))
-	watched := applied && opensWindows(r.batch) && out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
+	watches := opensWindows(r.batch) || r.expect.watches()
+	watched := applied && watches && out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
 	closed := watched && s.watchForRedraw(ctx, capCtx, r, out.Wait, st.Capabilities, watch, end)
 	r.rec.finishing()
 	closed = closed || out.Wait != nil && out.Wait.Ended == "window_closed"
@@ -726,9 +742,18 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	// is followed by a grace period, which the capture and the lease use too: input that can open a window.
 	// A game that keeps drawing got a short wait so that its steps are quick, and has the pointer still: a window that
 	// it opens later comes with the next result.
-	if applied && !cancelled && opensWindows(r.batch) && (out.Wait == nil || out.Wait.Ended != "steady") {
-		s.newWindowGrace(ctx, watch, end.Add(-newWindowListing))
+	// The grace ends as soon as an outcome that the call expects has come. A call that expects a window keeps the time for
+	// its shot.
+	latest := end.Add(-newWindowListing)
+	if r.expect.has(expectWindow) {
+		latest = end.Add(-captureReserve)
 	}
+	expectedClose := closed && r.expect.has(expectCloses)
+	if applied && !cancelled && watches && !expectedClose && (out.Wait == nil || out.Wait.Ended != "steady") {
+		s.newWindowGrace(r.outcome.context(ctx), watch, latest)
+	}
+	// The list decides which windows came. One that maps after it is the next result's.
+	r.outcome.end()
 	after, err := s.listWindows(capCtx)
 	if err == nil && !closed {
 		if w := findWindow(after, r.window); w == nil || w.StableID != st.StableID {
@@ -764,7 +789,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 				late = s.claimLate(capCtx, after)
 			}
 		}
-		if applied && !cancelled && opensWindows(r.batch) {
+		if applied && !cancelled && watches {
 			s.watchOpener(r.window, st.StableID, windowPID(before, r.window), after)
 		}
 	}
@@ -808,6 +833,12 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		out.Actions.Copied = s.copied(ctx, r, st.StableID)
 	}
 
+	if applied && !cancelled && out.Actions != nil && out.Actions.Delivery == "complete" {
+		out.Expected = r.expect.result(out, r.outcome, err == nil)
+		if out.Wait != nil && out.Expected != nil {
+			out.Wait.gone = out.Expected.gone
+		}
+	}
 	out.Summary = summaryLine(out, r.batch)
 	// The hints speak of the input that went out, without scrolls held back.
 	sent := r.batch

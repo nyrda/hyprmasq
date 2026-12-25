@@ -41,10 +41,11 @@ with subtest("hyprmasq-mcp introduces itself and its tools"):
     windows_schema = tools["windows"]["inputSchema"]
     assert set(windows_schema["properties"]) == {"match", "wait_ms"} and windows_schema["properties"]["wait_ms"]["maximum"] == 10000, windows_schema
     act_schema = tools["act"]["inputSchema"]
-    # act takes wait.quiet_ms, which the schema leaves out.
-    assert set(act_schema["properties"]["wait"]["properties"]) == {"expect_change", "expect_ms"}, act_schema["properties"]["wait"]
+    # act takes wait.quiet_ms and wait.expect_change, which the schema leaves out.
+    assert set(act_schema["properties"]["wait"]["properties"]) == {"expect_ms"}, act_schema["properties"]["wait"]
+    assert act_schema["properties"]["expect"]["items"]["enum"] == ["window", "closes", "here", "nothing"], act_schema
     assert not act_schema.get("required"), act_schema
-    assert set(act_schema["properties"]) == {"window", "shot", "actions", "next_page", "wait", "capture", "deadline_ms", "record", "caption"}, act_schema
+    assert set(act_schema["properties"]) == {"window", "shot", "actions", "next_page", "expect", "wait", "capture", "deadline_ms", "record", "caption"}, act_schema
     assert act_schema["properties"]["record"]["enum"] == ["slides", "video", "stop"], act_schema
     # The compact array form only: Gemini's API ends turns with MALFORMED_FUNCTION_CALL on an anyOf of both forms.
     assert act_schema["properties"]["actions"]["items"]["type"] == "array" and "anyOf" not in act_schema["properties"]["actions"]["items"], act_schema

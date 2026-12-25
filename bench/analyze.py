@@ -23,6 +23,7 @@ The time of the act calls, in seconds, split into what the results and the sende
   gets: the time the act tool's description gives it, 500 ms, or longer when the result says the window drew again. In
   the runs of builds since the longer drags, see build(), it is shorter by what the call watched already: quiet_ms above
   its default, and pauses that end the batch, which leave 200 ms.
+  A call that names its expected outcomes, see watches_as_usual(), has none here.
   When a redraw in the watch made the result one wait, after a first wait without redraw or ending in a timeout, the
   wait has that time.
 - input_s: the sender's pacing of the actions sent, without pauses: gaps, holds, typing at 15 ms a key, the 300 ms
@@ -42,7 +43,7 @@ import typing
 
 import report
 
-WAIT = re.compile(r"quiet \d+ ms(?: except [^·]*)? · (\d+) ms|no redraw within (\d+) ms|timeout after (\d+) ms")
+WAIT = re.compile(r"quiet \d+ ms(?: except [^·]*)? · (\d+) ms|no redraw within (\d+) ms|timeout after (\d+) ms|(?:came as expected|wait ended) after (\d+) ms")
 DELIVERED = re.compile(r"(\d+)/\d+ delivered")
 # Input that was sent though the sender could not confirm all of it, and the keys of the action it stopped in.
 PARTIAL = re.compile(r"\d+/\d+ delivered, delivery (?:partial|uncertain)")
@@ -265,6 +266,16 @@ def watch_left(watch_ms, actions, settings):
     return max(0, left - max(0, settings.get("quiet_ms", QUIET_MS) - QUIET_MS))
 
 
+def watches_as_usual(a, settled):
+    """Whether act watches its usual time after the wait, by the outcomes that its expect names. It leaves the watch out
+    when a redraw or nothing at all was all it expected, but not always for a redraw after several actions, and ends it when
+    an expected window or close comes, or 3 s after the wait when an expected window does not. The results do not tell or
+    time that, so it stays in the rest."""
+    expect = a.get("expect") or []
+    expect = [expect] if isinstance(expect, str) else expect
+    return not expect or "window" not in expect and "closes" not in expect and not settled
+
+
 def split(call, a, structured, watch_ms, by=OLD_BUILD):
     """The seconds of an act call: its wait, its watch, the sender's pacing, the pauses and the rest. by is
     the build that ran it."""
@@ -329,7 +340,7 @@ def split(call, a, structured, watch_ms, by=OLD_BUILD):
         again = int(again.group(1)) if again else 0
         final = waited
     settled = wait.get("ended") == "quiet" or not structured and "quiet " in call["summary"] + call["hint"]
-    watched = watch_ms if applied and opens_windows(actions) and wait.get("ended") != "cancelled" else 0
+    watched = watch_ms if applied and opens_windows(actions) and wait.get("ended") != "cancelled" and watches_as_usual(a, settled) else 0
     if watched and "timeout after" in call["summary"]:
         # A watch that ran into the deadline is in the wait's time. A wait that did before it leaves at most the grace,
         # which then stays in the rest.

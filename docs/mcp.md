@@ -19,7 +19,7 @@ agent needs once before acting on it, so agents need no further instructions.
 | `windows` | `match`, `wait_ms` (0 to 10000) | List the windows, or those whose class or title contains `match`: address, class, title, workspace, visible or hidden, size, whether its app has the [pointer locked](#turning-a-3d-view), and the capabilities each lacks. When it lists exactly one window, it also returns a shot of it. With `wait_ms`, it first waits for a window that is not there yet. |
 | `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, and return its address with a shot. When the command exits without a window, it fails with [`exited`](#a-command-that-exits) instead of waiting on. |
 | `screenshot` | `window`, `region` | Take a shot of the window now. With `region`, zoom into part of an earlier shot. |
-| `act` | `window`, `shot`, `actions`, `next_page`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
+| `act` | `window`, `shot`, `actions`, `next_page`, `expect`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
 | `macro` | `window`, `shot`, `events`, `detach`, `deadline_ms` | Schedule input by the clock: keys and buttons that stay down for a time, also across calls, and motion that takes a set time. See [macro](#macro). |
 | `release` | `window` | End the window's focus lease, and this session's macro on it. The window stays open. |
 | `close` | `window` | Ask the window to close, as Hyprland's close dispatcher does, and report within 2 seconds whether it closed and which windows appeared, such as a confirmation dialog. It refuses X11 menus and X11 windows that take no close request, see [X11 menus](#x11-menus). |
@@ -338,7 +338,8 @@ page.
 | `shot` | required for coordinates | The shot the coordinates were read from. |
 | `next_page` | absent | After the visible edits, scroll a measured page at `{x,y,direction,shot}`. `x` and `y` are pixels of `shot`, or of the shot that `next_page.shot` names. See [Continuing through a scrollable window](#continuing-through-a-scrollable-window). |
 | `actions` | `[]` | Up to 1000 actions, run in order. An empty list waits for a change since the shot, then captures. |
-| `wait` | | `expect_change` (true), `expect_ms` (1000, at most `deadline_ms` − 1000), `quiet_ms` (200, 1 to 10000), which the schema does not name, see [Waiting longer](#waiting-longer). |
+| `expect` | absent | What the actions should do, any of `"here"`, `"window"`, `"closes"` and `"nothing"`, so that `act` returns as soon as it has happened. See [Expected outcomes](#expected-outcomes). |
+| `wait` | | `expect_ms` (1000, at most `deadline_ms` − 1000). It also takes `expect_change` (true) and `quiet_ms` (200, 1 to 10000), which the schema does not name, see [Expected outcomes](#expected-outcomes) and [Waiting longer](#waiting-longer). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
 | `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
@@ -379,6 +380,71 @@ as CEF, Electron, Qt WebEngine or WebKitGTK, waits for the 300 ms, as do
 LibreOffice, X11 windows, apps of other toolkits and those that it cannot read.
 It looks again after every click, since some apps load an engine only once they
 show a page.
+
+### Expected outcomes
+
+`act` cannot tell what a click is meant to do. It may tick a checkbox, follow a
+link or open a window. So after the window has settled, `act` watches for up to
+500 ms more for a late redraw or a [new window](#windows-that-the-agents-input-opens).
+The agent mostly knows, and can say it with `expect`, a list of what may happen:
+
+```json
+{"shot":"s4","actions":[[412,88]],"expect":["window"]}
+```
+
+| Outcome | `act` returns |
+| --- | --- |
+| `here` | Once this window has redrawn after the last action and settled, without the watch. |
+| `window` | Once a window that came from this one is there and has drawn. |
+| `closes` | Once this window has closed, with the shot of the window it came from. |
+| `nothing` | Once this window is quiet, without waiting for a redraw or watching, for input that may change nothing that shows, as a hover. |
+
+With several outcomes, the first that comes ends the call. A button often
+redraws before its dialog opens, so `here` beside `window` or `closes` keeps the
+watch, and ends the call only after it.
+
+In a call with several actions, the redraw may be the answer to an earlier one.
+`here` leaves out the watch only when the window had settled right before the
+last action and has drawn since, which `act` sees where it
+[waits for the answer](#act) to a click or before one. After other input or a pause,
+after text with an Enter or Tab in it, and in a batch that ends with a scroll or a
+motion, it watches as usual. `nothing` counts for the call's last wait only: before a
+scroll at the end of a batch and between the steps of a page scroll, `act` waits
+for a redraw as always.
+
+When none comes, `act` has waited as long as without `expect`, and the summary
+says so, such as `expected a new window, none came`. For `window` without `here`
+or `nothing` it waits up to 3 seconds, since a file chooser of another process
+opened 2 to 4 seconds after its click in the benchmark. A window that came ends
+the call also when it has closed again by the end, as one that shows progress
+does: the summary then says `expected a new window, one came and closed again`,
+and a window that follows it comes with the next result. The result's `expected`
+field lists the `outcomes` that the call named and those that were `met`.
+
+A window counts when it maps after `act` started to send the input and came from
+this window, whichever action of the call opened it. One of the same launch that the plugin found to come from another
+window, or from your own input, does not.
+
+An outcome that the call did not name is still reported when it comes before
+the call returns. A window that opens after that is a late window of the next
+call. An empty list counts as no `expect`, since some models fill in every
+option. There is no outcome for a page that has loaded: a title changes too
+early on some sites and never on others.
+
+A client that does not look at the result can have its call back once the input
+is delivered:
+
+```json
+{"window":"0x55d1c0a3e4b0","actions":[["key","ctrl+s"]],"expect":["nothing"],"capture":"none","wait":{"quiet_ms":1}}
+```
+
+The tool descriptions ask for `expect` only when the input opens or closes a
+window. Asked for it with every call, Opus 5.6 split its batches so that each
+`act` had one outcome, and the extra calls cost more than `here` saved.
+
+`expect` names outcomes and no times, see [Waiting longer](#waiting-longer). It
+replaces `wait.expect_change` in the schema. `act` still takes that: `false`
+waits for no redraw, as `nothing` does, but keeps the watch.
 
 ### Waiting longer
 
