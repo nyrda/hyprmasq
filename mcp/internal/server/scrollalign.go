@@ -180,7 +180,7 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 	minRows := max(h/7, 16)
 	fineStep := max(1, coarseStep/2)
 	// The mean of the squared differences at a shift, in some rows and columns. It gives up once their sum exceeds most,
-	// with what the mean is at least.
+	// with that sum.
 	residual := func(o, rowStep, colStep int, most float64) (r float64, over bool) {
 		lo, hi := max(top, top-o), min(bottom, bottom-o)
 		if hi-lo < minRows {
@@ -190,7 +190,7 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		n := 0
 		for y := lo; y < hi; y += rowStep {
 			if sum > most {
-				return sum / float64(samples(hi-lo, rowStep)*samples(len(cols), colStep)), true
+				return sum, true
 			}
 			ra, rb := a.pix[(y+o)*w:], b.pix[y*w:]
 			for i := 0; i < len(cols); i += colStep {
@@ -255,7 +255,7 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		sharedStep *= fineStep
 	}
 	last := bottom - top - minRows
-	if last < 0 {
+	if last < 0 || stop() {
 		return viewAlignment{top: top, bottom: bottom}
 	}
 	limit := scrollAmbiguity * math.Max(fine(likelyShift(a, b, cols, top, bottom, minRows)), 0.5)
@@ -267,7 +267,7 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		rows := min(bottom, bottom-o) - max(top, top-o)
 		r, over := residual(o, 8, sharedStep, limit*float64(samples(rows, 2)*samples(len(cols), fineStep)))
 		if over {
-			atLeast[o+last] = r * float64(samples(len(cols), sharedStep)) / float64(samples(len(cols), coarseStep))
+			atLeast[o+last] = r / float64(samples(rows, 8)*samples(len(cols), coarseStep))
 			return math.Inf(1)
 		}
 		if sharedStep != coarseStep {
