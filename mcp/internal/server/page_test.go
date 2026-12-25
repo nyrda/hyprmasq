@@ -662,6 +662,16 @@ func TestAlignViewsGivesUpOnceStopSays(t *testing.T) {
 	if v := alignViews(a, b, nil, func() bool { return true }); v.sure {
 		t.Fatalf("past the deadline: %+v", v)
 	}
+	// So few shifts are left in this one that no pass over them would ask.
+	line := func(offset int) grayImage {
+		return grayOf(func(_, y float64) uint8 { l := int(y) + offset; return uint8(l * l * 37) }, 40, 25)
+	}
+	if v := alignViews(line(0), line(2), nil, func() bool { return false }); !v.sure || v.shift != 2 {
+		t.Fatalf("a small view without a deadline: %+v", v)
+	}
+	if v := alignViews(line(0), line(2), nil, func() bool { return true }); v.sure {
+		t.Fatalf("a small view past the deadline: %+v", v)
+	}
 }
 
 // The steps of a page scroll that another step follows wait for a short quiet, and its last step, whose view the call

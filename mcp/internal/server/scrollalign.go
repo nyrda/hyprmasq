@@ -255,10 +255,14 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		sharedStep *= fineStep
 	}
 	last := bottom - top - minRows
-	if last < 0 || stop() {
+	if last < 0 {
 		return viewAlignment{top: top, bottom: bottom}
 	}
-	limit := scrollAmbiguity * math.Max(fine(likelyShift(a, b, cols, top, bottom, minRows)), 0.5)
+	likely, found := likelyShift(a, b, cols, top, bottom, minRows, func(n int) bool { return n%polls == 0 && stop() })
+	if !found {
+		return viewAlignment{top: top, bottom: bottom}
+	}
+	limit := scrollAmbiguity * math.Max(fine(likely), 0.5)
 	// What the coarse residual of a dropped shift is at least.
 	atLeast := make([]float64, 2*last+1)
 	// An animation covers all that the coarse pass compares at some shift, which only a neighbour of it leads to then.
@@ -371,8 +375,9 @@ func samples(n, step int) int {
 	return (n + step - 1) / step
 }
 
-// likelyShift is the shift at which the mean gray levels of the rows, in the columns cols, match best.
-func likelyShift(a, b grayImage, cols []int, top, bottom, minRows int) int {
+// likelyShift is the shift at which the mean gray levels of the rows, in the columns cols, match best, or false once stop,
+// which gets the number of shifts compared so far, says so.
+func likelyShift(a, b grayImage, cols []int, top, bottom, minRows int, stop func(n int) bool) (int, bool) {
 	means := func(g grayImage) []float32 {
 		m := make([]float32, bottom-top)
 		for y := range m {
@@ -386,6 +391,9 @@ func likelyShift(a, b grayImage, cols []int, top, bottom, minRows int) int {
 	ma, mb := means(a), means(b)
 	best, bestR := 0, math.Inf(1)
 	for o := minRows - len(ma); o <= len(ma)-minRows; o++ {
+		if stop(o + len(ma) - minRows) {
+			return 0, false
+		}
 		lo, hi := max(0, -o), min(len(ma), len(ma)-o)
 		var sum float32
 		for y := lo; y < hi; y++ {
@@ -396,5 +404,5 @@ func likelyShift(a, b grayImage, cols []int, top, bottom, minRows int) int {
 			best, bestR = o, r
 		}
 	}
-	return best
+	return best, true
 }
