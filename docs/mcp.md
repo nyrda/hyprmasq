@@ -415,10 +415,11 @@ for a redraw as always.
 When none comes, `act` has waited as long as without `expect`, and the summary
 says so, such as `expected a new window, none came`. For `window` without `here`
 or `nothing` it waits up to 3 seconds, since a file chooser of another process
-opened 2 to 4 seconds after its click in the benchmark. When the window that
-came has closed again before the call returns, as one that shows progress does,
-`act` goes on for the rest of that time. The result's `expected` field lists the
-`outcomes` that the call named and those that were `met`.
+opened 2 to 4 seconds after its click in the benchmark. A window that came ends
+the call also when it has closed again by the end, as one that shows progress
+does: the summary then says `expected a new window, one came and closed again`,
+and a window that follows it comes with the next result. The result's `expected`
+field lists the `outcomes` that the call named and those that were `met`.
 
 A window counts when it maps after `act` started to send the input and came from
 this window, whichever action of the call opened it. One of the same launch that the plugin found to come from another

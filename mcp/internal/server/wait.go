@@ -107,9 +107,6 @@ func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline
 // waitForOutcome waits as waitForWindow does, and ends as soon as a window or a close that the call expects has come.
 func (s *Server) waitForOutcome(ctx context.Context, r *actRequest, base baseline, drags *int64, sendBy time.Time) (*waitOut, error) {
 	start := time.Now()
-	if r.outcome != nil {
-		r.outcome.base, r.outcome.drags = base, drags
-	}
 	if r.outcome.came() && ctx.Err() == nil {
 		// It came while the batch went out.
 		return &waitOut{Ended: "outcome", counter: base.commits, socket: base.socket}, nil

@@ -33,11 +33,6 @@ func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
 	if r.outcome.came() || r.expect.settledAsExpected(out.Wait, r.lastDrawn) {
 		return 0
 	}
-	return s.usualGrace(r, out)
-}
-
-// usualGrace is graceLeft for a call whose expected outcome has not come.
-func (s *Server) usualGrace(r *actRequest, out *actOut) time.Duration {
 	grace := s.cfg.NewWindowGrace
 	if r.expect.has(expectWindow) && !r.expect.has(expectHere) && !r.expect.has(expectNothing) {
 		grace = max(grace, expectedWindowGrace)

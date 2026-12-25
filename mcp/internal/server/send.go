@@ -204,7 +204,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		}
 		base = s.answerClick(runCtx, r.window, base, steps[step+1:], inputBy, most)
 		if steps[step].Batch == last {
-			out.lastBase = base
+			out.lastBase = s.baseAtSend(runCtx, r, steps[step], since, base)
 		}
 		s.settleKeys(runCtx, r.pid, st, steps[step], since)
 		if !press {

@@ -449,27 +449,31 @@ func TestExpectedWindowComesFromTheTarget(t *testing.T) {
 	}
 }
 
-// A window that maps and closes again, as one that shows progress, does not end the call: it goes on for the one after
-// it, and otherwise says what became of it.
+// A window that maps and closes again, as one that shows progress, ends the call all the same. The result says what
+// became of it, and the window that follows is a late one of the next result.
 func TestExpectedWindowThatClosesAgain(t *testing.T) {
-	for _, follows := range []bool{true, false} {
-		t.Run(fmt.Sprint(follows), func(t *testing.T) {
+	for _, during := range []string{"wait", "watch"} {
+		t.Run(during, func(t *testing.T) {
 			e := newTestEnv(t)
+			e.server.cfg.NewWindowGrace = 500 * time.Millisecond
 			e.window("0xa1", "1a", 320, 200)
 			e.screenshot(`{"window":"0xa1"}`)
-			e.opensOn(func(n int) {
-				if n != 1 {
-					return
-				}
-				e.openedBy("0xd1", "0xa1", "", 4242)
-				if follows {
-					time.AfterFunc(900*time.Millisecond, func() { e.openedBy("0xd2", "0xa1", "", 4242) })
-				}
-			})
-			// It closes once the call takes the target's shot for the result.
 			e.fake.with(func() {
+				waits := 0
+				e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+					if w.Address != "0xa1" {
+						return ""
+					}
+					if waits++; waits == map[string]int{"wait": 1, "watch": 2}[during] {
+						e.openedBy("0xd1", "0xa1", "", 4242)
+						<-cancel
+						return jsonReply(map[string]any{"ok": true, "ended": "cancelled", "commits": w.Commits, "socketId": w.socketID()})
+					}
+					return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": w.Commits, "socketId": w.socketID(), "redrawObserved": true, "commitsSince": 1, "quietMs": 200, "elapsedMs": 300})
+				}
+				// It closes once the call takes the target's shot for the result.
 				e.fake.onPlugin = func(words []string) (string, bool) {
-					if words[0] == "screenshot" && words[1] == "0xa1" && e.fake.find("0xd1") != nil && e.senderLogged("exit") {
+					if words[0] == "screenshot" && words[1] == "0xa1" && e.senderLogged("exit") {
 						e.fake.removeWindow("0xd1")
 					}
 					return "", false
@@ -477,15 +481,49 @@ func TestExpectedWindowThatClosesAgain(t *testing.T) {
 			})
 			start := time.Now()
 			res := e.act(`{"window":"0xa1","shot":"s1","actions":[[5,5]],"expect":["window"],"capture":"window"}`)
-			took := time.Since(start)
-			if res.IsError || get(t, res, "shot.id") == nil || len(res.Content) != map[bool]int{true: 3, false: 2}[follows] {
-				t.Fatalf("took %v: %s", took, text(res))
-			}
-			if follows && (get(t, res, "expected.met.0") != "window" || get(t, res, "new_windows.0.window") != "0xd2" || took > 2500*time.Millisecond) {
+			if took := time.Since(start); res.IsError || took > 2*time.Second || get(t, res, "shot.id") == nil || len(get(t, res, "expected.met").([]any)) != 0 ||
+				!strings.Contains(text(res), "expected a new window, one came and closed again") || strings.Contains(text(res), "came as expected") {
 				t.Errorf("took %v: %s", took, text(res))
 			}
-			if !follows && (len(get(t, res, "expected.met").([]any)) != 0 || !strings.Contains(text(res), "expected a new window, one came and closed again") || took < 2500*time.Millisecond) {
-				t.Errorf("took %v: %s", took, text(res))
+			e.lateWindow("0xd2", "d2", "Sent", &hypr.Source{Window: "0xa1", StableID: "1a", Placed: true})
+			if res := e.screenshot(`{"window":"0xa1"}`); get(t, res, "late_windows.0.window") != "0xd2" {
+				t.Errorf("late window: %s", text(res))
+			}
+		})
+	}
+}
+
+// Keys after a click wait at least 300 ms in most apps, also when the window has settled long before. What the click
+// still draws in that time is not the keys' answer.
+func TestExpectedRedrawAfterTheLeastTimeOfASync(t *testing.T) {
+	for _, late := range []bool{true, false} {
+		t.Run(fmt.Sprint(late), func(t *testing.T) {
+			e := newTestEnv(t)
+			e.server.cfg.NewWindowGrace = 400 * time.Millisecond
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Commits = 10 })
+			e.screenshot(`{"window":"0xa1"}`)
+			watched := false
+			e.fake.with(func() {
+				e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+					var commits int64
+					e.fake.with(func() {
+						switch {
+						case args["quiet"] == strconv.Itoa(answerQuietMs):
+							if late {
+								time.AfterFunc(100*time.Millisecond, func() { e.fake.with(func() { w.Commits += 2 }) })
+							}
+						case args["ignore"] == "animations":
+							watched = true
+						}
+						w.Commits += 3
+						commits = w.Commits
+					})
+					return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": commits, "socketId": w.socketID(), "redrawObserved": true, "commitsSince": 3, "quietMs": 200, "elapsedMs": 300})
+				}
+			})
+			res := e.act(`{"window":"0xa1","shot":"s1","actions":[[5,5],["key","enter"]],"expect":["here"],"capture":"none"}`)
+			if res.IsError || watched != late {
+				t.Errorf("watched %v: %s", watched, text(res))
 			}
 		})
 	}
@@ -510,13 +548,27 @@ func TestExpectedResult(t *testing.T) {
 		{"a page scroll whose last step drew nothing", expected{"here"}, actOut{Wait: &waitOut{Ended: "no_redraw"}, Scroll: &pageScrollOut{redrew: true}}, []string{"here"}},
 		{"no redraw", expected{"here"}, actOut{Wait: &waitOut{Ended: "no_redraw"}}, nil},
 	} {
-		if got := c.expect.result(&c.out, nil).Met; !slices.Equal(got, c.met) {
+		if got := c.expect.result(&c.out, nil, true).Met; !slices.Equal(got, c.met) {
 			t.Errorf("%s: met %v", c.name, got)
 		}
 	}
-	// A window that came and closed again is not nothing either.
-	if e := (expected{"window", "nothing"}).result(&actOut{Wait: quiet}, &outcomeWatch{gone: true}); len(e.Met) != 0 || e.text() != "expected a new window, one came and closed again" {
+	came := func() *outcomeWatch {
+		o := &outcomeWatch{}
+		o.ctx, o.stop = context.WithCancelCause(t.Context())
+		o.stop(errOutcome)
+		return o
+	}
+	// A window that came and closed again is not nothing either. Without a list at the end, nobody knows.
+	both := expected{"window", "nothing"}
+	if e := both.result(&actOut{Wait: quiet}, came(), true); len(e.Met) != 0 || e.text() != "expected a new window, one came and closed again" {
 		t.Errorf("met %v, %q", e.Met, e.text())
+	}
+	if e := both.result(&actOut{Wait: quiet}, came(), false); e.gone {
+		t.Error("gone without a list")
+	}
+	// One that was there before the input went out is none of this call's.
+	if e := both.result(&actOut{Wait: quiet, NewWindows: opened}, &outcomeWatch{before: []hypr.Window{{Address: "0xd1", StableID: "d1"}}}, true); !slices.Equal(e.Met, []string{"nothing"}) {
+		t.Errorf("met %v", e.Met)
 	}
 }
 
@@ -563,51 +615,5 @@ func TestScrollHeldBackAfterAnOutcome(t *testing.T) {
 	e.fake.removeWindow("0xa1")
 	if got := e.server.holdsScrollBack(t.Context(), r, &waitOut{Ended: "outcome"}, st, before); got != "the window closed after the actions before it" {
 		t.Errorf("target: %q", got)
-	}
-}
-
-// When the call goes on after its window closed again and cannot take the target's shot anew, the shot from before,
-// which no result carries, does not count as one that the agent has seen. The lease is renewed after the last shot.
-func TestShotThatNoResultCarries(t *testing.T) {
-	for _, fails := range []bool{true, false} {
-		t.Run(fmt.Sprint(fails), func(t *testing.T) {
-			e := newTestEnv(t)
-			e.window("0xa1", "1a", 320, 200)
-			e.screenshot(`{"window":"0xa1"}`)
-			e.opensOn(func(n int) {
-				if n == 1 {
-					e.openedBy("0xd1", "0xa1", "", 4242)
-				}
-			})
-			shots, leases := 0, 0
-			e.fake.with(func() {
-				e.fake.onPlugin = func(words []string) (string, bool) {
-					switch {
-					case !e.senderLogged("exit"):
-					case words[0] == "lease":
-						leases++
-					case words[0] == "screenshot" && words[1] == "0xa1":
-						shots, leases = shots+1, 0
-						if shots == 1 {
-							e.fake.removeWindow("0xd1")
-						} else if fails {
-							return pluginError("internal", "no frame"), true
-						}
-					}
-					return "", false
-				}
-			})
-			res := e.act(`{"window":"0xa1","shot":"s1","actions":[[5,5]],"expect":["window"],"capture":"window"}`)
-			last := e.server.shots.lastOf("0xa1", "1a")
-			if res.IsError || shots < 2 || leases == 0 || last == nil {
-				t.Fatalf("%d shots, %d leases after the last, %v: %s", shots, leases, last, text(res))
-			}
-			if fails && (get(t, res, "shot") != nil || get(t, res, "capture_error.code") != "internal" || last.ID != "s1") {
-				t.Errorf("last %s: %s", last.ID, text(res))
-			}
-			if !fails && get(t, res, "shot.id") != last.ID {
-				t.Errorf("last %s: %s", last.ID, text(res))
-			}
-		})
 	}
 }

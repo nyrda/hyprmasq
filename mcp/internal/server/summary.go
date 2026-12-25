@@ -220,6 +220,10 @@ func waitText(w *waitOut) string {
 	case "cancelled":
 		return "cancelled"
 	case "outcome":
+		if w.gone {
+			// The part about what the call expected says what came.
+			return fmt.Sprintf("wait ended after %d ms", w.ElapsedMs)
+		}
 		return fmt.Sprintf("came as expected after %d ms", w.ElapsedMs)
 	}
 	return w.Ended

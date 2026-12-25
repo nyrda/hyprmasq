@@ -43,7 +43,7 @@ import typing
 
 import report
 
-WAIT = re.compile(r"quiet \d+ ms(?: except [^·]*)? · (\d+) ms|no redraw within (\d+) ms|timeout after (\d+) ms|came as expected after (\d+) ms")
+WAIT = re.compile(r"quiet \d+ ms(?: except [^·]*)? · (\d+) ms|no redraw within (\d+) ms|timeout after (\d+) ms|(?:came as expected|wait ended) after (\d+) ms")
 DELIVERED = re.compile(r"(\d+)/\d+ delivered")
 # Input that was sent though the sender could not confirm all of it, and the keys of the action it stopped in.
 PARTIAL = re.compile(r"\d+/\d+ delivered, delivery (?:partial|uncertain)")

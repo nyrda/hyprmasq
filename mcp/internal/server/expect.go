@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -92,6 +93,27 @@ func (r *actRequest) lastInput() int {
 	return -1
 }
 
+// baseAtSend is base, which the wait at a sync ended with, as it stands right before the call's last action goes out: the
+// sender keeps the sync's least time also after act has answered, as for the keys after a click in most apps, and the
+// window may draw in it what still belongs to the click. Then the baseline is not settled. It waits out that time, which
+// began at since, for a call whose watch depends on it.
+func (s *Server) baseAtSend(ctx context.Context, r *actRequest, sync inputStep, since time.Time, base baseline) baseline {
+	if !base.settled || !r.expect.has(expectHere) || r.expect.watches() {
+		return base
+	}
+	least, _ := strconv.Atoi(sync.Argv[1])
+	if left := time.Duration(least)*time.Millisecond - time.Since(since); left > 0 {
+		select {
+		case <-time.After(left):
+		case <-ctx.Done():
+			return base.unsettled()
+		}
+	}
+	drawn, err := s.hypr.Drawn(ctx, r.window, base.commits)
+	base.settled = err == nil && deref(drawn.SocketID) == base.socket && (drawn.CommitsSince == 0 || drawn.OnlyAnimation)
+	return base
+}
+
 // lastInputDrew tells whether the redraw that the wait saw is the window's answer to the call's last action, for a call
 // that expects a redraw and nothing else. The wait counts from before the batch, so in a click and a key, the click's
 // redraw ends its change phase, and the key's answer may still come. Unless the last action is all that the call has, the
@@ -123,19 +145,20 @@ type expectedOut struct {
 	Outcomes []string `json:"outcomes"`
 	// The outcomes that came, and empty when none did.
 	Met []string `json:"met"`
-	// An expected window came, and had closed again by the end of the call.
+	// An expected window came, and had closed again by the end of the call. The call ended for it all the same.
 	gone bool
 }
 
 // result tells which of the expected outcomes came, from the result of input that was delivered, or is nil when the
-// call expected none.
-func (x expected) result(out *actOut, o *outcomeWatch) *expectedOut {
+// call expected none. listed tells that the windows could be listed at the call's end.
+func (x expected) result(out *actOut, o *outcomeWatch, listed bool) *expectedOut {
 	if len(x) == 0 {
 		return nil
 	}
-	e := &expectedOut{Outcomes: x, Met: []string{}, gone: o != nil && o.gone}
-	opened := slices.ContainsFunc(out.NewWindows, func(w newWindowOut) bool { return w.opened })
-	if x.has(expectWindow) && o.opened(out.NewWindows) {
+	e := &expectedOut{Outcomes: x, Met: []string{}}
+	opened := o.opened(out.NewWindows)
+	e.gone = listed && o.came() && !opened && !out.WindowClosed
+	if x.has(expectWindow) && opened {
 		e.Met = append(e.Met, expectWindow)
 	}
 	if x.has(expectCloses) && out.WindowClosed {
@@ -157,13 +180,16 @@ func (x expected) result(out *actOut, o *outcomeWatch) *expectedOut {
 // text says that a window or a close that the call expected did not come, when nothing else that it expected did, or is
 // "". That nothing was drawn, the wait's part says.
 func (e *expectedOut) text() string {
-	if e == nil || len(e.Met) > 0 {
+	switch {
+	case e == nil:
+		return ""
+	case e.gone:
+		return "expected a new window, one came and closed again"
+	case len(e.Met) > 0:
 		return ""
 	}
 	x := expected(e.Outcomes)
 	switch {
-	case x.has(expectWindow) && e.gone:
-		return "expected a new window, one came and closed again"
 	case x.has(expectWindow) && x.has(expectCloses):
 		return "expected a new window or a close, neither came"
 	case x.has(expectWindow):
@@ -190,11 +216,6 @@ type outcomeWatch struct {
 	ctx  context.Context
 	stop context.CancelCauseFunc
 	done chan struct{}
-	// What the wait that the outcome ended counted from, for going on with it.
-	base  baseline
-	drags *int64
-	// An expected window had closed again when the call looked.
-	gone bool
 }
 
 // newOutcomeWatch is the watch for a call that expects a window or a close, not yet started, or nil. before is the
@@ -209,50 +230,41 @@ func (s *Server) newOutcomeWatch(ctx context.Context, r *actRequest, stableID st
 // startOutcome starts the call's watch, unless it has none or an earlier part of the call started it.
 func (s *Server) startOutcome(r *actRequest) {
 	if o := r.outcome; o != nil && o.ctx == nil {
-		s.watchOutcome(r, true)
+		s.watchOutcome(r)
 	}
 }
 
-// resumeOutcome starts the watch again after a window that closed again had ended it.
-func (s *Server) resumeOutcome(r *actRequest) {
-	r.outcome.end()
-	s.watchOutcome(r, false)
-}
-
-// watchOutcome runs the watch until its outcome has come. first reads the windows that do not count.
-func (s *Server) watchOutcome(r *actRequest, first bool) {
+// watchOutcome runs the watch until its outcome has come. The windows that are there as it starts do not count.
+func (s *Server) watchOutcome(r *actRequest) {
 	o := r.outcome
 	o.done = make(chan struct{})
 	o.ctx, o.stop = context.WithCancelCause(o.call)
 	// Subscribed before the windows are read, so that no window maps unseen between the two.
 	maps := s.watchMaps(o.ctx, false)
 	maps.closes = r.expect.has(expectCloses)
-	if first {
-		if windows, err := s.listWindows(o.ctx); err == nil {
-			o.before = windows
-		}
+	if windows, err := s.listWindows(o.ctx); err == nil {
+		o.before = windows
 	}
 	window, pid, launch, closes, opens := r.window, r.pid, r.launch, r.expect.has(expectCloses), r.expect.has(expectWindow)
-	watched, stop, done := o.ctx, o.stop, o.done
-	deadline, _ := watched.Deadline()
+	deadline, _ := o.ctx.Deadline()
 	go func() {
-		defer close(done)
+		defer close(o.done)
 		defer maps.close()
 		// The windows are listed once at the start, for one that mapped before Hyprland took the subscription, see
 		// windowsTool.
-		for again := false; !again || maps.next(watched, deadline); again = true {
-			windows, err := s.listWindows(watched)
+		for again := false; !again || maps.next(o.ctx, deadline); again = true {
+			windows, err := s.listWindows(o.ctx)
 			if err != nil {
 				continue
 			}
 			if closes {
 				if w := findWindow(windows, window); w == nil || w.StableID != o.stableID {
-					stop(errOutcome)
+					o.stop(errOutcome)
 					return
 				}
 			}
-			if opens && o.opened(s.newWindows(watched, o.before, windows, window, pid, launch)) {
-				stop(errOutcome)
+			if opens && o.opened(s.newWindows(o.ctx, o.before, windows, window, pid, launch)) {
+				o.stop(errOutcome)
 				return
 			}
 		}
@@ -260,31 +272,13 @@ func (s *Server) watchOutcome(r *actRequest, first bool) {
 }
 
 // opened tells whether one of the new windows is one that the call's input opened: it came from the target, and was
-// not there right before the input.
+// not there right before the input. A call without the watch has no such list, and all of them count.
 func (o *outcomeWatch) opened(windows []newWindowOut) bool {
-	if o == nil {
-		return false
+	var known map[string]bool
+	if o != nil {
+		known = openKeys(o.before)
 	}
-	known := openKeys(o.before)
 	return slices.ContainsFunc(windows, func(w newWindowOut) bool { return w.opened && !known[w.Window+"/"+w.StableID] })
-}
-
-// lostOutcome tells whether the outcome that ended the watch is no longer there among the windows open now: the window that
-// came has closed again, and the target has not closed. It then keeps that a window came.
-func (s *Server) lostOutcome(ctx context.Context, r *actRequest, windows []hypr.Window) bool {
-	o := r.outcome
-	if !o.came() {
-		return false
-	}
-	if w := findWindow(windows, r.window); r.expect.has(expectCloses) && (w == nil || w.StableID != o.stableID) {
-		return false
-	}
-	if o.opened(s.newWindows(ctx, o.before, windows, r.window, r.pid, r.launch)) {
-		o.gone = false
-		return false
-	}
-	o.gone = true
-	return true
 }
 
 // end stops the watch, and returns once it has.

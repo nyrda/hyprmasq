@@ -163,6 +163,8 @@ type waitOut struct {
 	expectMs int
 	// The deadline left no time for the wait, so it did not run.
 	skipped bool
+	// The window that ended the wait had closed again by the end of the call.
+	gone bool
 	// The wait followed the events of a macro call, which took time of their own before it: the summary says what
 	// the wait's time is counted from.
 	afterEvents bool
