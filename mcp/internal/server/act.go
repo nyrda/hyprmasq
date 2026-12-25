@@ -682,7 +682,10 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 			}
 		} else {
 			captured = sh
-			s.shots.returned(sh)
+			// A call that may go on after its shot, see below, returns the last one that it takes.
+			if r.outcome == nil {
+				s.shots.returned(sh)
+			}
 			// The animations count for the check of targets in the shot, as they do for its changes.
 			sh.Animated = mergeAnimated(slices.Clone(sh.Animated), out.Wait.animatedBoxes())
 			if out.Wait != nil {
@@ -783,9 +786,11 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		}
 		if !cancelled {
 			// The window as it is now. One that has closed meanwhile is missing in the next listing too.
-			out.Shot, out.CaptureError, images = nil, nil, nil
+			out.Shot, out.CaptureError, images, out.captureNote, captured = nil, nil, nil, "", nil
 			if capture(); closed {
 				out.Lease = nil
+			} else {
+				out.Lease = leaseInfo(s.renewLease(capCtx, r.window, st.Capabilities))
 			}
 			s.newWindowGrace(r.outcome.context(ctx), until, latest)
 		}
@@ -801,6 +806,9 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 				out.Wait.Animated = nil
 			}
 		}
+	}
+	if r.outcome != nil && out.Shot != nil {
+		s.shots.returned(captured)
 	}
 	if closed {
 		out.WindowClosed = true

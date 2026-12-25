@@ -514,6 +514,10 @@ func TestExpectedResult(t *testing.T) {
 			t.Errorf("%s: met %v", c.name, got)
 		}
 	}
+	// A window that came and closed again is not nothing either.
+	if e := (expected{"window", "nothing"}).result(&actOut{Wait: quiet}, &outcomeWatch{gone: true}); len(e.Met) != 0 || e.text() != "expected a new window, one came and closed again" {
+		t.Errorf("met %v, %q", e.Met, e.text())
+	}
 }
 
 // With a tight deadline, the wait for an expected window leaves the time for its shot, and comes with it.
@@ -559,5 +563,51 @@ func TestScrollHeldBackAfterAnOutcome(t *testing.T) {
 	e.fake.removeWindow("0xa1")
 	if got := e.server.holdsScrollBack(t.Context(), r, &waitOut{Ended: "outcome"}, st, before); got != "the window closed after the actions before it" {
 		t.Errorf("target: %q", got)
+	}
+}
+
+// When the call goes on after its window closed again and cannot take the target's shot anew, the shot from before,
+// which no result carries, does not count as one that the agent has seen. The lease is renewed after the last shot.
+func TestShotThatNoResultCarries(t *testing.T) {
+	for _, fails := range []bool{true, false} {
+		t.Run(fmt.Sprint(fails), func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200)
+			e.screenshot(`{"window":"0xa1"}`)
+			e.opensOn(func(n int) {
+				if n == 1 {
+					e.openedBy("0xd1", "0xa1", "", 4242)
+				}
+			})
+			shots, leases := 0, 0
+			e.fake.with(func() {
+				e.fake.onPlugin = func(words []string) (string, bool) {
+					switch {
+					case !e.senderLogged("exit"):
+					case words[0] == "lease":
+						leases++
+					case words[0] == "screenshot" && words[1] == "0xa1":
+						shots, leases = shots+1, 0
+						if shots == 1 {
+							e.fake.removeWindow("0xd1")
+						} else if fails {
+							return pluginError("internal", "no frame"), true
+						}
+					}
+					return "", false
+				}
+			})
+			res := e.act(`{"window":"0xa1","shot":"s1","actions":[[5,5]],"expect":["window"],"capture":"window"}`)
+			last := e.server.shots.lastOf("0xa1", "1a")
+			if res.IsError || shots < 2 || leases == 0 || last == nil {
+				t.Fatalf("%d shots, %d leases after the last, %v: %s", shots, leases, last, text(res))
+			}
+			if fails && (get(t, res, "shot") != nil || get(t, res, "capture_error.code") != "internal" || last.ID != "s1") {
+				t.Errorf("last %s: %s", last.ID, text(res))
+			}
+			if !fails && get(t, res, "shot.id") != last.ID {
+				t.Errorf("last %s: %s", last.ID, text(res))
+			}
+		})
 	}
 }
