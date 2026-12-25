@@ -130,6 +130,51 @@ func TestPageBordersAreNotFixedPanes(t *testing.T) {
 	}
 }
 
+// The coarse pass drops the shifts whose first rows match too badly. Rows that repeat but for a slight tint, a gray level
+// or two darker each time, match one repeat off almost as well as at the true shift: one level still makes the shift
+// unsure, and two do not. Rows whose mean gray is the same everywhere give no hint of a likely shift, and the true one is
+// found all the same. In the wide window, the coarse and the fine pass share only some of their columns.
+func TestScrollShiftDropsNoShiftThatCounts(t *testing.T) {
+	bit := func(x, line int) bool { return (uint32(line)*2654435761^uint32(x)*40503)*2246822519>>13&1 == 1 }
+	repeats := func(tint int) func(offset int) func(x, y float64) uint8 {
+		return func(offset int) func(x, y float64) uint8 {
+			return func(x, y float64) uint8 {
+				line := int(y) + offset
+				level := 200 - tint*(line/60)
+				if bit(int(x)/3, line%60) {
+					level -= 60
+				}
+				return uint8(level)
+			}
+		}
+	}
+	evenRows := func(offset int) func(x, y float64) uint8 {
+		return func(x, y float64) uint8 {
+			// One of each two neighbours is dark.
+			if bit(int(x)/2, int(y)+offset) == (int(x)%2 == 0) {
+				return 40
+			}
+			return 220
+		}
+	}
+	for _, c := range []struct {
+		name string
+		page func(offset int) func(x, y float64) uint8
+		sure bool
+	}{
+		{"repeats one level apart", repeats(1), false},
+		{"repeats two levels apart", repeats(2), true},
+		{"rows of one mean gray", evenRows, true},
+	} {
+		for _, width := range []int{320, 2560} {
+			shift, sure, _, _ := scrollShift(grayOf(c.page(0), width, 200), grayOf(c.page(42), width, 200))
+			if sure != c.sure || sure && shift != 42 {
+				t.Errorf("%s, %d wide: shift %d sure %v", c.name, width, shift, sure)
+			}
+		}
+	}
+}
+
 // An animation that stays in place over the content that scrolls, as a banner that fades, differs between the views at
 // every shift. Its box, which the plugin tells, is left out of the comparison of the shifts too, so the shift of the
 // content around it is as sure as without it.
