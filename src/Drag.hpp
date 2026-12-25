@@ -93,6 +93,7 @@ namespace hyprmasq::drag {
 
         void begin();
         bool alive();
+        void sent(int events = 1);
         bool enter(const SP<CWLSurfaceResource>& surface, const Vector2D& local);
         void leave();
         void end(std::string_view phase, std::string_view reason);

@@ -138,6 +138,14 @@ func fakeInput() int {
 				logLine("answered " + strings.TrimSpace(answer))
 			case <-signals:
 				logLine("sigterm")
+				// The real sender may read an answer before it sees the signal.
+				if mode == "slowterm" {
+					select {
+					case answer := <-lines:
+						logLine("answered late " + strings.TrimSpace(answer))
+					case <-time.After(300 * time.Millisecond):
+					}
+				}
 				reply(map[string]any{"ok": false, "done": i, "total": total, "failedIndex": i, "delivery": "partial", "error": map[string]any{"code": "cancelled", "message": "terminated"}})
 				logLine("exit")
 				os.Exit(1)
@@ -146,7 +154,7 @@ func fakeInput() int {
 	}
 
 	switch {
-	case mode == "" || mode == "ok":
+	case mode == "" || mode == "ok" || mode == "slowterm":
 		syncsBefore(total)
 		if slices.Contains(args, "--fast-text") {
 			for i, ask := range strings.Split(os.Getenv("FAKE_INPUT_ASKS"), ",") {

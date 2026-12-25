@@ -39,7 +39,8 @@ namespace hyprmasq {
             "usage:\n"
             "  hyprctl hyprmasq screenshot <window-address> <absolute-path.png> [x y width height] [max pixels] [popups] [raw] [detail <absolute-path>]\n"
             "  hyprctl hyprmasq wait <window-address> [quiet-ms [timeout-ms]]\n"
-            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [hold busy] [drags id] [answers n]\n"
+            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [hold busy] [drags id] [answered ms] [at "
+            "x,y] [pointer x,y] [answers n]\n"
             "  hyprctl hyprmasq cancel <word>\n"
             "  hyprctl hyprmasq drawn <window-address> since <commits>\n"
             "  hyprctl hyprmasq state <window-address>\n"
@@ -389,7 +390,7 @@ namespace hyprmasq {
             if (format == FORMAT_JSON)
                 return std::format(
                     R"({{"ok":true,"address":{},"stableId":"{:x}","xwayland":{},"x11":{},"size":{{"width":{},"height":{}}},"resizing":{},"starved":{},"outdated":{},"scale":{},)"
-                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"holdBusy":true,"answers":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
+                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"holdBusy":true,"answers":true,"answered":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
                     R"("pointer":{{"lock":{},"locks":{}}}}})",
                     jsonString(windowAddress(window)), hl::stableID(window), hl::isX11(window), x11Json(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late,
                     jsonOrNull(scale), socket ? jsonString(socket->path) : "null", socket ? jsonString(socket->id) : "null", jsonOrNull(commits), jsonOrNull(cut),
@@ -399,7 +400,7 @@ namespace hyprmasq {
             return std::format(
                 "address: {}\nstableId: {:x}\nxwayland: {}\nx11: {}\nsize: {}x{}\nresizing: {}\nstarved: {}\noutdated: {}\nscale: {}\nsocket: {}\nsocketId: {}\ncommits: {}\n"
                 "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true hold_busy=true "
-                "answers=true shared={} "
+                "answers=true answered=true shared={} "
                 "hold_blocked={}\nsource: {}\npopups: "
                 "{}\n"
                 "pointer: lock={} locks={}\n",
@@ -490,7 +491,13 @@ namespace hyprmasq {
                     if (hl::isX11(window))
                         return error(format, eErrorCode::UNSUPPORTED, "the app of an X11 window is not asked for answers");
                     options.answers = *answers;
-                } else if (key == "expect" || key == "quiet" || key == "deadline") {
+                } else if (key == "at" || key == "pointer") {
+                    const auto comma = value.find(',');
+                    const auto x = parseNumber<double>(value.substr(0, comma)), y = parseNumber<double>(comma == std::string::npos ? "" : value.substr(comma + 1));
+                    if (!x || !y || !std::isfinite(*x) || !std::isfinite(*y))
+                        return error(format, eErrorCode::INVALID_ARGUMENTS, std::format("{} needs a point, X,Y in window-local logical pixels", key));
+                    (key == "at" ? options.at : options.pointer) = Vector2D{*x, *y};
+                } else if (key == "expect" || key == "quiet" || key == "deadline" || key == "answered") {
                     const auto ms = parseNumber<int>(value);
                     if (!ms || *ms < 1 || *ms > MAX_CHANGE_WAIT_MS)
                         return error(format, eErrorCode::INVALID_ARGUMENTS, std::format("{} needs 1 to {} milliseconds", key, MAX_CHANGE_WAIT_MS));
@@ -498,6 +505,8 @@ namespace hyprmasq {
                         options.expectMs = *ms;
                     else if (key == "quiet")
                         options.quietMs = *ms;
+                    else if (key == "answered")
+                        options.answeredMs = *ms;
                     else
                         options.deadlineMs = *ms;
                 } else

@@ -60,6 +60,7 @@ let
   sliderProbe = pkgs.callPackage ./slider-probe.nix { };
   textProbe = pkgs.callPackage ./text-probe.nix { };
   scrollProbe = pkgs.callPackage ./scroll-probe.nix { };
+  clickProbe = pkgs.callPackage ./click-probe.nix { };
   suspendProbe = pkgs.callPackage ./suspend-probe.nix { };
   lookProbe = pkgs.callPackage ./look-probe.nix { };
   # hyprland-dialog, without which Hyprland does not watch for apps that stop answering its pings. This one logs each
@@ -233,6 +234,7 @@ let
         sliderProbe
         textProbe
         scrollProbe
+        clickProbe
         suspendProbe
         lookProbe
         dialog

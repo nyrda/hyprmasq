@@ -76,7 +76,8 @@ QUIET_MS, PAUSED_WATCH_MS = 200, 200
 # from the others, so the runs of builds that do so count none.
 CLICK_SETTLE_MS = 300
 # A click that more actions follow waits for the window's answer: for a redraw up to 150 ms and then for 60 ms of quiet,
-# so at least that long. The builds before waited for 150 ms of quiet.
+# so at least that long. The builds before waited for 150 ms of quiet. A click after a click in a GTK 4 or Qt app takes as
+# long in all: 50 ms after the first, and 60 ms from the motion to the press.
 ANSWER_MS, OLD_ANSWER_MS = 60, 150
 
 

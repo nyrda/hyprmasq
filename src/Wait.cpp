@@ -6,6 +6,7 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
+#include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/Subcompositor.hpp>
@@ -57,6 +58,11 @@ namespace hyprmasq::wait {
         // Two boxes are of the same thing when they overlap or touch, and the box around both is at most this much
         // larger than the larger of them.
         constexpr double SAME_BOX = 1.5;
+        // How far from a point a box still counts as drawn at it, see CContentWatch::drewAt.
+        constexpr double BESIDE = 8;
+        // How long after a motion a control under the pointer may start to answer it: two frames and a half, or two turns
+        // of a slow app's loop.
+        constexpr auto HOVER_START = milliseconds(40);
         // The most damaged boxes kept, however often a window commits within HISTORY.
         constexpr size_t MAX_DAMAGE = 1024;
         // The most rectangles of a commit's damage that are joined into parts, and the most parts. A commit with more
@@ -213,6 +219,23 @@ namespace hyprmasq::wait {
             return 0;
         }
 
+        // How long before the end of its quiet phase a wait asks the app for a sign of life: a frame at 60 Hz, which an
+        // app that is not busy answers within.
+        constexpr auto ASK_BEFORE = milliseconds(16);
+        // How long an app that was busy gets to draw once it has answered: three of the frame callbacks that a hidden
+        // window draws at.
+        constexpr auto RESUME = milliseconds(48);
+
+        // The most answers that count for the proof in one wait, see SAppQueue: an app that is not busy gives them within
+        // the 50 ms that follow a click anyway. A wait for an app that may have more to handle, as after a macro with thousands
+        // of keys, ends as it would without the proof, and the next one goes on from what the answers have proven.
+        constexpr int MAX_ANSWERS = 200;
+        // An answer that takes longer is a long one. In every turn of a slow loop, one comes to a ping that goes out a frame
+        // after the answer before at the latest.
+        constexpr auto QUICK = ASK_BEFORE / 2;
+        // How long after the user's focus was on the app's connection its queue may hold events of theirs.
+        constexpr auto USER_GONE = milliseconds(1000);
+
         struct SChangeWaiter {
             PHLWINDOWREF                   window;
             std::shared_ptr<CContentWatch> content;
@@ -221,16 +244,31 @@ namespace hyprmasq::wait {
             SChangeOptions                 options;
             std::vector<CBox>              animated; // drawn during the wait
             Time::steady_tp                start = Time::steadyNow(), lastInput = start;
-            bool                           changing = false; // in the change phase
-            std::optional<Time::steady_tp> asked;            // when it asked the app for a sign of life, see check()
-            std::optional<Time::steady_tp> heldSince;        // when the busy app first kept it from ending
-            std::optional<Time::steady_tp> resumed;          // when that app first answered after that
-            int                            answers = 0;      // of the pings of options.answers
-            bool                           owed    = false;  // the app has yet to answer the last of them
-            wl_event_source*               timer   = nullptr;
-            wl_event_source*               next    = nullptr; // sends the next of them
-            CHyprSignalListener            commit, answer, unmap, destroy, dragChange;
-            std::promise<SChangeResult>    promise;
+            bool                           changing = false;    // in the change phase
+            std::optional<Time::steady_tp> asked;               // when it asked the app for a sign of life, see check()
+            std::optional<Time::steady_tp> heldSince;           // when the busy app first kept it from ending
+            std::optional<Time::steady_tp> resumed;             // when that app first answered after that
+            int                            count = 0;           // of the pings of options.answers
+            std::optional<uint64_t>        countOwed;           // the number of the last of them, while the app has yet to answer it
+            wl_event_source*               nextCount = nullptr; // sends the next of them
+            // The pings of options.answeredMs, which this wait alone asks for, one after the answer to the one before.
+            std::shared_ptr<SAppQueue> queue;
+            uint64_t                   inputs = 0, handledBefore = 0; // the queue's, when the answers began to count
+            int                        answers = 0;                   // in a row since then
+            int                        budget  = MAX_ANSWERS;         // how many more may count
+            std::optional<uint64_t>    owed;                          // the number of the ping that the app has yet to answer
+            // When the last ping went out, the last two that the app answered did, and the last answer came.
+            Time::steady_tp  askedAt = {}, answeredFrom = {}, answeredBefore = {}, answeredAt = {};
+            Time::steady_tp  due     = {}; // when the wait may end `answered` at the earliest, as check() saw it last
+            Time::steady_tp  endsAt  = {}; // when its phase ends, likewise
+            Time::steady_tp  late    = {}; // when the app answered after it had been busy
+            wl_event_source* timer   = nullptr;
+            Time::steady_tp  checkAt = {}; // when the timer fires next
+            // The last ping went out right on an answer, and while the app had nothing to handle. The last answer took long.
+            bool                        wholeTurn = false, idle = false, wasLong = false, sawLong = false;
+            wl_event_source*            next = nullptr; // sends the next ping
+            CHyprSignalListener         commit, answer, queueAnswer, unmap, destroy, dragChange;
+            std::promise<SChangeResult> promise;
             // Keeps a hidden window from being told that it is suspended while the wait runs, see check().
             std::optional<suspension::CAwake> awake;
 
@@ -239,10 +277,56 @@ namespace hyprmasq::wait {
                     wl_event_source_remove(timer);
                 if (next)
                     wl_event_source_remove(next);
+                if (nextCount)
+                    wl_event_source_remove(nextCount);
+            }
+
+            // Begins the count of the answers in a row again when input went out since the last ping.
+            void begin() {
+                if (inputs == queue->inputs)
+                    return;
+                inputs        = queue->inputs;
+                handledBefore = queue->handled;
+                answers       = 0;
+            }
+
+            // Counts an answer for the proof, see SAppQueue.
+            void credit() {
+                if (inputs == queue->inputs && ++answers > 2)
+                    queue->handled = std::max(queue->handled, std::min(queue->events, handledBefore + answers - 2));
             }
 
             // Sends the next ping of options.answers once the events at hand are handled, so that answers which come
             // together, as to pings of Hyprland's own that a stopped app owed, count as one.
+            void countNext() {
+                if (nextCount)
+                    return;
+                nextCount = wl_event_loop_add_idle(
+                    g_pCompositor->m_wlEventLoop,
+                    [](void* data) {
+                        auto* self      = static_cast<SChangeWaiter*>(data);
+                        self->nextCount = nullptr; // libwayland removes it after this call
+                        if (!self->queue->base)
+                            return;
+                        self->begin();
+                        self->countOwed = self->queue->ping();
+                    },
+                    this);
+            }
+
+            void counted() {
+                if (!countOwed || queue->pongs < *countOwed)
+                    return;
+                countOwed.reset();
+                credit();
+                if (++count < *options.answers)
+                    countNext();
+                else
+                    wake();
+            }
+
+            // Sends the next ping once the events at hand are handled, so that answers which come together, as to pings of
+            // Hyprland's own that a stopped app owed, count as one.
             void askNext() {
                 if (next)
                     return;
@@ -251,26 +335,118 @@ namespace hyprmasq::wait {
                     [](void* data) {
                         auto* self = static_cast<SChangeWaiter*>(data);
                         self->next = nullptr; // libwayland removes it after this call
-                        if (const auto w = self->window.lock(); w && hl::mapped(w) && !hl::isX11(w)) {
-                            self->owed = true;
-                            w->backend().ping();
-                        }
+                        self->ask();
                     },
                     this);
             }
 
-            void gotAnswer() {
-                if (!options.answers || !std::exchange(owed, false))
+            void ask() {
+                if (owed || !queue->base)
                     return;
-                if (++answers < *options.answers)
+                begin();
+                askedAt   = Time::steadyNow();
+                wholeTurn = askedAt - answeredAt < milliseconds(3);
+                idle      = queue->handled == queue->events;
+                owed      = queue->ping();
+            }
+
+            void gotAnswer() {
+                if (!owed || queue->pongs < *owed)
+                    return;
+                owed.reset();
+                const auto now  = Time::steadyNow();
+                const auto took = now - askedAt;
+                answeredBefore  = std::exchange(answeredFrom, askedAt);
+                answeredAt      = now;
+                // Of long answers one after the other only the first is one that comes late: the app is slow, or works
+                // through its input, and each of them would put the end off again.
+                const bool isLong = took > std::max<Time::steady_dur>(RESUME, 2 * queue->pace);
+                if (isLong && !wasLong)
+                    late = now;
+                wasLong = isLong;
+                // A long answer tells of a turn when its ping went out right on the answer before, and when the app had nothing
+                // to handle, or took about as long as it always does.
+                sawLong = sawLong || took >= QUICK;
+                if (wholeTurn && took >= QUICK && ((idle && inputs == queue->inputs) || (took >= queue->pace * 3 / 4 && took <= queue->pace * 5 / 4)))
+                    queue->turned(now, took);
+                else if (wholeTurn && idle && took < QUICK)
+                    queue->alike = 0;
+                // Input that came since the ping went out begins the proof again. The first answer shows that the app has
+                // read the events, and one may be to a ping of Hyprland's. Two waits may see the same events handled.
+                if (inputs == queue->inputs && budget > 0) {
+                    --budget;
+                    credit();
+                }
+                // A phase that is over waits for the proof only with an app that is not slow, so check() sees each answer
+                // of a slow one then.
+                if (proving() ? !slow() || now < endsAt : !slow() && answeredFrom >= due && !fresh())
                     askNext();
                 else
                     wake();
             }
 
-            // Signal handlers only wake the timer, which may end the wait, so nothing is destroyed while a signal runs.
+            // More answers bring the proof further.
+            bool proving() const {
+                return !options.pointer && !handled() && budget > 0;
+            }
+
+            // The app always takes a frame or so for its answers, see SAppQueue::pace. It would owe one at any time.
+            bool slow() const {
+                return queue->pace >= QUICK;
+            }
+
+            // The app has answered two pings in a row that went out once the wait could end: one that has become busy since
+            // then has answered those before it all the same.
+            bool fresh() const {
+                return answeredBefore >= due;
+            }
+
+            // A slow app is not busier than it always is.
+            bool keepsPace(Time::steady_tp now) const {
+                return !owed || now - askedAt <= 2 * queue->pace;
+            }
+
+            // A whole wait without a long answer, nor one that is owed for long, shows that the app is not slow, or no longer.
+            // Quick answers alone do not: a slow app gives some between two turns, and a wait may end before the long one.
+            void ends(Time::steady_tp now) {
+                if (options.answeredMs && queue && answeredBefore > start && !sawLong && !(owed && now - askedAt >= QUICK)) {
+                    queue->pace  = {};
+                    queue->alike = 0;
+                }
+            }
+
+            // The app keeps a phase that is over from ending, see SChangeOptions::answeredMs.
+            bool holds(Time::steady_tp now) const {
+                if (slow())
+                    return !keepsPace(now) && now - askedAt < CContentWatch::ANSWER_MAX;
+                if (owed)
+                    return now - askedAt < CContentWatch::ANSWER_MAX;
+                return proving() || answeredFrom < endsAt;
+            }
+
+            // The app has handled all of the input that it was sent.
+            bool handled() const {
+                return inputs == queue->inputs && queue->handled == queue->events && answers >= SAppQueue::LEAST_ANSWERS;
+            }
+
+            // Asks once more after a look at the window that did not end the wait: for the proof, for fresh(), for an ending
+            // that is due, or a frame after the last answer. The last three do not count for the proof beyond its budget.
+            void keepAsking(Time::steady_tp now) {
+                if (owed || next)
+                    return;
+                if (proving() || now - answeredAt >= ASK_BEFORE || (!slow() && ((due <= now && !fresh()) || (endsAt <= now && answeredFrom < endsAt))))
+                    ask();
+            }
+
+            // Signal handlers only wake the timer, which may end the wait, so nothing is destroyed while a signal runs. A
+            // timer that is about to fire keeps its time: a slow app's answer comes with the frame that would end the quiet.
             void wake() {
-                wl_event_source_timer_update(timer, 1);
+                if (checkAt > Time::steadyNow() + milliseconds(1))
+                    checkIn(1);
+            }
+            void checkIn(int ms) {
+                checkAt = Time::steadyNow() + milliseconds(ms);
+                wl_event_source_timer_update(timer, ms);
             }
 
             // A drag-and-drop after the caller's has started.
@@ -306,13 +482,6 @@ namespace hyprmasq::wait {
         };
 
         std::vector<std::unique_ptr<SChangeWaiter>> changeWaiters;
-
-        // How long before the end of its quiet phase a wait asks the app for a sign of life: a frame at 60 Hz, which an
-        // app that is not busy answers within.
-        constexpr auto ASK_BEFORE = milliseconds(16);
-        // How long an app that was busy gets to draw once it has answered: three of the frame callbacks that a hidden
-        // window draws at.
-        constexpr auto RESUME = milliseconds(48);
 
         // The hold of a wait that ended by itself stays for AWAKE_AFTER. A capture or input follows such a wait at once,
         // and a window that is told in between that it is suspended may draw in answer: Firefox commits a frame that
@@ -350,7 +519,17 @@ namespace hyprmasq::wait {
             dropKeptAwake(nullptr);
         }
 
+        // A popup that the app has asked for and that has not drawn yet.
+        bool popupPending(const PHLWINDOW& w) {
+            const auto head    = hl::popupHead(w);
+            bool       pending = false;
+            if (head)
+                head->breadthfirst([&](SP<Desktop::View::CPopup> popup, void*) { pending = pending || (popup != head && popup->resource() && !hl::mapped(popup)); }, nullptr);
+            return pending;
+        }
+
         void finish(SChangeWaiter* waiter, SChangeResult result) {
+            waiter->ends(Time::steadyNow());
             waiter->promise.set_value(std::move(result));
             std::erase_if(changeWaiters, [waiter](const auto& w) { return w.get() == waiter; });
         }
@@ -376,12 +555,12 @@ namespace hyprmasq::wait {
             const auto& options    = waiter->options;
             const auto  deadlineAt = waiter->start + milliseconds(options.deadlineMs);
             if (options.answers) {
-                const bool answered = waiter->answers >= *options.answers;
+                const bool answered = waiter->count >= *options.answers;
                 if (answered || deadlineAt <= now) {
                     keepAwake(waiter);
                     finish(waiter, waiter->result(answered ? "answered" : "timeout"));
                 } else
-                    wl_event_source_timer_update(waiter->timer, sc<int>(std::clamp<int64_t>(std::chrono::ceil<milliseconds>(deadlineAt - now).count(), 1, 16)));
+                    waiter->checkIn(sc<int>(std::clamp<int64_t>(std::chrono::ceil<milliseconds>(deadlineAt - now).count(), 1, 16)));
                 return;
             }
             Time::steady_tp  phaseEnd;
@@ -392,6 +571,24 @@ namespace hyprmasq::wait {
             // The app owes an answer, see below.
             bool                           busy = false;
             std::optional<Time::steady_tp> wakeAt;
+            // An app that was busy may show what it did only with its next frame, which it draws after its answer.
+            Time::steady_tp resumed;
+            const bool      asks = options.answeredMs && waiter->queue;
+            if (asks) {
+                waiter->queue->noteUser();
+                resumed        = waiter->late + RESUME;
+                const auto due = waiter->due = std::max(waiter->lastInput + milliseconds(*options.answeredMs), resumed);
+                if (due > now)
+                    wakeAt = due;
+                else if ((waiter->slow() ? waiter->keepsPace(now) : !waiter->owed && waiter->fresh()) && (options.pointer || waiter->handled()) && due <= deadlineAt && !behind &&
+                         !waiter->drags->pending() && !popupPending(w) && !hyprmasq::resizing(w) && now - waiter->queue->userAt >= USER_GONE &&
+                         !(options.at && waiter->content->drewAt(*options.at, options.since)) &&
+                         !(options.pointer && waiter->content->movedAt(*options.pointer, options.since, waiter->lastInput))) {
+                    keepAwake(waiter);
+                    finish(waiter, waiter->result("answered"));
+                    return;
+                }
+            }
             // A drag-and-drop that ended answers the input, as a redraw does.
             if (waiter->changing && waiter->dragEnded())
                 waiter->changing = false;
@@ -420,12 +617,17 @@ namespace hyprmasq::wait {
                         waiter->asked = now;
                         waiter->content->ask();
                     }
-                    busy = !waiter->content->answering();
+                    busy = busy || !waiter->content->answering();
                     if (!waiter->asked)
                         wakeAt = phaseEnd - ASK_BEFORE;
                     if (busy && !behind && phaseEnd <= now && !waiter->heldSince)
                         waiter->heldSince = now;
                 }
+            }
+            phaseEnd = std::max(phaseEnd, resumed);
+            if (asks) {
+                waiter->endsAt = phaseEnd;
+                busy           = busy || (phaseEnd <= now && waiter->holds(now));
             }
             // The phase's ending wins a tie with the deadline: it holds just as well and says more.
             if (!behind && !busy && phaseEnd <= now && phaseEnd <= deadlineAt) {
@@ -438,14 +640,124 @@ namespace hyprmasq::wait {
                 finish(waiter, waiter->result("timeout"));
                 return;
             }
+            if (asks)
+                waiter->keepAsking(now);
             // The window can stop being rendered at any moment, and then only this sends it frame callbacks.
-            const auto next  = behind || busy ? deadlineAt : std::min(wakeAt.value_or(phaseEnd), deadlineAt);
+            const auto next  = behind || busy ? deadlineAt : std::min({wakeAt.value_or(phaseEnd), phaseEnd, deadlineAt});
             const auto delay = std::clamp<int64_t>(std::chrono::ceil<milliseconds>(next - now).count(), 1, 16);
-            wl_event_source_timer_update(waiter->timer, sc<int>(delay));
+            waiter->checkIn(sc<int>(delay));
         }
     }
 
-    CContentWatch::CContentWatch(const PHLWINDOW& window) : m_window(window) {
+    namespace {
+        // The answers that the queue asks for when it is made, and the ms between them.
+        constexpr int FIRST_ANSWERS = 5, LEARN_EVERY = 10;
+        // So many turns in a row that take about as long make a pace, or change it. An app that loads something or stalls
+        // once has long turns too, but it is busy then, and not slow.
+        constexpr int ALIKE_TURNS = 3;
+
+        // Also after the window's socket is closed: what the app was sent may still be in its queue then.
+        std::vector<std::shared_ptr<SAppQueue>> queues;
+
+        std::shared_ptr<SAppQueue> queueFor(const PHLWINDOW& window) {
+            std::erase_if(queues, [](const auto& q) { return q->base.expired(); });
+            const auto surface = hl::isX11(window) ? nullptr : window->resource();
+            if (!surface || surface->m_role->role() != SURFACE_ROLE_XDG_SHELL)
+                return nullptr;
+            if (const auto known = queueOf(surface->client()))
+                return known;
+            const auto xdg  = sc<CXDGSurfaceRole*>(surface->m_role.get())->m_xdgSurface.lock();
+            const auto base = xdg ? xdg->m_owner.lock() : nullptr;
+            if (!base)
+                return nullptr;
+            auto queue           = std::make_shared<SAppQueue>();
+            queue->client        = surface->client();
+            queue->base          = base;
+            queue->pong          = base->m_events.pong.listen([q = queue.get()] {
+                q->pongs = std::min(q->pongs + 1, q->pings);
+                if (q->learning && q->pongs >= q->learning) {
+                    q->learning    = 0;
+                    const auto now = Time::steadyNow(), before = std::exchange(q->learnedAt, now);
+                    // A long answer ends a turn, which began with the answer before.
+                    if (now - q->askedAt >= QUICK)
+                        q->turned(now, q->learned ? now - before : now - q->askedAt);
+                    else
+                        q->alike = 0;
+                    if (++q->learned < FIRST_ANSWERS && q->learnTimer)
+                        wl_event_source_timer_update(q->learnTimer, LEARN_EVERY);
+                }
+                q->answered.emit();
+            });
+            queue->keyboardFocus = g_pSeatManager->m_events.keyboardFocusChange.listen([q = queue.get()] { q->noteUser(); });
+            queue->pointerFocus  = g_pSeatManager->m_events.pointerFocusChange.listen([q = queue.get()] { q->noteUser(); });
+            queue->noteUser();
+            queue->learnTimer = wl_event_loop_add_timer(
+                g_pCompositor->m_wlEventLoop,
+                [](void* data) {
+                    static_cast<SAppQueue*>(data)->learn();
+                    return 0;
+                },
+                queue.get());
+            queue->learn();
+            queues.push_back(queue);
+            return queue;
+        }
+    }
+
+    std::shared_ptr<SAppQueue> queueOf(wl_client* client) {
+        const auto it = std::ranges::find_if(queues, [&](const auto& q) { return q->client == client && !q->base.expired(); });
+        return it == queues.end() ? nullptr : *it;
+    }
+
+    void SAppQueue::sent(int count, eHeldBack kind) {
+        if (count < 1)
+            return;
+        ++inputs;
+        // Another event lets out the one that GDK held back, which counts from now on.
+        if (last != eHeldBack::NONE && last != kind)
+            ++events;
+        if (kind == eHeldBack::NONE)
+            events += count;
+        last = kind;
+    }
+
+    uint64_t SAppQueue::ping() {
+        if (const auto b = base.lock())
+            b->ping();
+        return ++pings;
+    }
+
+    SAppQueue::~SAppQueue() {
+        if (learnTimer)
+            wl_event_source_remove(learnTimer);
+    }
+
+    void SAppQueue::turned(Time::steady_tp now, Time::steady_dur took) {
+        // Waits on several windows of the client may each measure the same turn.
+        if (now - took < turnedAt)
+            return;
+        turnedAt         = now;
+        const auto about = [&](Time::steady_dur turn) { return took >= turn * 3 / 4 && took <= turn * 5 / 4; };
+        alike            = alike > 0 && about(lastTurn) ? alike + 1 : 1;
+        lastTurn         = took;
+        if (alike >= ALIKE_TURNS || about(pace))
+            pace = took;
+    }
+
+    void SAppQueue::learn() {
+        askedAt  = Time::steadyNow();
+        learning = ping();
+    }
+
+    void SAppQueue::noteUser() {
+        const auto on  = [&](const WP<CWLSurfaceResource>& focus) { return focus && focus->client() == client; };
+        const bool now = on(g_pSeatManager->m_state.keyboardFocus) || on(g_pSeatManager->m_state.pointerFocus);
+        if (now || userOn)
+            userAt = Time::steadyNow();
+        userOn = now;
+    }
+
+    CContentWatch::CContentWatch(const PHLWINDOW& window) : m_window(window), m_queue(queueFor(window)) {
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) { m_surfaces[s.get()] = watch(s); });
         // Hyprland pings every app too, and the signal does not tell whose ping was answered. The answer to one of
         // Hyprland's that comes after ask() shows as well that the app is back in its event loop.
@@ -463,6 +775,8 @@ namespace hyprmasq::wait {
     void CContentWatch::count(uint64_t n, std::vector<CBox> boxes) {
         const auto now = Time::steadyNow();
         commits += n;
+        if (boxes.empty())
+            m_unknown = commits;
         lastCommit            = now;
         const bool isAnimated = !boxes.empty() && std::ranges::all_of(boxes, [&](const CBox& box) { return animated(box, now); });
         if (!isAnimated) {
@@ -670,11 +984,41 @@ namespace hyprmasq::wait {
             return;
         if (!m_asked)
             m_asked = Time::steadyNow();
-        window->backend().ping();
+        if (m_queue)
+            m_queue->ping();
+        else
+            window->backend().ping();
     }
 
     bool CContentWatch::answering() const {
         return !m_asked || Time::steadyNow() - *m_asked >= ANSWER_MAX;
+    }
+
+    bool CContentWatch::drewAt(const Vector2D& point, uint64_t since) const {
+        return m_forgotten > since || m_unknown > since ||
+            std::ranges::any_of(m_damage, [&](const SDamage& d) { return d.commit > since && d.box.copy().expand(BESIDE).containsPoint(point); });
+    }
+
+    bool CContentWatch::movedAt(const Vector2D& point, uint64_t since, Time::steady_tp motion) const {
+        if (m_forgotten > since || m_unknown > since)
+            return true;
+        const auto starts = motion + std::max<Time::steady_dur>(HOVER_START, m_queue ? 2 * m_queue->pace : Time::steady_dur{});
+        // The box around what each commit drew at the point.
+        std::vector<std::pair<uint64_t, CBox>> drawn;
+        for (const auto& d : m_damage) {
+            if (d.commit <= since || !d.box.copy().expand(BESIDE).containsPoint(point))
+                continue;
+            if (d.at < motion || (drawn.empty() && d.at > starts))
+                return true;
+            if (!drawn.empty() && drawn.back().first == d.commit)
+                drawn.back().second = unite(drawn.back().second, d.box);
+            else
+                drawn.emplace_back(d.commit, d.box);
+        }
+        return std::ranges::any_of(drawn, [&](const auto& entry) {
+            const auto &a = entry.second, &b = drawn.front().second;
+            return std::abs(a.x - b.x) > 1 || std::abs(a.y - b.y) > 1 || std::abs(a.x + a.w - b.x - b.w) > 1 || std::abs(a.y + a.h - b.y - b.h) > 1;
+        });
     }
 
     std::expected<std::future<SResult>, SError> start(const PHLWINDOW& window, int quietMs, int timeoutMs) {
@@ -697,11 +1041,17 @@ namespace hyprmasq::wait {
             return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, std::format("since {} is above the commit counter, {}", options.since, socket->content->commits)});
         if (!options.id.empty() && std::ranges::any_of(changeWaiters, [&](const auto& w) { return w->options.id == options.id; }))
             return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, std::format("a wait with id {} is pending", options.id)});
+        if (options.answers && options.answeredMs)
+            return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, "answers and answered do not go together"});
+        // Only a queue tells the answers to the wait's own pings from those that others asked for.
+        if (options.answers && !socket->content->queue())
+            return std::unexpected(SError{eErrorCode::UNSUPPORTED, "the app of this window cannot be asked for answers"});
 
         auto waiter       = std::make_unique<SChangeWaiter>();
         auto raw          = waiter.get();
         waiter->window    = window;
         waiter->content   = socket->content;
+        waiter->queue     = socket->content->queue();
         waiter->drags     = socket->drags;
         waiter->socketId  = socket->id;
         waiter->options   = options;
@@ -720,29 +1070,35 @@ namespace hyprmasq::wait {
             return std::unexpected(SError{eErrorCode::INTERNAL, "cannot start a timer"});
         // The change phase ends at the first commit after the baseline, or the first that is not part of an animation,
         // unless expect ran out before it.
-        waiter->commit     = socket->content->committed.listen([raw] {
+        waiter->commit = socket->content->committed.listen([raw] {
             for (const auto& box : raw->content->lastAnimated)
                 merge(raw->animated, box);
             if (raw->options.ignoreAnimations && !raw->content->lastAnimated.empty())
                 return;
-            if (raw->changing && raw->content->commits > raw->options.since && Time::steadyNow() < raw->start + milliseconds(*raw->options.expectMs)) {
+            // With answeredMs, the phase goes on past its time while the app is busy, whose redraw then ends it as well.
+            if (raw->changing && raw->content->commits > raw->options.since && (raw->options.answeredMs || Time::steadyNow() < raw->start + milliseconds(*raw->options.expectMs))) {
                 raw->changing = false;
                 raw->wake();
             }
         });
-        waiter->answer     = socket->content->answered.listen([raw] {
+        waiter->answer = socket->content->answered.listen([raw] {
             if (raw->heldSince && !raw->resumed)
                 raw->resumed = Time::steadyNow();
             if (raw->asked)
                 raw->wake();
-            raw->gotAnswer();
         });
+        if (options.answers)
+            waiter->queueAnswer = waiter->queue->answered.listen([raw] { raw->counted(); });
+        else if (options.answeredMs && waiter->queue)
+            waiter->queueAnswer = waiter->queue->answered.listen([raw] { raw->gotAnswer(); });
         waiter->dragChange = socket->drags->changed.listen([raw] { raw->wake(); });
         waiter->unmap      = window->m_events.unmap.listen([raw] { raw->wake(); });
         waiter->destroy    = window->m_events.destroy.listen([raw] { raw->wake(); });
         auto future        = waiter->promise.get_future();
         changeWaiters.push_back(std::move(waiter));
         if (options.answers)
+            raw->countNext();
+        else if (options.answeredMs && raw->queue)
             raw->askNext();
         check(raw);
         return future;
@@ -770,6 +1126,7 @@ namespace hyprmasq::wait {
             result.error = unloaded;
             waiter->promise.set_value(std::move(result));
         }
+        queues.clear();
         keptAwake.clear();
         if (keptAwakeTimer)
             wl_event_source_remove(std::exchange(keptAwakeTimer, nullptr));

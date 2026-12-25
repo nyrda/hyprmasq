@@ -293,6 +293,57 @@ func TestExpectedRedrawIsTheLastActions(t *testing.T) {
 	}
 }
 
+// A wait before the last action that ended once the app had handled the input, and not once the window was quiet, leaves
+// open whose redraw comes after it, so act watches. The look between the motion and the press only adds to the wait before
+// it, whose quiet still counts.
+func TestARedrawAfterAnEarlyClickIsWatched(t *testing.T) {
+	const click, second, key = `["click",5,5]`, `["click",50,50]`, `["key","enter"]`
+	for _, c := range []struct {
+		name, actions string
+		// How the wait for the first click's answer ended.
+		answer  string
+		watches bool
+	}{
+		{"a click after a quiet window", click + "," + second, "quiet", false},
+		{"a click after an early end", click + "," + second, "answered", true},
+		{"a key after an early end", click + "," + key, "answered", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.server.cfg.NewWindowGrace = 400 * time.Millisecond
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) {
+				w.Socket, w.Commits = true, 10
+				w.Caps = hypr.Capabilities{Lease: true, Hold: true, PrivateDnD: true, Keyboard: "yes", Answered: true}
+			})
+			e.screenshot(`{"window":"0xa1"}`)
+			watched := false
+			e.fake.with(func() {
+				e.fake.maps[4242] = func() string { return mapsOf("/usr/lib/libgtk-4.so.1") }
+				e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+					ended := "quiet"
+					e.fake.with(func() {
+						w.Commits += 3
+						switch {
+						case args["pointer"] != "":
+							ended = "answered"
+						case args["quiet"] == strconv.Itoa(answerQuietMs):
+							ended = c.answer
+						case args["ignore"] == "animations":
+							watched = true
+						}
+					})
+					return jsonReply(map[string]any{"ok": true, "ended": ended, "commits": w.Commits, "socketId": w.socketID(), "redrawObserved": true, "commitsSince": 3,
+						"quietMs": 200, "elapsedMs": 100})
+				}
+			})
+			res := e.act(`{"window":"0xa1","shot":"s1","actions":[` + c.actions + `],"expect":["here"],"capture":"window"}`)
+			if res.IsError || watched != c.watches {
+				t.Errorf("watched %v: %s", watched, text(res))
+			}
+		})
+	}
+}
+
 // An animation, such as a caret that blinks, is no answer to the last action.
 func TestAnAnimationIsNotTheLastActionsRedraw(t *testing.T) {
 	e := newTestEnv(t)

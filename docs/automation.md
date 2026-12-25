@@ -58,7 +58,7 @@ hyprctl hyprmasq eis close "$addr"
 | --- | --- | --- |
 | `screenshot <addr> <path> [X Y W H] [max PIXELS] [popups] [raw] [detail <path>]` | `ok` | Render the window, or a region of it, to a PNG at an absolute path. See [Screenshots](#screenshots). |
 | `wait <addr> [QUIET-MS [TIMEOUT-MS]]` | `settled` or `timeout` | Wait until the window has drawn nothing for QUIET-MS. See [Waiting](#waiting). |
-| `wait <addr> since COMMITS [expect MS] [quiet MS] [deadline MS] [id WORD] [ignore animations] [hold busy] [drags ID] [answers N]` | how it ended | Wait for a change since a commit counter value, then for quiet. Needs a socket. |
+| `wait <addr> since COMMITS [expect MS] [quiet MS] [deadline MS] [id WORD] [ignore animations] [hold busy] [drags ID] [answered MS] [at X,Y] [pointer X,Y] [answers N]` | how it ended | Wait for a change since a commit counter value, then for quiet. Needs a socket. |
 | `cancel <word>` | `cancelled` or `no pending wait` | End the pending `wait … since` with that `id`. |
 | `drawn <addr> since COMMITS` | `nothing`, `animation` or `changes` | What the window drew after a commit counter value. Needs a socket. See [Waiting](#waiting). |
 | `state <addr>` | `key: value` lines | Size, scale, socket, counter, lease, capabilities and more. See [Window state](#window-state). |
@@ -191,7 +191,10 @@ option may come once, in any order, and all times are 1 to 60000 ms.
 | `ignore animations` | off | Frames that belong to an animation do not end the `expect` phase. |
 | `hold busy` | off | The `quiet` phase does not end while the application is too busy to answer a ping, see below. |
 | `drags ID` | none | Neither phase ends while a drag-and-drop newer than drag ID is going on, and its end counts as a change. See [Drag-and-drop](#drag-and-drop). |
-| `answers N` | none | In place of both phases, end the wait with `answered` once the application has answered N pings (1 to 20000), each sent after the answer to the one before. See below. Fails with `unsupported` for an X11 window. |
+| `answers N` | none | In place of both phases, end the wait with `answered` once the application has answered N pings (1 to 20000), each sent after the answer to the one before. See below. Not together with `answered`. Fails with `unsupported` for an X11 window. |
+| `answered MS` | off | The wait also ends, with `answered`, once the application has handled the input, at the earliest MS after the last input, see below. |
+| `at X,Y` | none | With `answered`, the wait does not end that way when the window has drawn at this point after COMMITS, in window-local logical pixels, or within 8 pixels of it. |
+| `pointer X,Y` | none | The same for a point that the last input moved the pointer to, after a wait for the input before it: the wait asks for no proof, and goes on only when what the window draws there moves. |
 
 With `hold busy`, the `quiet` phase does not end while the application is busy. A GTK 4 window, for example, draws
 nothing for 300 to 600 ms when it first scrolls past the end of a page, and the last part of the scroll shows only with
@@ -207,6 +210,33 @@ the input: toolkits read it into a queue of their own and answer the ping as the
 between two answers, and Qt all that it has read, so as many answers as there were events, and a few more, prove that it
 has handled them all. An idle application gives a hundred answers in a few milliseconds. A browser answers from its
 own process, which has then passed the input on to the page's.
+
+`answered MS` is for input that follows other input in an application on GTK 4 or Qt. A control there fades from one
+state to the next for up to 400 ms after a click, and draws all the time, while the application has long handled the
+click and is ready for the next one. So the wait sends it pings one after another, each once the one before is
+answered. GTK 4 handles at least one input event between two answers, and Qt all that it has read, so as many answers as
+events were sent, and a few more, prove that it has handled them all. The plugin counts the events that it sent to all
+windows of the application, since they share one queue. A motion or a smooth scroll counts only once another event has
+followed it, since GTK may hold back the last one until its next frame. Once MS have passed, two more pings in a row have
+to be answered, but not by an application that is always slow, see below. Then the wait ends with `answered`, unless
+
+- a popup that the application asked for has yet to draw, the window is resizing or a drag-and-drop goes on,
+- the window has drawn at the point of `at`, or something that it drew may have been there,
+- what it drew at the point of `pointer` moves: it drew there before the pointer came, or later than 40 ms or two turns
+  of a slow application after it, or the box that it redraws there changes from one frame to the next, as that of a row
+  that slides does,
+- your keyboard or pointer focus was on a window of the application within the last second, whose events the plugin
+  cannot count.
+
+At most 200 answers count in one wait. When the application may have more events to handle than that, as after a
+macro of thousands of keys, the wait ends as without the option, and the next one goes on from what the answers have
+proven. With the option, `no_redraw` and `quiet` wait for the proof and for the answer to the last ping too, for up to
+2 seconds, and an answer that took longer than 48 ms leaves the application another 48 ms to draw. An application whose
+loop always takes 8 ms or more a turn, such as one that draws a heavy scene all the time, holds neither, unless an answer
+takes twice as long as a turn, and an answer may be owed when the wait ends with `answered`. The plugin measures the turns
+when the window's socket opens, and again during waits. An application counts as slow once three in a row take about as
+long, so one that only stalls does not.
+Nothing is asked once the wait has ended. A browser answers pings while the input still waits for the process of its page, so do not use the option for one.
 
 The wait also ends with `window_closed` when the window closes. While it runs,
 a window that Hyprland does not render, such as one on a hidden workspace or on
@@ -310,6 +340,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `relative` | The plugin delivers relative motion to the window, which `look` sends. Always true. A plugin before relative motion does not report it. |
 | `holdBusy` | `wait … since` takes `hold busy`. Always true. A plugin before that option does not report it. |
 | `answers` | `wait … since` takes `answers N`. Always true. A plugin before that option does not report it. |
+| `answered` | `wait … since` takes `answered`, `at` and `pointer`. Always true. A plugin before these options does not report it. |
 
 `x11` tells what Hyprland's close dispatcher does with the window.
 `overrideRedirect` is true for a window that the window manager does not

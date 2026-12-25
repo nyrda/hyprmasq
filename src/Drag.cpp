@@ -1,4 +1,5 @@
 #include "Drag.hpp"
+#include "Wait.hpp"
 #include "Hooks.hpp"
 #include "PrivateAccess.hpp"
 #include "Hyprland.hpp"
@@ -238,11 +239,18 @@ namespace hyprmasq::drag {
         m_lastInput = Time::steadyNow();
         if (m_entered && surface && surface == m_target.lock()) {
             wireOf(*m_device.lock())->sendMotion(Time::millis(m_lastInput), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y));
+            sent();
             return;
         }
         leave();
         if (surface)
             enter(surface, local);
+    }
+
+    // Counts events that went out to the client, see wait::SAppQueue.
+    void CPrivateDrag::sent(int events) {
+        if (const auto queue = wait::queueOf(m_client))
+            queue->sent(events);
     }
 
     // Enters the surface with a new offer: an offer belongs to the surface it entered.
@@ -254,6 +262,7 @@ namespace hyprmasq::drag {
         if (m_sourceless) {
             wire->sendEnterRaw(wl_display_next_serial(g_pCompositor->m_wlDisplay), surface->getResource()->resource(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y),
                                nullptr);
+            sent();
             m_entered       = true;
             m_target        = surface;
             m_targetDestroy = surface->m_events.destroy.listen([weak] {
@@ -307,6 +316,7 @@ namespace hyprmasq::drag {
         offer->sendSourceActions(source->actions());
         wire->sendEnterRaw(wl_display_next_serial(g_pCompositor->m_wlDisplay), surface->getResource()->resource(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y),
                            offer->resource());
+        sent();
         m_offer   = raw;
         m_entered = true;
         m_target  = surface;
@@ -327,8 +337,10 @@ namespace hyprmasq::drag {
         m_entered = false;
         m_target.reset();
         m_targetDestroy.reset();
-        if (const auto device = m_device.lock(); device && wireOf(*device))
+        if (const auto device = m_device.lock(); device && wireOf(*device)) {
             wireOf(*device)->sendLeave();
+            sent();
+        }
         const auto source = m_sourceGone ? nullptr : m_source.lock();
         if (source && !m_mime.empty())
             source->accepted("");
@@ -364,6 +376,7 @@ namespace hyprmasq::drag {
         m_target.reset();
         m_targetDestroy.reset();
         wire->sendLeave();
+        sent(2);
         m_phase     = ePhase::DROPPED;
         m_droppedAt = Time::steadyNow();
         if (m_record->id == m_id) {

@@ -329,6 +329,11 @@ namespace hyprmasq::input {
         return server;
     }
 
+    void SSession::sent(int events, eHeldBack kind) {
+        if (const auto& queue = content->queue())
+            queue->sent(events, kind);
+    }
+
     SP<CWLSeatResource> SSession::wlSeat() {
         auto w = window.lock();
         auto s = w ? w->resource() : nullptr;
@@ -347,10 +352,12 @@ namespace hyprmasq::input {
             return;
         }
         auto s = wlSeat();
-        if (s && enteredKeyboard)
+        if (s && enteredKeyboard) {
             for (auto& k : s->m_keyboards)
                 if (k)
                     k->sendLeave();
+            sent();
+        }
         enteredKeyboard.reset();
     }
 
@@ -371,6 +378,7 @@ namespace hyprmasq::input {
                     p->sendLeave();
                     p->sendFrame();
                 }
+            sent(sc<int>(buttons.size()) + 1);
             if (lent)
                 returnModifiers(s);
         }
@@ -551,6 +559,7 @@ namespace hyprmasq::input {
                 p->sendLeave();
                 p->sendFrame();
             }
+        sent();
         enteredPointer.reset();
         dragMotion(d, w);
     }
@@ -577,6 +586,8 @@ namespace hyprmasq::input {
             if (state)
                 xkb_state_update_key(state, code + 8, XKB_KEY_UP);
         }
+        if (s)
+            sent(sc<int>(keys.size()));
         // The sender is stopping or gone, so only the window learns the modifiers.
         if (s && state && !keys.empty())
             mods(s, false);
@@ -599,6 +610,7 @@ namespace hyprmasq::input {
                         p->sendButton(now, button, WL_POINTER_BUTTON_STATE_RELEASED);
                     p->sendFrame();
                 }
+            sent(sc<int>(buttons.size()));
             if (lent)
                 returnModifiers(s);
         }
@@ -889,6 +901,7 @@ namespace hyprmasq::input {
                 k->sendEnter(target, &held);
             }
         wl_array_release(&held);
+        sent(2);
         enteredKeyboard = target;
         mods(s);
     }
@@ -938,6 +951,7 @@ namespace hyprmasq::input {
                     k->sendMods(m->depressed, m->latched, m->locked, m->group);
             }
         wl_array_release(&arr);
+        sent(2);
         enteredKeyboard.reset();
         selection::restore(s->client());
     }
@@ -1208,6 +1222,7 @@ namespace hyprmasq::input {
         for (auto& k : s->m_keyboards)
             if (k)
                 k->sendKey(now, code, down ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+        sent();
         lastKeys = Time::steadyNow();
         xkb_state_update_key(state, code + 8, down ? XKB_KEY_DOWN : XKB_KEY_UP);
         mods(s);
@@ -1300,6 +1315,7 @@ namespace hyprmasq::input {
                     p->sendLeave();
                     p->sendEnter(target, local);
                 }
+            sent(2);
             enteredPointer = target;
             buttons.clear();
             // A lock that the app asked for before takes hold where the pointer entered, before the first motion.
@@ -1323,6 +1339,10 @@ namespace hyprmasq::input {
         for (auto& p : s->m_pointers)
             if (p)
                 sendPointerEvent(frame, p, e, target, local);
+        sent(1,
+             type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE ? eHeldBack::MOTION :
+                 type == EIS_EVENT_SCROLL_DELTA || type == EIS_EVENT_SCROLL_STOP           ? eHeldBack::SCROLL :
+                                                                                             eHeldBack::NONE);
         // A locked pointer shows no cursor.
         if (!frame.locked)
             cursor::show(w, position, type == EIS_EVENT_BUTTON_BUTTON && eis_event_button_get_is_press(e));
@@ -1384,6 +1404,7 @@ namespace hyprmasq::input {
                 p->sendEnter(real, local);
                 p->sendFrame();
             }
+        sent();
         if (scrollBaseline == s->client())
             scrollBaseline = nullptr;
         enteredPointer.reset();

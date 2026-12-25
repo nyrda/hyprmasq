@@ -29,6 +29,8 @@ type Client struct {
 	Socket string
 	// Whether the last state that the plugin told had Capabilities.HoldBusy.
 	holdsBusy atomic.Bool
+	// Whether it had Capabilities.Answered.
+	answers atomic.Bool
 }
 
 // Error is a JSON error reply of the plugin.
@@ -236,6 +238,8 @@ type Capabilities struct {
 	HoldBusy bool `json:"holdBusy"`
 	// The plugin's waits take WaitArgs.Answers, with the same exception.
 	Answers bool `json:"answers"`
+	// The plugin's waits take WaitArgs.AnsweredMs and At, with the same exception.
+	Answered bool `json:"answered"`
 }
 
 // Pointer tells what the window's app has asked of the pointer.
@@ -426,6 +430,7 @@ func (c *Client) State(ctx context.Context, addr string) (State, error) {
 	err := c.Plugin(ctx, "state "+addr, &s)
 	if err == nil {
 		c.holdsBusy.Store(s.Capabilities.HoldBusy)
+		c.answers.Store(s.Capabilities.Answered)
 	}
 	return s, err
 }
@@ -582,6 +587,16 @@ type WaitArgs struct {
 	// Answers above 0 replaces the two phases: the wait ends `answered` once the window's app has answered that many
 	// pings, each sent after the answer to the one before. Only for a plugin with Capabilities.Answers.
 	Answers int
+	// AnsweredMs above 0 also ends the wait, `answered`, that long after the last input at the earliest, once the app has
+	// answered enough pings to have handled all of it. A GTK 4 or Qt app only, see the plugin's SAppQueue.
+	// A plugin whose last state had no Capabilities.Answered is not asked for it.
+	AnsweredMs int
+	// At is a point in window-local logical pixels: the wait does not end `answered` when the window drew there since
+	// Since.
+	At *[2]float64
+	// Pointer is a point there that the last input moved the pointer to: the wait does not end `answered` when what the
+	// window drew there since Since moves, as a row that slides, and not only answers the pointer.
+	Pointer *[2]float64
 }
 
 type WaitReply struct {
@@ -625,6 +640,17 @@ func (c *Client) Wait(ctx context.Context, addr string, a WaitArgs) (WaitReply, 
 	}
 	if a.Answers > 0 {
 		args += fmt.Sprintf(" answers %d", a.Answers)
+	}
+	if a.AnsweredMs > 0 && c.answers.Load() {
+		args += fmt.Sprintf(" answered %d", a.AnsweredMs)
+		for _, point := range []struct {
+			name string
+			at   *[2]float64
+		}{{"at", a.At}, {"pointer", a.Pointer}} {
+			if point.at != nil {
+				args += fmt.Sprintf(" %s %s,%s", point.name, strconv.FormatFloat(point.at[0], 'f', -1, 64), strconv.FormatFloat(point.at[1], 'f', -1, 64))
+			}
+		}
 	}
 	var r WaitReply
 	err := c.Plugin(ctx, args, &r)
