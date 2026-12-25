@@ -137,7 +137,7 @@ func (s *Server) launchTool(ctx context.Context, c *call) *mcp.CallToolResult {
 			var ended *launchEnded
 			switch {
 			case look.closed != nil && (errors.As(err, &ended) || errors.Is(err, context.DeadlineExceeded)):
-				return simpleError(launchClosedError(args.Command[0], look, ended))
+				return simpleError(s.launchClosedError(ctx, args.Command[0], look, ended))
 			case errors.As(err, &ended):
 				return simpleError(s.launchEndedError(ctx, args.Command[0], ended, before))
 			case errors.Is(err, context.DeadlineExceeded):
@@ -286,21 +286,16 @@ func (s *Server) launchEndedError(ctx context.Context, command string, ended *la
 }
 
 // launchClosedError says that a window of the launch came and closed, with what is known of why no other followed.
-func launchClosedError(command string, look *launchLook, ended *launchEnded) *toolError {
-	te := &toolError{Code: "window_gone", Message: fmt.Sprintf("window %s of %s closed right after it appeared, and ", look.closed.Address, command)}
-	switch {
-	case ended == nil:
-		te.Message += fmt.Sprintf("no other opened within %d ms", time.Since(look.since).Milliseconds())
-		te.Hint = "A window that the command opens later is in windows, which takes match and wait_ms."
-	case ended.status == nil:
-		te.Message += "the command exited"
-		te.Hint = hintWindows
-	default:
-		te.Message += fmt.Sprintf("the command exited with status %d", *ended.status)
-		te.Hint = hintWindows
-		if *ended.status != 0 {
-			te.Hint = "Run the command in your shell to see its error."
-		}
+func (s *Server) launchClosedError(ctx context.Context, command string, look *launchLook, ended *launchEnded) *toolError {
+	closed := fmt.Sprintf("window %s of %s closed right after it appeared, and ", look.closed.Address, command)
+	if ended == nil {
+		return &toolError{Code: "window_gone", Message: closed + fmt.Sprintf("no other opened within %d ms", time.Since(look.since).Milliseconds()),
+			Hint: "A window that the command opens later is in windows, which takes match and wait_ms."}
+	}
+	te := s.launchEndedError(ctx, command, ended, look.before)
+	te.Code, te.Message = "window_gone", closed+"the command exited"
+	if ended.status != nil {
+		te.Message += fmt.Sprintf(" with status %d", *ended.status)
 	}
 	return te
 }
@@ -332,16 +327,15 @@ func (l *launchLook) passOver(splash *hypr.Window) {
 	case splash == nil && l.splash != nil:
 		l.close(*l.splash)
 	case splash != nil && (l.splash == nil || windowKey(*l.splash) != windowKey(*splash)):
-		l.splashes[windowKey(*splash)] = true
 		l.splash, l.since = splash, time.Now()
 	}
 }
 
 // findLaunched waits until a window that was not there before carries the token. It passes over a splash screen, unless
 // no other window comes within launchSplash or before the timeout: then that is the app's window. It returns a
-// *launchEnded once the plugin says that the launch can open no window any more: at once when the command failed,
-// another window has opened since the launch or one of its own has closed, and otherwise when one opens or launchLinger
-// has passed. After a window of the launch has closed, its deadline is launchNext later.
+// *launchEnded once the plugin says that the launch can open no window any more: at once when the command failed or
+// another window has opened since the launch, and otherwise when one opens or launchLinger has passed. After a window of
+// the launch has closed, its deadline is launchNext later.
 func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Window, []hypr.Window, error) {
 	token := look.token
 	known := map[string]bool{}
@@ -354,6 +348,14 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 	defer maps.close()
 	var ended *launchEnded
 	var lingerUntil time.Time
+	var seen []hypr.Window
+	// A splash screen that is still open at the timeout is the app's window.
+	failed := func(err error) (hypr.Window, []hypr.Window, error) {
+		if look.splash != nil && errors.Is(err, context.DeadlineExceeded) {
+			return *look.splash, seen, nil
+		}
+		return hypr.Window{}, nil, endedOr(ended, err)
+	}
 	for {
 		lingered := ended != nil && !time.Now().Before(lingerUntil)
 		// The windows before the launches, so that the plugin has told the launch of every listed window that has one.
@@ -363,8 +365,9 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 			launched, err = s.hypr.Launched(ctx)
 		}
 		if err != nil {
-			return hypr.Window{}, nil, endedOr(ended, err)
+			return failed(err)
 		}
+		seen = clients
 		// By the address and the stable id, since a window may close between the two requests and leave its address to
 		// another window.
 		launches := map[string]hypr.LaunchedWindow{}
@@ -372,24 +375,30 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 			launches[windowKey(hypr.Window{Address: w.Address, StableID: w.StableID})] = w
 		}
 		var others []hypr.Window
-		var splash *hypr.Window
+		var window, splash *hypr.Window
 		for _, w := range clients {
 			switch of, launch := launches[windowKey(w)]; {
 			case known[windowKey(w)]:
 			case of.Token == token && of.Splash:
+				look.splashes[windowKey(w)] = true
 				splash = &w
 			case of.Token == token:
-				return w, clients, nil
+				if window == nil {
+					window = &w
+				}
 			case !launch:
 				others = append(others, w)
 			}
+		}
+		if window != nil {
+			return *window, clients, nil
 		}
 		look.passOver(splash)
 		switch waited := time.Since(look.since); {
 		case splash != nil && waited >= launchSplash:
 			return *splash, clients, nil
 		case splash == nil && look.closed != nil && waited >= launchNext:
-			return hypr.Window{}, nil, context.DeadlineExceeded
+			return hypr.Window{}, nil, endedOr(ended, context.DeadlineExceeded)
 		}
 		if i := slices.IndexFunc(launched.Ended, func(l hypr.EndedLaunch) bool { return l.Token == token }); i >= 0 && ended == nil {
 			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now()
@@ -406,13 +415,13 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 			// none.
 			still, err := s.listWindows(ctx)
 			if err != nil {
-				return hypr.Window{}, nil, endedOr(ended, err)
+				return failed(err)
 			}
 			others = slices.DeleteFunc(others, func(w hypr.Window) bool {
 				return !slices.ContainsFunc(still, func(o hypr.Window) bool { return windowKey(o) == windowKey(w) })
 			})
 		}
-		if ended != nil && !ours && (lingered || len(others) > 0 || look.closed != nil) {
+		if ended != nil && !ours && (lingered || len(others) > 0) {
 			ended.others = others
 			return hypr.Window{}, nil, ended
 		}
@@ -424,10 +433,7 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 		}
 		maps.next(ctx, next)
 		if err := ctx.Err(); err != nil {
-			if splash != nil && errors.Is(err, context.DeadlineExceeded) {
-				return *splash, clients, nil
-			}
-			return hypr.Window{}, nil, endedOr(ended, err)
+			return failed(err)
 		}
 	}
 }

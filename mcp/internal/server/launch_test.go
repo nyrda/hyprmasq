@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -308,6 +309,68 @@ func TestLaunchReturnsTheWindowAfterASplashScreen(t *testing.T) {
 		if windows := get(t, res, "new_windows").([]any); len(windows) != 0 || strings.Contains(text(res), "0xe1") || strings.Contains(text(res), "splash") {
 			t.Errorf("typed %v: the splash screen is reported: %s", typed, text(res))
 		}
+	}
+}
+
+// The splash screen and the app's window may both be there at the first look, in either order.
+func TestLaunchLeavesOutASplashScreenThatOpensWithTheWindow(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		e := newTestEnv(t)
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				windows := []*fakeWindow{launchedWindow("0xe1", "Splash", true), launchedWindow("0xe2", "Document", false)}
+				if !first {
+					slices.Reverse(windows)
+				}
+				e.fake.addWindow(windows[0])
+				e.fake.addWindow(windows[1])
+			}
+		})
+		res := e.launch(`{"command":["app"]}`)
+		if res.IsError || get(t, res, "window.window") != "0xe2" || len(get(t, res, "new_windows").([]any)) != 0 {
+			t.Errorf("splash first %v: %s", first, text(res))
+		}
+	}
+}
+
+// The timeout may end a request to the plugin instead of the wait between two.
+func TestLaunchReturnsALoneSplashScreenWhenTheTimeoutEndsARequest(t *testing.T) {
+	slow(t)
+	e := newTestEnv(t)
+	var looks atomic.Int32
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) { e.fake.addWindow(launchedWindow("0xe1", "Panel", true)) }
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] == "launched" && looks.Add(1) == 2 {
+				time.Sleep(1200 * time.Millisecond)
+			}
+			return "", false
+		}
+	})
+	if res := e.launch(`{"command":["app"],"timeout_ms":1000}`); res.IsError || get(t, res, "window.window") != "0xe1" {
+		t.Error(text(res))
+	}
+}
+
+// A command may show its splash screen before it hands over to a running instance, whose window is then named.
+func TestLaunchThatHandsOverAfterItsSplashScreen(t *testing.T) {
+	e := newTestEnv(t)
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) {
+			e.fake.addWindow(launchedWindow("0xe1", "Splash", true))
+			time.AfterFunc(300*time.Millisecond, func() {
+				e.exit(ptr(0))
+				e.fake.removeWindow("0xe1")
+				time.AfterFunc(launchLinger/3, func() {
+					e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "app", Title: "Running", PID: 7000}, Width: 320, Height: 200})
+				})
+			})
+		}
+	})
+	res := e.launch(`{"command":["app"]}`)
+	windows, _ := get(t, res, "new_windows").([]any)
+	if code := errorCode(t, res); code != "window_gone" || len(windows) != 1 || windows[0].(map[string]any)["window"] != "0xf1" || !strings.Contains(text(res), "Opened meanwhile") {
+		t.Errorf("code %q: %s", code, text(res))
 	}
 }
 

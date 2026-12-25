@@ -110,7 +110,7 @@ found=
 # has closed.
 while_open=10 once_closed=5
 splash= seen= since= limit=
-while now=$(date +%s) && [ "$now" -lt "$deadline" ]; do
+while now=$(date +%s); do
     if ! reply=$(hyprctl -j hyprmasq launched); then
         echo "hyprmasq-launch: cannot query launched windows: $reply" >&2
         exit 1
@@ -131,11 +131,13 @@ while now=$(date +%s) && [ "$now" -lt "$deadline" ]; do
                 [ -n "$found" ] || limit=$once_closed
             elif [ -n "$splash" ] && [ $((now - since)) -gt "$limit" ]; then
                 break
-            fi
-            sleep 0.1 ;;
+            fi ;;
         "ended "*) break ;;
         *) echo "$found"; exit 0 ;;
     esac
+    # Only after a look, so that what the last one found is still true.
+    [ "$now" -lt "$deadline" ] || break
+    sleep 0.1
 done
 
 case $found in "splash "*) echo "${found#splash }"; exit 0 ;; esac

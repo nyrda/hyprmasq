@@ -1113,10 +1113,12 @@ with a shot and a hint.
   `_NET_WM_WINDOW_TYPE_SPLASH`, such as LibreOffice's: `launch` waits for the
   next window, up to 10 s after the splash screen opened. When none comes, as
   from an app that has no other window, it returns the splash screen, and the
-  hint says so. `new_windows` leaves out a splash screen that is still open.
+  hint says so. `new_windows` leaves out a splash screen that was passed over.
 - **A window that closes before it has settled**, such as Inkscape's splash
-  screen: `launch` waits up to 5 s more for the next one. When none comes, or
-  the command exits meanwhile, it fails with `window_gone`.
+  screen: `launch` waits up to 5 s more for the next one. When none comes, it
+  fails with `window_gone`. When [the command exits](#a-command-that-exits)
+  meanwhile, it does so as soon as `exited` would come, with the same hint and
+  `new_windows`.
 
 Both waits end with `timeout_ms`. On a desktop, the windows of LibreOffice,
 Inkscape and GIMP opened within 6.9 s of the splash screen, and within 1.2 s of
