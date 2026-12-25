@@ -75,12 +75,31 @@ with subtest("a path with a button draws a whole stroke in the active window whi
         start = len(probe_events("hm-aw"))
         status, result = input_json(aw_path, *action)
         assert status == 0, result
-        wait_for("the keyboard back", lambda: aw_events("hm-aw", start).count("keyboard enter hm-aw") == 2, timeout=10)
+        # The agent's Shift is held through the button's release, and its own comes after.
+        wait_for("Shift up", lambda: "key hm-aw 42 0" in aw_events("hm-aw", start), timeout=10)
+        time.sleep(0.5)
         events = aw_events("hm-aw", start)
         press, release = events.index("button hm-aw 1"), events.index("button hm-aw 0")
         assert [e for e in events[:press] if e.startswith("modifiers ")][-1] == "modifiers hm-aw 1", events
         assert not any(e.startswith(("modifiers ", "keyboard ", "pointer ")) for e in events[press:release]), events
         assert [e for e in events if e.startswith("modifiers ")][-1] == "modifiers hm-aw 0", events
+
+with subtest("text and shortcuts in the active window come without a leave or enter of its keyboard"):
+    # The window has the keyboard focus already. Apps take an enter for the window becoming active again: a field that
+    # selects its text on focus, as LibreOffice Calc's Name Box, then replaced each typed character with the next.
+    start = len(probe_events("hm-aw"))
+    status, result = input_json(aw_path, "text", "aBc", "keys", "ctrl+a", "sleep", 500, "text", "d")
+    assert status == 0 and result["delivery"] == "complete", result
+    typed = [letter_codes["a"], 42, letter_codes["b"], letter_codes["c"], 29, letter_codes["a"], letter_codes["d"]]
+    wait_for("the agent's keys", lambda: keys_of(probe_events("hm-aw", start), "hm-aw") == typed, timeout=10)
+    # The user's key right after reaches the window without the agent's modifiers.
+    sendkey("x")
+    wait_for("the user's key", lambda: "key hm-aw 45 0" in aw_events("hm-aw", start), timeout=10)
+    time.sleep(0.5)
+    events = aw_events("hm-aw", start)
+    assert not any(e.startswith("keyboard ") for e in events), events
+    assert [e for e in events[: events.index("key hm-aw 45 1")] if e.startswith("modifiers ")][-1] == "modifiers hm-aw 0", events
+    assert keys_of(probe_events("hm-aw", start), "hm-aw") == [*typed, 45], events
 
 with subtest("the user's motion, click, scroll or key in the middle of a stroke ends it first and arrives whole"):
     # What the user does reaches the window after the release of the agent's button, and the sender learns that its

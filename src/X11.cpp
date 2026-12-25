@@ -867,7 +867,7 @@ namespace hyprmasq::x11 {
         return wm && submit(wm, [&] { xcb_set_selection_owner(wm, owner, selection, XCB_CURRENT_TIME); });
     }
 
-    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string& text) {
+    bool answerRequest(const xcb_selection_request_event_t& request, xcb_timestamp_t timestamp, const std::string* text) {
         CWaitBudget budget;
         auto*       wm = windowManager();
         // An app whose request gets no answer gives up by itself.
@@ -879,22 +879,24 @@ namespace hyprmasq::x11 {
             return false;
         const xcb_atom_t utf8 = HYPRATOMS["UTF8_STRING"], anyText = HYPRATOMS["TEXT"], targets = HYPRATOMS["TARGETS"];
         // STRING is Latin-1, which UTF-8 agrees with in ASCII only.
-        const bool ascii = std::ranges::all_of(text, [](unsigned char c) { return c < 0x80; });
+        const bool ascii = text && std::ranges::all_of(*text, [](unsigned char c) { return c < 0x80; });
         // An app of the first version of ICCCM names no property and means the one of the target's name.
         const xcb_atom_t property = request.property == XCB_ATOM_NONE ? request.target : request.property;
         const auto       set      = [&](xcb_atom_t type, uint8_t format, uint32_t length, const void* data) {
             xcb_change_property(wm, XCB_PROP_MODE_REPLACE, request.requestor, property, type, format, length, data);
         };
         bool answered = true, given = false;
-        if (request.target == targets) {
+        if (!text)
+            answered = false;
+        else if (request.target == targets) {
             std::vector<xcb_atom_t> types{targets, HYPRATOMS["TIMESTAMP"], utf8, anyText};
             if (ascii)
                 types.push_back(XCB_ATOM_STRING);
             set(XCB_ATOM_ATOM, 32, types.size(), types.data());
         } else if (request.target == HYPRATOMS["TIMESTAMP"])
             set(XCB_ATOM_INTEGER, 32, 1, &timestamp);
-        else if (text.size() <= MAX_SELECTION_TEXT && (request.target == utf8 || request.target == anyText || (request.target == XCB_ATOM_STRING && ascii))) {
-            set(request.target == XCB_ATOM_STRING ? request.target : utf8, 8, text.size(), text.data());
+        else if (text->size() <= MAX_SELECTION_TEXT && (request.target == utf8 || request.target == anyText || (request.target == XCB_ATOM_STRING && ascii))) {
+            set(request.target == XCB_ATOM_STRING ? request.target : utf8, 8, text->size(), text->data());
             given = true;
         } else
             answered = false;
