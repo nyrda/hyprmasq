@@ -39,7 +39,7 @@ namespace hyprmasq {
             "usage:\n"
             "  hyprctl hyprmasq screenshot <window-address> <absolute-path.png> [x y width height] [max pixels] [popups] [raw] [detail <absolute-path>]\n"
             "  hyprctl hyprmasq wait <window-address> [quiet-ms [timeout-ms]]\n"
-            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [hold busy] [drags id]\n"
+            "  hyprctl hyprmasq wait <window-address> since <commits> [expect ms] [quiet ms] [deadline ms] [id word] [ignore animations] [hold busy] [drags id] [answers n]\n"
             "  hyprctl hyprmasq cancel <word>\n"
             "  hyprctl hyprmasq drawn <window-address> since <commits>\n"
             "  hyprctl hyprmasq state <window-address>\n"
@@ -389,7 +389,7 @@ namespace hyprmasq {
             if (format == FORMAT_JSON)
                 return std::format(
                     R"({{"ok":true,"address":{},"stableId":"{:x}","xwayland":{},"x11":{},"size":{{"width":{},"height":{}}},"resizing":{},"starved":{},"outdated":{},"scale":{},)"
-                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"holdBusy":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
+                    R"("socket":{},"socketId":{},"commits":{},"interrupted":{},"lastPause":{},"drag":{},"lease":{},"capabilities":{{"lease":{},"hold":{},"dnd":{},"privateDnd":{},"paste":{},"keyboard":"{}","relative":true,"holdBusy":true,"answers":true,"shared":{},"holdBlocked":{}}},"source":{},"popups":{},)"
                     R"("pointer":{{"lock":{},"locks":{}}}}})",
                     jsonString(windowAddress(window)), hl::stableID(window), hl::isX11(window), x11Json(kind), sc<int>(size.x), sc<int>(size.y), behind, hungry, late,
                     jsonOrNull(scale), socket ? jsonString(socket->path) : "null", socket ? jsonString(socket->id) : "null", jsonOrNull(commits), jsonOrNull(cut),
@@ -399,7 +399,7 @@ namespace hyprmasq {
             return std::format(
                 "address: {}\nstableId: {:x}\nxwayland: {}\nx11: {}\nsize: {}x{}\nresizing: {}\nstarved: {}\noutdated: {}\nscale: {}\nsocket: {}\nsocketId: {}\ncommits: {}\n"
                 "interrupted: {}\nlastPause: {}\ndrag: {}\nlease: {}\ncapabilities: lease={} hold={} dnd={} private_dnd={} paste={} keyboard={} relative=true hold_busy=true "
-                "shared={} "
+                "answers=true shared={} "
                 "hold_blocked={}\nsource: {}\npopups: "
                 "{}\n"
                 "pointer: lock={} locks={}\n",
@@ -441,6 +441,8 @@ namespace hyprmasq {
         constexpr int MAX_WAIT_MS = 4500;
         // Clients that talk to Hyprland's socket themselves wait as long as the reply takes.
         constexpr int MAX_CHANGE_WAIT_MS = 60000;
+        // The most pings of `answers`: enough for the longest path that comes before a text.
+        constexpr int MAX_ANSWERS = 20000;
 
         // The whole window-local logical pixels that cover each box, as a JSON array's members.
         std::string boxesJson(const std::vector<CBox>& boxes) {
@@ -481,6 +483,13 @@ namespace hyprmasq {
                     if (value != "busy")
                         return error(format, eErrorCode::INVALID_ARGUMENTS, "hold takes busy");
                     options.holdBusy = true;
+                } else if (key == "answers") {
+                    const auto answers = parseNumber<int>(value);
+                    if (!answers || *answers < 1 || *answers > MAX_ANSWERS)
+                        return error(format, eErrorCode::INVALID_ARGUMENTS, std::format("answers needs 1 to {} pings", MAX_ANSWERS));
+                    if (hl::isX11(window))
+                        return error(format, eErrorCode::UNSUPPORTED, "the app of an X11 window is not asked for answers");
+                    options.answers = *answers;
                 } else if (key == "expect" || key == "quiet" || key == "deadline") {
                     const auto ms = parseNumber<int>(value);
                     if (!ms || *ms < 1 || *ms > MAX_CHANGE_WAIT_MS)

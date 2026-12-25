@@ -226,9 +226,9 @@ func overDeadline(least, deadline time.Duration, resolved, typed bool) error {
 	} else if !typed {
 		te.Hint = fmt.Sprintf("Split it over several calls: one call has time for about %d ms of input. Repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms.", maxPauseMs)
 	} else if resolved {
-		te.Hint = fmt.Sprintf("Split it over several calls: typing takes at least 15 ms %s.", perKey)
+		te.Hint = fmt.Sprintf("Split it over several calls: typing is planned with 15 ms %s.", perKey)
 	} else {
-		te.Hint = fmt.Sprintf("Split it over several calls: typing takes at least 15 ms %s, so one call types up to about %d characters.", perKey, typedWithin(maxDeadline))
+		te.Hint = fmt.Sprintf("Split it over several calls: typing is planned with 15 ms %s, so one call types up to about %d characters.", perKey, typedWithin(maxDeadline))
 	}
 	return te
 }

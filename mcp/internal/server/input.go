@@ -268,9 +268,15 @@ func composeNote(reply senderReply, locale targetLocale) string {
 // the step's index, and the sender goes on when answer returns true, with the word that answer returns after the sync's
 // number, such as locked, see lookAuto. When it returns false, or when ctx ends, the
 // sender gets SIGTERM, releases everything it pressed and reports how far it got: at that sync, it sends nothing more.
+// text, unless it is nil, lets the sender type long text in fast blocks, and answers its questions about them until it is
+// stopped.
 // An error means that there is no reply to read.
-func (s *Server) runSender(ctx context.Context, socket string, steps []inputStep, budget time.Duration, locale string, answer func(step int) (string, bool)) (senderReply, error) {
+func (s *Server) runSender(ctx context.Context, socket string, steps []inputStep, budget time.Duration, locale string, answer func(step int) (string, bool),
+	text *fastText) (senderReply, error) {
 	args := []string{"--socket", socket, "--json", "--budget", strconv.FormatInt(max(0, budget.Milliseconds()), 10)}
+	if text != nil {
+		args = append(args, "--fast-text")
+	}
 	if locale != "" {
 		args = append(args, "--locale", locale)
 	}
@@ -306,8 +312,23 @@ func (s *Server) runSender(ctx context.Context, socket string, steps []inputStep
 		printed = true
 		var sync struct {
 			Sync *int `json:"sync"`
+			// The number of a question about long text, see fastText.
+			Typed *int `json:"typed"`
+			textQuestion
 		}
-		if json.Unmarshal(lines.Bytes(), &sync) == nil && sync.Sync != nil {
+		asks := json.Unmarshal(lines.Bytes(), &sync) == nil
+		if asks && sync.Typed != nil && text != nil {
+			if stopped || ctx.Err() != nil {
+				continue
+			}
+			word := "behind"
+			if text.answer(ctx, sync.textQuestion) {
+				word = "ahead"
+			}
+			fmt.Fprintf(stdin, "typed %d %s\n", *sync.Typed, word)
+			continue
+		}
+		if asks && sync.Sync != nil {
 			if stopped {
 				continue
 			}

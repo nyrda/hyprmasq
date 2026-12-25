@@ -54,6 +54,9 @@ var inputArity = map[string]int{"move": 2, "click": 3, "look": 3, "wheel": 2, "s
 // FAKE_INPUT_COMPOSE=LOCALE:REQUESTED adds that a character was typed through the Compose table of LOCALE when the
 // table of REQUESTED was asked for.
 //
+// With --fast-text, it asks the questions of FAKE_INPUT_ASKS, start and block with commas between them, once the syncs are
+// answered, whether the app has handled 34 key events, and logs the answers.
+//
 // Before it replies, it prints {"sync":N} for each sync action that it gets to, the actions before INDEX or DONE and
 // all of them otherwise, and reads the answer, a line on standard input, logging both.
 func fakeInput() int {
@@ -73,7 +76,7 @@ func fakeInput() int {
 		switch args[i] {
 		case "--socket", "--budget", "--locale":
 			i++
-		case "--json", "--no-pace":
+		case "--json", "--no-pace", "--fast-text":
 		case "path":
 			// path N X1 Y1 … XN YN BUTTON MODS
 			actions = append(actions, args[i])
@@ -145,6 +148,12 @@ func fakeInput() int {
 	switch {
 	case mode == "" || mode == "ok":
 		syncsBefore(total)
+		if slices.Contains(args, "--fast-text") {
+			for i, ask := range strings.Split(os.Getenv("FAKE_INPUT_ASKS"), ",") {
+				fmt.Printf("{\"typed\":%d,\"events\":34,\"withinMs\":300,\"start\":%v}\n", i+1, ask == "start")
+				logLine("answered " + strings.TrimSpace(<-lines))
+			}
+		}
 	case mode == "hang" || strings.HasPrefix(mode, "hang:"):
 		done, delay := 1, 0
 		if parts := strings.Split(mode, ":"); len(parts) > 1 {
@@ -958,6 +967,9 @@ func (f *fakeHyprland) plugin(words []string) string {
 			if reply := onWait(w, args, cancel); reply != "" {
 				return reply
 			}
+		}
+		if args["answers"] != "" {
+			return jsonReply(map[string]any{"ok": true, "ended": "answered", "commits": commits, "socketId": socketID})
 		}
 		// The window draws three frames, the first one at its size, and goes quiet. A wait for a change after that, in
 		// the same call and from the counter it ended at, sees none.

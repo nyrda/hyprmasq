@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>loading</title>
+<style>#field { width: 560px; height: 300px; white-space: pre-wrap; display: block } input#field { height: 30px }</style>
+<body>
+<script>
+// A text field of a page, as ?name=NAME&kind=KIND&work=MS. Each input takes MS of the page's time. The kinds: area, a
+// textarea. edit, an element with contenteditable. password. suggest, whose list of suggestions, fetched once no key has
+// come for 120 ms, takes Enter, Tab and the arrows while it is open, and logs that as picked and another Enter as entered. fetch, which fetches a list at every input and shows
+// the one that comes. controlled, which writes its value back after each input, as a framework does. silent, a page
+// that takes keys and shows nothing, and late, which shows them once none has come for 100 ms.
+const query = new URLSearchParams(location.search), name = query.get('name'), kind = query.get('kind');
+const work = Number(query.get('work') || 0), keys = kind == 'silent' || kind == 'late';
+const field = document.createElement(kind == 'edit' || keys ? 'div' : ['area', 'controlled'].includes(kind) ? 'textarea' : 'input');
+field.id = 'field';
+if (kind == 'password') field.type = 'password';
+if (kind == 'edit') field.contentEditable = true;
+const list = document.createElement('ul');
+document.body.append(field, list);
+let events = [], due = 0, later = 0, typed = '', picked = 0;
+const now = () => performance.timeOrigin + performance.now();
+const text = () => keys ? typed : kind == 'edit' ? field.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, '') : field.value;
+const report = () => { fetch('/report', { method: 'POST', body: JSON.stringify({ name, events }) }); events = []; };
+const suggest = async () => {
+    const words = await (await fetch('/suggest?q=' + encodeURIComponent(text().slice(-8)))).json();
+    list.replaceChildren(...words.map(word => Object.assign(document.createElement('li'), { textContent: word })));
+};
+function changed() {
+    for (const end = performance.now() + work; performance.now() < end;);
+    if (kind == 'controlled') Promise.resolve().then(() => { const at = field.selectionStart; field.value = field.value; field.setSelectionRange(at, at); });
+    if (kind == 'fetch') suggest();
+    if (kind == 'suggest') { list.replaceChildren(); clearTimeout(later); later = setTimeout(suggest, 120); }
+    if (kind == 'late') { clearTimeout(later); later = setTimeout(() => { field.textContent = typed; }, 100); }
+    events.push([now(), 'length ' + text().length]);
+    clearTimeout(due);
+    due = setTimeout(() => { events.push([now(), 'text ' + JSON.stringify(text())]); report(); }, 300);
+}
+if (keys)
+    addEventListener('keydown', e => { if (e.key.length == 1) { typed += e.key; changed(); } e.preventDefault(); });
+else {
+    field.addEventListener('input', changed);
+    field.addEventListener('keydown', e => {
+        if (kind == 'suggest' && list.children.length && ['Enter', 'Tab', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+            events.push([now(), 'picked ' + ++picked]);
+            list.replaceChildren();
+            e.preventDefault();
+            report();
+        } else if (e.key == 'Enter') {
+            events.push([now(), 'entered']);
+            report();
+        }
+    });
+    field.focus();
+}
+document.title = name;
+events.push([now(), 'ready']);
+report();
+</script>

@@ -234,6 +234,8 @@ type Capabilities struct {
 	// The plugin's waits take WaitArgs.HoldBusy. False from a plugin that has it not, as one that runs on after the
 	// server was updated.
 	HoldBusy bool `json:"holdBusy"`
+	// The plugin's waits take WaitArgs.Answers, with the same exception.
+	Answers bool `json:"answers"`
 }
 
 // Pointer tells what the window's app has asked of the pointer.
@@ -577,6 +579,9 @@ type WaitArgs struct {
 	// Drags is the id of the last drag-and-drop the caller knows of, or nil. Neither phase ends while a later one goes
 	// on, and its end ends the change phase.
 	Drags *int64
+	// Answers above 0 replaces the two phases: the wait ends `answered` once the window's app has answered that many
+	// pings, each sent after the answer to the one before. Only for a plugin with Capabilities.Answers.
+	Answers int
 }
 
 type WaitReply struct {
@@ -602,7 +607,10 @@ func (c *Client) Wait(ctx context.Context, addr string, a WaitArgs) (WaitReply, 
 	if a.ExpectMs > 0 {
 		args += fmt.Sprintf(" expect %d", a.ExpectMs)
 	}
-	args += fmt.Sprintf(" quiet %d deadline %d", a.QuietMs, a.DeadlineMs)
+	if a.QuietMs > 0 {
+		args += fmt.Sprintf(" quiet %d", a.QuietMs)
+	}
+	args += fmt.Sprintf(" deadline %d", a.DeadlineMs)
 	if a.ID != "" {
 		args += " id " + a.ID
 	}
@@ -614,6 +622,9 @@ func (c *Client) Wait(ctx context.Context, addr string, a WaitArgs) (WaitReply, 
 	}
 	if a.Drags != nil {
 		args += fmt.Sprintf(" drags %d", *a.Drags)
+	}
+	if a.Answers > 0 {
+		args += fmt.Sprintf(" answers %d", a.Answers)
 	}
 	var r WaitReply
 	err := c.Plugin(ctx, args, &r)

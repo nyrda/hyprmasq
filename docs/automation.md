@@ -58,7 +58,7 @@ hyprctl hyprmasq eis close "$addr"
 | --- | --- | --- |
 | `screenshot <addr> <path> [X Y W H] [max PIXELS] [popups] [raw] [detail <path>]` | `ok` | Render the window, or a region of it, to a PNG at an absolute path. See [Screenshots](#screenshots). |
 | `wait <addr> [QUIET-MS [TIMEOUT-MS]]` | `settled` or `timeout` | Wait until the window has drawn nothing for QUIET-MS. See [Waiting](#waiting). |
-| `wait <addr> since COMMITS [expect MS] [quiet MS] [deadline MS] [id WORD] [ignore animations] [hold busy] [drags ID]` | how it ended | Wait for a change since a commit counter value, then for quiet. Needs a socket. |
+| `wait <addr> since COMMITS [expect MS] [quiet MS] [deadline MS] [id WORD] [ignore animations] [hold busy] [drags ID] [answers N]` | how it ended | Wait for a change since a commit counter value, then for quiet. Needs a socket. |
 | `cancel <word>` | `cancelled` or `no pending wait` | End the pending `wait … since` with that `id`. |
 | `drawn <addr> since COMMITS` | `nothing`, `animation` or `changes` | What the window drew after a commit counter value. Needs a socket. See [Waiting](#waiting). |
 | `state <addr>` | `key: value` lines | Size, scale, socket, counter, lease, capabilities and more. See [Window state](#window-state). |
@@ -191,6 +191,7 @@ option may come once, in any order, and all times are 1 to 60000 ms.
 | `ignore animations` | off | Frames that belong to an animation do not end the `expect` phase. |
 | `hold busy` | off | The `quiet` phase does not end while the application is too busy to answer a ping, see below. |
 | `drags ID` | none | Neither phase ends while a drag-and-drop newer than drag ID is going on, and its end counts as a change. See [Drag-and-drop](#drag-and-drop). |
+| `answers N` | none | In place of both phases, end the wait with `answered` once the application has answered N pings (1 to 20000), each sent after the answer to the one before. See below. Fails with `unsupported` for an X11 window. |
 
 With `hold busy`, the `quiet` phase does not end while the application is busy. A GTK 4 window, for example, draws
 nothing for 300 to 600 ms when it first scrolls past the end of a page, and the last part of the scroll shows only with
@@ -200,6 +201,12 @@ within those 16 ms, and a busy one once it has drawn, which starts the quiet tim
 something else may draw only after its answer, so the first late answer leaves it 48 ms to draw, and it is asked once
 more. One that does not answer for 2 seconds is not waited for, and waits for the same window then no longer look for its
 answer until it has given one. X11 windows are not asked. In the JSON reply, `heldMs` is how long the wait went on after a busy application first kept it from ending.
+
+`answers N` tells whether an application has handled the input that it was sent. One answer proves only that it has read
+the input: toolkits read it into a queue of their own and answer the ping as they do. GTK then handles at least one event
+between two answers, and Qt all that it has read, so as many answers as there were events, and a few more, prove that it
+has handled them all. An idle application gives a hundred answers in a few milliseconds. A browser answers from its
+own process, which has then passed the input on to the page's.
 
 The wait also ends with `window_closed` when the window closes. While it runs,
 a window that Hyprland does not render, such as one on a hidden workspace or on
@@ -302,6 +309,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `keyboard` | `x11-focus` for X11 windows not opened with `force`, whose keys depend on the X focus. Otherwise `yes`. |
 | `relative` | The plugin delivers relative motion to the window, which `look` sends. Always true. A plugin before relative motion does not report it. |
 | `holdBusy` | `wait … since` takes `hold busy`. Always true. A plugin before that option does not report it. |
+| `answers` | `wait … since` takes `answers N`. Always true. A plugin before that option does not report it. |
 
 `x11` tells what Hyprland's close dispatcher does with the window.
 `overrideRedirect` is true for a window that the window manager does not
@@ -330,6 +338,7 @@ hyprmasq-input --help | --version
 | `--stream` | Take batches of actions as lines on stdin, and stay connected between them. See [Streams](#streams). |
 | `--budget MS` | Refuse the actions, before sending anything, if at their pace they cannot end within MS (0 to 3600000) of the start. |
 | `--locale NAME` | The target application's locale, such as `pt_BR.UTF-8`, whose Compose table types characters that have no key of their own. Default: the sender's own locale. |
+| `--fast-text` | Type long text in fast blocks, and ask on stdout after each whether the application has handled it. See [Long text](#long-text). |
 | `-h`, `--help` | Show help and exit. |
 | `--version` | Show the version and exit. |
 
@@ -395,7 +404,7 @@ send it, so `hyprmasq-input` paces its input unless `--no-pace` is given:
 | Press after motion | at least 30 ms |
 | Button held | 50 ms |
 | Chords with modifiers | the key 10 ms after its modifiers, held 15 ms, 15 ms apart |
-| Typed keys, and a single press with `keys` | held 5 ms, 10 ms apart |
+| Typed keys, and a single press with `keys` | held 5 ms, 10 ms apart, 15 ms a key. With `--fast-text`, most keys of long text have 1 ms gaps, see [Long text](#long-text). |
 | Repeated plain keys | distinct press/release frames with 1 ms gaps |
 | Held chords | the last key 10 ms after the keys before it, held for the time given |
 | Wheel notches | 20 ms apart, then 20 ms after the last notch |
@@ -566,6 +575,31 @@ the run before anything is sent.
 ```sh
 hyprmasq-input --socket "$socket" type '<shortcut:ctrl+l>https://example.org<enter>'
 ```
+
+### Long text
+
+At 15 ms a key, a text of 1285 characters takes 19 seconds. With `--fast-text`, a run of at least 64 characters without
+a line break, a tab or a character typed through Compose goes in blocks of up to 64 keys with 1 ms gaps, as long as the
+caller says that the application keeps up. A block is larger than the one before while the application needs less than
+60 ms for the rest of it, and smaller when it needs longer, so it has little left to handle when the text is cut off.
+`hyprmasq-mcp` uses the option for the applications that it can tell this of, see [Long text](mcp.md#long-text) there.
+
+The first 16 keys go at the usual pace. Then `hyprmasq-input` prints a question on stdout, such as
+`{"typed":1,"events":32,"withinMs":150,"start":true}`: its number, how many key events went out since the application had
+last handled them all, and how long it waits for the answer. With `start`, it asks whether the application takes fast
+text now and has handled those events. The answer is a line on stdin, `typed 1 ahead` for yes or `typed 1 behind` for no.
+A line that is no answer to the question that is open counts for nothing. After a yes, the first block goes out. After
+each block comes a question without `start`, whether the application has handled the block, and after a yes to it the
+next block.
+
+Without a yes, a block lasts as long as its keys take at 15 ms each. Then 32 keys go at the usual pace, and the next
+question has `start` again. After a question with `start` that got no yes, 64 keys go at that pace, and 128 after the
+second one in a row. After three of them in a row, or three such blocks, the rest of the run does. So the application never has more than a block of keys to handle beyond those that it would
+have at the usual pace, and it has as much time for them by the end of the text, unless it has handled them all.
+
+The last 10 keys go at the usual pace too, so that what follows the text, such as Enter, comes as after any other text.
+`paceMs` and `--budget` count every key at the usual pace, and questions with `start` take only what the budget leaves
+over. With `--no-pace`, the option does nothing, and `--stream` does not take it.
 
 ### Exit status and JSON
 

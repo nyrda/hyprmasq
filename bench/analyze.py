@@ -53,6 +53,10 @@ CANCELLED = re.compile(r"(?:^| · )cancelled(?: · |$)", re.M)
 AGAIN = re.compile(r"drew again, settled (\d+) ms later")
 WATCH = re.compile(r"starts within (\d+) ms after it settled")
 
+# Text that newer builds type faster than TYPE_HOLD_MS and TYPE_GAP_MS into apps that keep up: fastTextMin in
+# mcp/internal/server/fasttext.go.
+FAST_TEXT = re.compile(r"[^\x00-\x1f\x7f]{64}")
+
 # The sender's pacing, from tools/hyprmasq-input.c, and how act turns its actions into the sender's
 # (mcp/internal/server/batch.go and input.go).
 ACTION_GAP_MS = 50
@@ -365,6 +369,9 @@ def split(call, a, structured, watch_ms, by=OLD_BUILD):
         watched = max(0, min(watched, a.get("deadline_ms", 15000) - 250 - waited - paced - pauses))
     parts = {"wait": waited / 1000, "watch": watched / 1000, "input": paced / 1000, "pauses": pauses / 1000}
     parts["rest"] = call["seconds"] - sum(parts.values())
+    if parts["rest"] < 0 and any(FAST_TEXT.search(x.get("text", "")) for x in sent if x.get("action") == "type"):
+        # The text went faster than its pace, by how much the log does not tell, so what is left counts as input.
+        parts["input"], parts["rest"] = max(0, parts["input"] + parts["rest"]), 0.0
     return parts
 
 

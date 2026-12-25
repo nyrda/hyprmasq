@@ -130,10 +130,16 @@ namespace hyprmasq::wait {
         // its drop or the destination's finish, neither phase ends. Its end ends the change phase, as a redraw does,
         // and the quiet phase counts from it.
         std::optional<uint64_t> drags;
+        // In place of the two phases, the wait ends `answered` once the app has answered this many pings, each of which
+        // went out after the answer to the one before. An app on GTK or Qt has then handled that many input events, less
+        // one or two, of those that it was sent before the wait: GDK takes at least one event off its queue between two
+        // answers (gdk_wayland_event_source_dispatch), and Qt handles all that it has read before it goes back to its loop.
+        // One answer alone proves only that the app has read them. An X11 window is not asked.
+        std::optional<int> answers;
     };
 
     struct SChangeResult {
-        std::string_view      ended; // quiet, no_redraw, timeout, window_closed or cancelled
+        std::string_view      ended; // quiet, no_redraw, answered, timeout, window_closed or cancelled
         uint64_t              commits = 0, commitsSince = 0;
         std::string           socketId;                   // of the socket whose counter the wait read
         int                   quietMs = 0, elapsedMs = 0; // quiet: nothing drawn but animation for this long

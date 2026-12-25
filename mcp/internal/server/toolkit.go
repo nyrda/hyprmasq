@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"iter"
 	"path"
 	"slices"
 	"strconv"
@@ -27,12 +28,7 @@ var toolkitFiles = []string{"libgtk-4.so", "libqt5gui.so", "libqt6gui.so"}
 // another kind, or that links its toolkit statically, counts as one that does not.
 func keysInOrder(maps []byte) bool {
 	toolkit := false
-	for line := range bytes.Lines(maps) {
-		slash := bytes.IndexByte(line, '/')
-		if slash < 0 {
-			continue
-		}
-		name := strings.ToLower(path.Base(strings.TrimSpace(string(line[slash:]))))
+	for name := range mappedFiles(maps) {
 		for _, own := range ownLoopFiles {
 			if strings.Contains(name, own) {
 				return false
@@ -43,6 +39,18 @@ func keysInOrder(maps []byte) bool {
 		}
 	}
 	return toolkit
+}
+
+// mappedFiles is the names of the files in the contents of a /proc/<pid>/maps, in lower case and without their
+// directories, one for each mapping.
+func mappedFiles(maps []byte) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for line := range bytes.Lines(maps) {
+			if slash := bytes.IndexByte(line, '/'); slash >= 0 && !yield(strings.ToLower(path.Base(strings.TrimSpace(string(line[slash:]))))) {
+				return
+			}
+		}
+	}
 }
 
 // takesKeysInOrder reads now whether the window's app is one of keysInOrder. Apps load an engine when they first show

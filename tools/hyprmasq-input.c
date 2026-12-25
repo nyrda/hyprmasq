@@ -73,6 +73,23 @@
 // 20 intervals of DRAG_STEP_MS spread a path over at least 200 ms.
 #define DRAG_MIN_STEPS 21
 
+// Long text with --fast-text, see typeFast: the shortest run of characters that it is for, the keys at the usual pace
+// before the first block, after the last one and after one that the app was behind with, the keys of the first block and
+// the most of a later one, how many milliseconds the app may take for what is left of a block for the next one to be
+// larger, how many blocks it may be behind with, or questions before a first block in a row may get no yes, before the
+// rest goes at the usual pace, and how many milliseconds the
+// caller has at most to say that a first block may go out.
+// FAST_MIN is fastTextMin in mcp/internal/server/fasttext.go. Change them together.
+#define FAST_MIN     64
+#define FAST_LEAD    16
+#define FAST_TAIL    10
+#define FAST_RECOVER 32
+#define FAST_FIRST   16
+#define FAST_BLOCK   64
+#define FAST_LEFT_MS 60
+#define FAST_MISSES  3
+#define FAST_ASK_MS  150
+
 #define MS(ms) ((uint64_t)(ms) * 1000000u)
 
 // A key and the modifier keys held around it.
@@ -213,6 +230,12 @@ struct state {
     struct timeline timeline;
     // --stream: batches come as lines on standard input, and the timeline and what it holds last from one to the next.
     bool stream;
+    // --fast-text: the caller tells after each block of long text whether the app has handled it, and the frames sent
+    // when it last had.
+    bool     fastText;
+    uint64_t handled;
+    // The nanoseconds that --budget leaves over the pace of the actions, which questions that no block follows may take.
+    uint64_t spare;
     // A batch of the stream runs, and a cancel line ended it.
     bool inBatch, batchCancelled;
     // The completed actions when the batch started, which the counts of a stream run on from.
@@ -352,6 +375,8 @@ static void help(void) {
           "                 'stop' the scheduled events. In a word, \\s is a space.\n"
           "  --budget MS    Refuse actions that cannot finish within MS, 0 to 3600000.\n"
           "  --locale NAME  Use the target app's Compose locale. Default: sender's locale.\n"
+          "  --fast-text    Type long text in fast blocks, each once the caller has said on\n"
+          "                 stdin that the app has handled the one before.\n"
           "  -h, --help     Show this help and exit.\n"
           "  --version      Show the version and exit.\n\n"
           "Actions, in order:\n"
@@ -1354,6 +1379,9 @@ static bool validUtf8(const char* text) {
 struct step {
     struct chord chord;
     long         waitMs;
+    // One that types a character by itself, and not a key such as Enter or Tab, nor one of a Compose sequence: Qt puts a
+    // composed character before plain ones that wait in its queue, so café became céaf when its keys came at once.
+    bool character;
 };
 
 static bool addStep(struct steps* steps, struct step step) {
@@ -1442,7 +1470,7 @@ static bool addComposed(struct state* s, struct steps* steps, uint32_t codepoint
 }
 
 static bool addChar(struct state* s, struct steps* steps, uint32_t codepoint) {
-    struct step step    = {0};
+    struct step step    = {.character = codepoint >= 0x20 && codepoint != 0x7F};
     const bool  newline = codepoint == '\n' || codepoint == '\r';
     if (!findChord(s, newline ? XKB_KEY_Return : 0, codepoint, &step.chord)) {
         if (!newline && addComposed(s, steps, codepoint))
@@ -2331,6 +2359,9 @@ static struct {
     // A cancel or a stop came after the run line that waits, and is for it: the batch is cancelled before it starts,
     // and the stop comes once its events are scheduled.
     bool cancelCommand, stopCommand;
+    // The number of the last question of --fast-text, of the last one that was answered, and whether that was a yes.
+    long asked, typed;
+    bool ahead;
 } answers = {.last = -1, .locked = -1};
 
 // A stream reads its input in every wait, until it ends.
@@ -2346,6 +2377,14 @@ static void takeLine(struct state* s, char* line) {
             answers.last = number;
             if (strstr(end, "locked"))
                 answers.locked = number;
+        }
+    } else if (s->fastText && !strncmp(line, "typed ", 6)) {
+        // Only an answer to the question that waits for one, in full.
+        const long question = strtol(line + 6, &end, 10);
+        const bool ahead    = !strcmp(end, " ahead");
+        if (isdigit((unsigned char)line[6]) && question == answers.asked && (ahead || !strcmp(end, " behind"))) {
+            answers.typed = question;
+            answers.ahead = ahead;
         }
     } else if (!s->stream)
         return;
@@ -2427,15 +2466,10 @@ static void readInput(struct state* s) {
     }
 }
 
-// Tells the caller that the server has processed the actions before, as the round trip after each of them confirmed,
-// and waits for its answer, at least MIN and at most MAX milliseconds, while handling server events. hyprmasq-mcp waits
-// meanwhile for the window to answer a click. An answer to an earlier sync, which came after that one had ended, does
-// not count.
-static bool awaitAnswer(struct state* s, const struct action* a) {
-    const uint64_t start = nowNs(), earliest = start + MS(a->count), latest = start + MS(a->limit);
-    const long     number = s->sent.actions - s->actionsBase;
-    printf("{\"sync\":%ld}\n", number);
-    fflush(stdout);
+// Waits for the caller's line with the number on standard input, which *last then holds, from earliest on and until
+// latest, while handling server events. Once standard input has ended, there is nothing to wait for. False if the
+// actions have to stop.
+static bool awaitLine(struct state* s, const long* last, long number, uint64_t earliest, uint64_t latest) {
     struct pollfd fds[2] = {{.fd = ei_get_fd(s->ei), .events = POLLIN}, {.fd = STDIN_FILENO, .events = POLLIN}};
     for (;;) {
         ei_dispatch(s->ei);
@@ -2446,12 +2480,10 @@ static bool awaitAnswer(struct state* s, const struct action* a) {
         serviceTimeline(s);
         if (interrupted(s))
             return false;
-        const bool     answered = answers.closed || answers.last >= number;
+        const bool     answered = answers.closed || *last >= number;
         const uint64_t now = nowNs(), until = answered ? earliest : latest;
-        if (now >= until) {
-            answeredLocked = answers.locked == number;
+        if (now >= until)
             return true;
-        }
         fds[1].fd           = answered && !inputOpen(s) ? -1 : STDIN_FILENO;
         fds[1].revents      = 0;
         const uint64_t  due = timelineDue(s), wake = due < until ? due : until;
@@ -2464,6 +2496,149 @@ static bool awaitAnswer(struct state* s, const struct action* a) {
     }
 }
 
+// Takes time that the pace of the actions did not count from what the budget leaves over.
+static void spend(struct state* s, uint64_t ns) {
+    if (s->spare != UINT64_MAX)
+        s->spare -= ns < s->spare ? ns : s->spare;
+}
+
+// Tells the caller that the server has processed the actions before, as the round trip after each of them confirmed,
+// and waits for its answer, at least MIN and at most MAX milliseconds, while handling server events. hyprmasq-mcp waits
+// meanwhile for the window to answer a click. An answer to an earlier sync, which came after that one had ended, does
+// not count.
+static bool awaitAnswer(struct state* s, const struct action* a) {
+    const uint64_t start  = nowNs();
+    const long     number = s->sent.actions - s->actionsBase;
+    printf("{\"sync\":%ld}\n", number);
+    fflush(stdout);
+    if (!awaitLine(s, &answers.last, number, start + MS(a->count), start + MS(a->limit)))
+        return false;
+    const uint64_t took = nowNs() - start;
+    if (took > MS(a->count))
+        spend(s, took - MS(a->count));
+    answeredLocked = answers.locked == number;
+    return true;
+}
+
+// Types a step of text, a wait or a key at the usual pace. typed tells that a key came before it.
+static bool typeStep(struct state* s, const struct step* step, bool typed, bool last) {
+    if (!step->chord.code) {
+        s->releasing = false;
+        return waitUntil(s, nowNs() + MS(step->waitMs));
+    }
+    return (!typed || paceWait(s, TYPE_GAP_MS)) && pressChord(s, &step->chord, 0, TYPE_HOLD_MS, last);
+}
+
+// Asks the caller whether the app has handled the last events that were sent, which are key events, and with start also
+// whether it is one that takes fast text now. Waits for the answer until the time given at most. False if the actions have
+// to stop, after which nothing is asked.
+static bool askAhead(struct state* s, uint64_t events, uint64_t until, bool start, bool* ahead) {
+    *ahead             = false;
+    const uint64_t now = nowNs();
+    if (interrupted(s))
+        return false;
+    if (now + MS(1) >= until || answers.closed)
+        return true;
+    printf("{\"typed\":%ld,\"events\":%llu,\"withinMs\":%llu%s}\n", ++answers.asked, (unsigned long long)events, (unsigned long long)((until - now) / 1000000u),
+           start ? ",\"start\":true" : "");
+    fflush(stdout);
+    if (!awaitLine(s, &answers.typed, answers.asked, now, until))
+        return false;
+    *ahead = answers.typed == answers.asked && answers.ahead;
+    return true;
+}
+
+// Asks before a first block, for as long as the budget leaves over: a no leaves the text no faster than its pace, which
+// the caller has planned with.
+static bool askStart(struct state* s, bool* ahead) {
+    *ahead = false;
+    if (s->spare < MS(1))
+        return true;
+    const uint64_t asked = nowNs(), most = s->spare < MS(FAST_ASK_MS) ? s->spare : MS(FAST_ASK_MS);
+    if (!roundTrip(s) || !askAhead(s, s->sent.frames - s->handled, asked + most, true, ahead))
+        return false;
+    spend(s, nowNs() - asked);
+    return true;
+}
+
+// Types a run of characters faster than the usual pace, as long as the app keeps up. The first keys go at the usual
+// pace, in which the app shows a suggestion list or whatever else its first key brings. Then the caller tells whether
+// the app takes fast text, which can change within a batch, as when a click opens a page or a terminal, and has handled
+// all keys. Blocks of keys follow at the pace of repeated keys, the next one only once the caller has said that the app has
+// handled all of the one before.
+// Blocks grow while that comes soon after their last key, and shrink when it does not, so that an app has little left to
+// handle when the text is cut off.
+//
+// Without that word, the block lasts as long as its keys take at the usual pace, the keys after it go at that pace, and
+// the caller is asked anew before the next block.
+// So the app never has more than a block of keys to handle beyond those that it would have at the usual pace, whatever
+// it does, and it never has less time for them by the end of the text, unless it has handled them all.
+//
+// The last keys go at the usual pace too, so that what follows comes as it does after any text. Programs in a terminal,
+// which a page can hold, tell a paste by its fast keys and take Enter for a part of it: Codex up to 120 ms after the last
+// fast one, for which FAST_TAIL keys are enough, while Gemini CLI does so within 30 ms of any key.
+static bool typeFast(struct state* s, const struct step* steps, size_t count, bool typed, bool last) {
+    const size_t fastEnd = count - FAST_TAIL;
+    size_t       block = FAST_FIRST, usual = FAST_LEAD;
+    int          misses  = 0;
+    int          refused = 0;     // the questions before a first block in a row that got no yes
+    bool         started = false; // the caller has said yes since the last key at the usual pace
+    for (size_t sent = 0; sent < count;) {
+        // Nor is a rest that is shorter than any block worth a question.
+        if (usual || sent >= fastEnd || (!started && fastEnd - sent < FAST_FIRST)) {
+            usual -= usual > 0;
+            started = false;
+            if (!typeStep(s, &steps[sent], typed, last && sent + 1 == count))
+                return false;
+            typed = true;
+            ++sent;
+            continue;
+        }
+        bool ahead;
+        if (!started) {
+            if (!askStart(s, &ahead))
+                return false;
+            if (ahead) {
+                s->handled = s->sent.frames;
+                started    = true;
+                refused    = 0;
+            } else
+                // An app that was stopped may need a while for what has come meanwhile.
+                usual = ++refused < FAST_MISSES ? (size_t)FAST_RECOVER << refused : count;
+            continue;
+        }
+        // A rest that is little more than a block goes in two halves.
+        const size_t   left = fastEnd - sent, keys = left <= block ? left : left < block + FAST_FIRST ? left / 2 : block;
+        const uint64_t began = nowNs(), usually = began + MS(keys * (TYPE_HOLD_MS + TYPE_GAP_MS));
+        for (size_t end = sent + keys; sent < end; ++sent)
+            if (!paceWait(s, REPEAT_GAP_MS) || !pressChord(s, &steps[sent].chord, 0, REPEAT_HOLD_MS, false))
+                return false;
+        const uint64_t sentAt = nowNs();
+        if (!roundTrip(s) || !askAhead(s, s->sent.frames - s->handled, usually, false, &ahead))
+            return false;
+        if (ahead) {
+            s->handled            = s->sent.frames;
+            const uint64_t doneAt = nowNs();
+            // What the block saved can go into later questions.
+            if (doneAt < usually && s->spare < UINT64_MAX - (usually - doneAt))
+                s->spare += usually - doneAt;
+            if (doneAt <= sentAt + MS(FAST_LEFT_MS))
+                block = 2 * block < FAST_BLOCK ? 2 * block : FAST_BLOCK;
+            else if (block > FAST_FIRST)
+                block /= 2;
+        } else {
+            if (!waitUntil(s, usually))
+                return false;
+            usual = ++misses < FAST_MISSES ? FAST_RECOVER : count;
+            block = FAST_FIRST;
+        }
+        const uint64_t now = nowNs();
+        if (now > usually)
+            spend(s, now - usually);
+    }
+    return true;
+}
+
 static bool typeSteps(struct state* s, const struct steps* steps) {
     // After the press of the last key, only its releases are left, until a wait after it.
     size_t lastKey = 0;
@@ -2471,17 +2646,27 @@ static bool typeSteps(struct state* s, const struct steps* steps) {
         if (steps->items[i].chord.code)
             lastKey = i;
     bool typed = false;
-    for (size_t i = 0; i < steps->count; ++i) {
+    // Where the run of characters that is too short for typeFast ends.
+    size_t shortEnd = 0;
+    for (size_t i = 0; i < steps->count;) {
         const struct step* step = &steps->items[i];
-        if (!step->chord.code) {
-            s->releasing = false;
-            if (!waitUntil(s, nowNs() + MS(step->waitMs)))
-                return false;
-            continue;
+        if (s->fastText && s->pace && i >= shortEnd) {
+            size_t run = 0;
+            while (i + run < steps->count && step[run].character)
+                ++run;
+            if (run >= FAST_MIN) {
+                if (!typeFast(s, step, run, typed, i + run > lastKey))
+                    return false;
+                typed = true;
+                i += run;
+                continue;
+            }
+            shortEnd = i + run;
         }
-        if ((typed && !paceWait(s, TYPE_GAP_MS)) || !pressChord(s, &step->chord, 0, TYPE_HOLD_MS, i == lastKey))
+        if (!typeStep(s, step, typed, i == lastKey))
             return false;
-        typed = true;
+        typed = typed || step->chord.code;
+        ++i;
     }
     return true;
 }
@@ -2773,8 +2958,10 @@ static int runBatch(struct state* s, struct batch* b, uint64_t started, bool jso
             if (pacedMs > left) {
                 fail("too_long", "the actions take at least %ld ms at their pace, more than the %ld ms left of the budget", pacedMs, left > 0 ? left : 0);
                 running = false;
-            }
-        }
+            } else
+                s->spare = MS(left - pacedMs);
+        } else
+            s->spare = UINT64_MAX;
         // The timeline's clock starts with the first action.
         running = running && mergeTimeline(s, &added);
         // A stop line that came after the batch's own is for its events too.
@@ -3018,7 +3205,7 @@ int main(int argc, char** argv) {
     // The budget counts from here.
     const uint64_t started = nowNs();
     const char*    socket  = NULL;
-    bool           json = false, pace = true, stream = false;
+    bool           json = false, pace = true, stream = false, fastText = false;
     const char*    badOption    = NULL;
     const char*    badBudget    = NULL;
     const char*    missingValue = NULL;
@@ -3036,6 +3223,8 @@ int main(int argc, char** argv) {
             socket = argv[++first];
         else if (!strcmp(argv[first], "--no-pace"))
             pace = false;
+        else if (!strcmp(argv[first], "--fast-text"))
+            fastText = true;
         else if (!strcmp(argv[first], "--json"))
             json = true;
         else if (!strcmp(argv[first], "--stream"))
@@ -3049,7 +3238,7 @@ int main(int argc, char** argv) {
         } else if (!badOption)
             badOption = argv[first];
     }
-    struct state s = {.pace = pace, .stream = stream};
+    struct state s = {.pace = pace, .fastText = fastText, .stream = stream};
     if (badBudget) {
         budgetMs = -1;
         fail("invalid_arguments", "--budget takes 0 to %d milliseconds, not '%s'", MAX_SLEEP_MS, badBudget);
@@ -3058,13 +3247,15 @@ int main(int argc, char** argv) {
             printOutcome(&s, 0, 0, -1, "none", -1);
         return 2;
     }
-    if (badOption || missingValue || !socket || (first == argc) != stream || (stream && budgetMs >= 0)) {
+    if (badOption || missingValue || !socket || (first == argc) != stream || (stream && (budgetMs >= 0 || fastText))) {
         if (badOption)
             fail("invalid_arguments", "invalid option '%s'", badOption);
         else if (missingValue)
             fail("invalid_arguments", "%s needs a value", missingValue);
         else if (!socket)
             fail("invalid_arguments", "--socket PATH is required");
+        else if (stream && fastText)
+            fail("invalid_arguments", "--stream does not take --fast-text");
         else if (stream)
             fail("invalid_arguments", "--stream takes its actions and their budgets as lines on standard input");
         else

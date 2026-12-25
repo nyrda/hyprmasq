@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace hyprmasq::wait {
@@ -224,7 +225,10 @@ namespace hyprmasq::wait {
             std::optional<Time::steady_tp> asked;            // when it asked the app for a sign of life, see check()
             std::optional<Time::steady_tp> heldSince;        // when the busy app first kept it from ending
             std::optional<Time::steady_tp> resumed;          // when that app first answered after that
-            wl_event_source*               timer = nullptr;
+            int                            answers = 0;      // of the pings of options.answers
+            bool                           owed    = false;  // the app has yet to answer the last of them
+            wl_event_source*               timer   = nullptr;
+            wl_event_source*               next    = nullptr; // sends the next of them
             CHyprSignalListener            commit, answer, unmap, destroy, dragChange;
             std::promise<SChangeResult>    promise;
             // Keeps a hidden window from being told that it is suspended while the wait runs, see check().
@@ -233,6 +237,35 @@ namespace hyprmasq::wait {
             ~SChangeWaiter() {
                 if (timer)
                     wl_event_source_remove(timer);
+                if (next)
+                    wl_event_source_remove(next);
+            }
+
+            // Sends the next ping of options.answers once the events at hand are handled, so that answers which come
+            // together, as to pings of Hyprland's own that a stopped app owed, count as one.
+            void askNext() {
+                if (next)
+                    return;
+                next = wl_event_loop_add_idle(
+                    g_pCompositor->m_wlEventLoop,
+                    [](void* data) {
+                        auto* self = static_cast<SChangeWaiter*>(data);
+                        self->next = nullptr; // libwayland removes it after this call
+                        if (const auto w = self->window.lock(); w && hl::mapped(w) && !hl::isX11(w)) {
+                            self->owed = true;
+                            w->backend().ping();
+                        }
+                    },
+                    this);
+            }
+
+            void gotAnswer() {
+                if (!options.answers || !std::exchange(owed, false))
+                    return;
+                if (++answers < *options.answers)
+                    askNext();
+                else
+                    wake();
             }
 
             // Signal handlers only wake the timer, which may end the wait, so nothing is destroyed while a signal runs.
@@ -340,8 +373,17 @@ namespace hyprmasq::wait {
                 waiter->lastInput = socket->lastInput;
             waiter->content->sendFrames();
 
-            const auto&      options    = waiter->options;
-            const auto       deadlineAt = waiter->start + milliseconds(options.deadlineMs);
+            const auto& options    = waiter->options;
+            const auto  deadlineAt = waiter->start + milliseconds(options.deadlineMs);
+            if (options.answers) {
+                const bool answered = waiter->answers >= *options.answers;
+                if (answered || deadlineAt <= now) {
+                    keepAwake(waiter);
+                    finish(waiter, waiter->result(answered ? "answered" : "timeout"));
+                } else
+                    wl_event_source_timer_update(waiter->timer, sc<int>(std::clamp<int64_t>(std::chrono::ceil<milliseconds>(deadlineAt - now).count(), 1, 16)));
+                return;
+            }
             Time::steady_tp  phaseEnd;
             std::string_view phaseEnding;
             // A window that has not caught up with a resize shows a frame of another size, so it is not quiet yet, and
@@ -693,12 +735,15 @@ namespace hyprmasq::wait {
                 raw->resumed = Time::steadyNow();
             if (raw->asked)
                 raw->wake();
+            raw->gotAnswer();
         });
         waiter->dragChange = socket->drags->changed.listen([raw] { raw->wake(); });
         waiter->unmap      = window->m_events.unmap.listen([raw] { raw->wake(); });
         waiter->destroy    = window->m_events.destroy.listen([raw] { raw->wake(); });
         auto future        = waiter->promise.get_future();
         changeWaiters.push_back(std::move(waiter));
+        if (options.answers)
+            raw->askNext();
         check(raw);
         return future;
     }
