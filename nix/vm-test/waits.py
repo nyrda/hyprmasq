@@ -331,6 +331,50 @@ with subtest("a wait keeps a window drawing that is hidden while it runs"):
     assert reply["ended"] == "timeout" and reply["redrawObserved"], reply
     dispatch(f'hl.dsp.window.close({{ window = "address:{painter}" }})')
 
+
+def draws_for_sleeping_sender(name, address):
+    """A hidden window whose shell keeps printing stands still, and draws for a sender that has its devices and has sent
+    nothing. The window holds no lease, whose start would feed it as well."""
+    path = open_socket(address)
+    time.sleep(1)
+    assert commits_over(address, 2) <= 5, window_state(address)
+    focus, base = snapshot(), window_state(address)["commits"]
+    run_input_background(name, path, "sleep", 60000)
+    # XWayland commits once a second without frame callbacks, so 40 commits take them, and leave a slow machine room.
+    wait_for(f"{name} drawing for the sleeping sender", lambda: window_state(address)["commits"] >= base + 40, timeout=20)
+    machine.fail(f"test -s /tmp/{name}.status")
+    assert snapshot() == focus, snapshot()
+    assert hypr(f"hyprmasq eis close {address}") == "ok"
+    input_result(name)
+    dispatch(f'hl.dsp.window.close({{ window = "address:{address}" }})')
+    wait_for(f"{name} closed", lambda: all(c["address"] != address for c in clients()))
+
+
+printing = "sh -c 'while :; do date +%N; sleep 0.02; done'"
+
+with subtest("a hidden window beside the user's focused one of its connection draws while a sender only sleeps"):
+    # Such a window can hold no lease, and an act of only a pause sends it no input either.
+    spawn("foot --server=/tmp/hyprmasq-p-pause.sock", "p-pause-server")
+    machine.wait_until_succeeds("test -S /tmp/hyprmasq-p-pause.sock")
+    focus_workspace(21)
+    pause_hidden = foot("hm-p-pause-hidden", printing, executable="footclient -s /tmp/hyprmasq-p-pause.sock")
+    focus_workspace(22)
+    pause_focused = foot("hm-p-pause-focused", "sleep 600", executable="footclient -s /tmp/hyprmasq-p-pause.sock")
+    wait_for("the focused footclient", lambda: snapshot() == (22, pause_focused))
+    state = window_state(pause_hidden)
+    assert state["capabilities"]["shared"] and not state["capabilities"]["lease"], state
+    draws_for_sleeping_sender("hm-p-pause-hidden", pause_hidden)
+    dispatch(f'hl.dsp.window.close({{ window = "address:{pause_focused}" }})')
+    focus_workspace(4)
+
+with subtest("a hidden X11 window draws while a sender only sleeps"):
+    focus_workspace(21)
+    pause_x11 = xterm("hm-p-pause-x11", printing)
+    focus_workspace(4)
+    state = window_state(pause_x11)
+    assert state["xwayland"] and not state["capabilities"]["lease"], state
+    draws_for_sleeping_sender("hm-p-pause-x11", pause_x11)
+
 with subtest("a wait does not wait for most of a window that draws without a pause, as a video does"):
     # focus-probe's video mode redraws most of its window at every frame callback, as a video or a 3D view. A box of
     # that size can be the window's answer to input, so it is an animation only once it has been drawn without a pause
