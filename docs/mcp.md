@@ -405,7 +405,7 @@ watch, and ends the call only after it.
 
 When none comes, `act` has waited as long as without `expect`, and the summary
 says so, such as `expected a new window, none came`. For `window` without
-`here` it waits up to 3 seconds, since a file chooser of another process
+`here` or `nothing` it waits up to 3 seconds, since a file chooser of another process
 opened 2 to 4 seconds after its click in the benchmark. The result's
 `expected` field lists the `outcomes` that the call named and those that were
 `met`.

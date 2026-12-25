@@ -200,6 +200,7 @@ func TestExpectedWindowGetsLonger(t *testing.T) {
 		// The window had the pause to open in.
 		{expected{"window"}, []action{{Kind: "pause", Ms: 1000}}, 2 * time.Second},
 		{expected{"window", "here"}, nil, 500 * time.Millisecond},
+		{expected{"window", "nothing"}, nil, 500 * time.Millisecond},
 		{expected{"closes"}, nil, 500 * time.Millisecond},
 		{nil, nil, 500 * time.Millisecond},
 	} {

@@ -14,7 +14,7 @@ import (
 // What an agent expects its input to do, with act's expect: any of the outcomes that it lists. act cannot tell what a
 // click is meant to do, so without the list it watches for a late redraw and a late window after every one that settled.
 // Once an expected outcome has come, the call returns without that watch. When none comes, it waits as long as without
-// the list, and the result says so.
+// the list, or longer for a window, see expectedWindowGrace, and the result says so.
 const (
 	// The input opens a window: the call ends once one from the target has mapped, and its shot waits until it has drawn.
 	expectWindow = "window"
@@ -27,9 +27,10 @@ const (
 	expectNothing = "nothing"
 )
 
-// How long act goes on after its wait for a window that the call expects, when a redraw of the target is not as good. The
-// portal's file chooser mapped 1.8 to 3.9 s after the start of the act that opened it in the benchmark, and a call of
-// windows that waits for it takes the agent another round. A window that does not come costs the call this time.
+// How long act goes on after its wait for a window that the call expects, when neither a redraw of the target nor
+// nothing at all is as good. The portal's file chooser mapped 1.8 to 3.9 s after the start of the act that opened it
+// in the benchmark, and a call of windows that waits for it takes the agent another round. A window that does not
+// come costs the call this time.
 const expectedWindowGrace = 3 * time.Second
 
 var expectOutcomes = []string{expectHere, expectWindow, expectCloses, expectNothing}

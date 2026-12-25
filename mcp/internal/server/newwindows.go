@@ -34,7 +34,7 @@ func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
 		return 0
 	}
 	grace := s.cfg.NewWindowGrace
-	if r.expect.has(expectWindow) && !r.expect.has(expectHere) {
+	if r.expect.has(expectWindow) && !r.expect.has(expectHere) && !r.expect.has(expectNothing) {
 		grace = max(grace, expectedWindowGrace)
 	}
 	if out.Wait == nil || out.Wait.Ended != "quiet" {
