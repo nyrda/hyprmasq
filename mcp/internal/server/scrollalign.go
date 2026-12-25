@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -177,14 +178,20 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		return viewAlignment{top: top, bottom: bottom}
 	}
 	minRows := max(h/7, 16)
-	residual := func(o, rowStep, colStep int) float64 {
+	fineStep := max(1, coarseStep/2)
+	// The mean of the squared differences at a shift, in some rows and columns. It gives up once their sum exceeds most,
+	// with that sum.
+	residual := func(o, rowStep, colStep int, most float64) (r float64, over bool) {
 		lo, hi := max(top, top-o), min(bottom, bottom-o)
 		if hi-lo < minRows {
-			return math.Inf(1)
+			return math.Inf(1), false
 		}
 		var sum float64
 		n := 0
 		for y := lo; y < hi; y += rowStep {
+			if sum > most {
+				return sum, true
+			}
 			ra, rb := a.pix[(y+o)*w:], b.pix[y*w:]
 			for i := 0; i < len(cols); i += colStep {
 				// A pixel of the content that an animation covers in either view says nothing of this shift.
@@ -197,18 +204,22 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 			}
 		}
 		if n == 0 {
-			return math.Inf(1)
+			return math.Inf(1), false
 		}
-		return sum / float64(n)
+		return sum / float64(n), false
 	}
-	// The residuals of many shifts, each as residual gives it alone, on all the processors at once: a page scroll
+	fine := func(o int) float64 {
+		r, _ := residual(o, 2, fineStep, math.Inf(1))
+		return r
+	}
+	// The residuals of many shifts, each as the function gives it alone, on all the processors at once: a page scroll
 	// compares views after every one of its steps, and the shifts are most of the time that takes. The search stops,
 	// unsure, once stop says so, which is asked every polls residuals of the whole search, whichever worker and pass
 	// computes them.
 	const polls = 32
 	var stopped atomic.Bool
 	var calls atomic.Int64
-	residuals := func(shifts []int, rowStep, colStep int) []float64 {
+	residuals := func(shifts []int, residual func(o int) float64) []float64 {
 		out := make([]float64, len(shifts))
 		var next atomic.Int64
 		var workers sync.WaitGroup
@@ -228,80 +239,170 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 						out[i] = math.Inf(1)
 						continue
 					}
-					out[i] = residual(shifts[i], rowStep, colStep)
+					out[i] = residual(shifts[i])
 				}
 			}()
 		}
 		workers.Wait()
 		return out
 	}
-	// Coarse, on every shift, as sharp text matches at one shift alone, with a few rows and columns, then in full around
-	// the best six.
+	// Most shifts match so badly that their first rows tell that their fine residual is above limit, which the one of a
+	// likely shift gives: they are neither the best shift nor make it unsure. The coarse pass drops them there. The
+	// pixels that tell it are among those of both passes, every sharedStep-th column, so the sum of a few of them is a
+	// lower bound for both.
+	sharedStep := coarseStep
+	if coarseStep%fineStep != 0 {
+		sharedStep *= fineStep
+	}
+	last := bottom - top - minRows
+	if last < 0 {
+		return viewAlignment{top: top, bottom: bottom}
+	}
+	likely, found := likelyShift(a, b, cols, top, bottom, minRows, func(n int) bool { return n%polls == 0 && stop() })
+	if !found {
+		return viewAlignment{top: top, bottom: bottom}
+	}
+	limit := scrollAmbiguity * math.Max(fine(likely), 0.5)
+	// What the coarse residual of a dropped shift is at least.
+	atLeast := make([]float64, 2*last+1)
+	// An animation covers all that the coarse pass compares at some shift, which only a neighbour of it leads to then.
+	var covered atomic.Bool
+	coarseResidual := func(o int) float64 {
+		rows := min(bottom, bottom-o) - max(top, top-o)
+		r, over := residual(o, 8, sharedStep, limit*float64(samples(rows, 2)*samples(len(cols), fineStep)))
+		if over {
+			atLeast[o+last] = r / float64(samples(rows, 8)*samples(len(cols), coarseStep))
+			return math.Inf(1)
+		}
+		if sharedStep != coarseStep {
+			r, _ = residual(o, 8, coarseStep, math.Inf(1))
+		}
+		if math.IsInf(r, 1) {
+			covered.Store(true)
+		}
+		return r
+	}
 	type cand struct {
 		o int
 		r float64
 	}
+	// The best six of the shifts, the best one first, and three around each of them.
+	around := func(from []cand) (picked []cand, shifts []int) {
+		for i := 0; i < 6 && i < len(from); i++ {
+			for j := i + 1; j < len(from); j++ {
+				if from[j].r < from[i].r {
+					from[i], from[j] = from[j], from[i]
+				}
+			}
+		}
+		picked = from[:min(6, len(from))]
+		for _, c := range picked {
+			for o := c.o - 3; o <= c.o+3; o++ {
+				shifts = append(shifts, o)
+			}
+		}
+		return picked, shifts
+	}
+	// Coarse, on every shift, as sharp text matches at one shift alone, with a few rows and columns, then in full around
+	// the best six.
 	var every []int
-	for o := -(bottom - top - minRows); o <= bottom-top-minRows; o++ {
+	for o := -last; o <= last; o++ {
 		every = append(every, o)
 	}
-	var coarse []cand
-	for i, r := range residuals(every, 8, coarseStep) {
-		if !math.IsInf(r, 1) {
-			coarse = append(coarse, cand{every[i], r})
+	for {
+		for i := range atLeast {
+			atLeast[i] = math.Inf(1)
 		}
-	}
-	if len(coarse) == 0 || stopped.Load() {
-		return viewAlignment{top: top, bottom: bottom}
-	}
-	for i := 0; i < 6 && i < len(coarse); i++ {
-		for j := i + 1; j < len(coarse); j++ {
-			if coarse[j].r < coarse[i].r {
-				coarse[i], coarse[j] = coarse[j], coarse[i]
+		var coarse []cand
+		for i, r := range residuals(every, coarseResidual) {
+			if !math.IsInf(r, 1) {
+				coarse = append(coarse, cand{every[i], r})
 			}
 		}
-	}
-	var near []int
-	for i := 0; i < 6 && i < len(coarse); i++ {
-		for o := coarse[i].o - 3; o <= coarse[i].o+3; o++ {
-			near = append(near, o)
+		if covered.Load() && !math.IsInf(limit, 1) && !stopped.Load() {
+			limit = math.Inf(1)
+			continue
 		}
-	}
-	best, bestR := 0, math.Inf(1)
-	for i, r := range residuals(near, 2, max(1, coarseStep/2)) {
-		if r < bestR {
-			best, bestR = near[i], r
+		if len(coarse) == 0 || stopped.Load() {
+			return viewAlignment{top: top, bottom: bottom}
 		}
-	}
-	// The best of the shifts farther away, found among all coarse ones and refined as finely as the best one: content
-	// that repeats, as a grid's lines, matches as well a whole number of its periods off.
-	var far []cand
-	for _, c := range coarse {
-		if d := c.o - best; d > scrollAmbiguousRows || d < -scrollAmbiguousRows {
-			far = append(far, c)
-		}
-	}
-	for i := 0; i < 6 && i < len(far); i++ {
-		for j := i + 1; j < len(far); j++ {
-			if far[j].r < far[i].r {
-				far[i], far[j] = far[j], far[i]
+		picked, near := around(coarse)
+		worst := picked[len(picked)-1].r
+		best, bestR := 0, math.Inf(1)
+		for i, r := range residuals(near, fine) {
+			if r < bestR {
+				best, bestR = near[i], r
 			}
 		}
-	}
-	var others []int
-	for i := 0; i < 6 && i < len(far); i++ {
-		for o := far[i].o - 3; o <= far[i].o+3; o++ {
+		// The best of the shifts farther away, found among all coarse ones and refined as finely as the best one: content
+		// that repeats, as a grid's lines, matches as well a whole number of its periods off.
+		var far []cand
+		for _, c := range coarse {
+			if d := c.o - best; d > scrollAmbiguousRows || d < -scrollAmbiguousRows {
+				far = append(far, c)
+			}
+		}
+		picked, near = around(far)
+		if len(picked) > 0 {
+			worst = max(worst, picked[len(picked)-1].r)
+		}
+		var others []int
+		for _, o := range near {
 			if d := o - best; d > scrollAmbiguousRows || d < -scrollAmbiguousRows {
 				others = append(others, o)
 			}
 		}
+		otherR := math.Inf(1)
+		for _, r := range residuals(others, fine) {
+			otherR = min(otherR, r)
+		}
+		if stopped.Load() {
+			return viewAlignment{top: top, bottom: bottom}
+		}
+		// Dropping changed nothing when the dropped shifts match worse than those picked, which are then the ones picked
+		// among all, and too badly to make the best one unsure. Otherwise the likely shift misled, and none is dropped.
+		// With fewer than six picked, those that a dropped one would lead to are dropped too, or picked themselves.
+		unsureBelow := scrollAmbiguity * math.Max(bestR, 0.5)
+		if limit >= unsureBelow && worst < slices.Min(atLeast) {
+			return viewAlignment{shift: best, sure: otherR >= unsureBelow, top: top, bottom: bottom}
+		}
+		limit = math.Inf(1)
 	}
-	otherR := math.Inf(1)
-	for _, r := range residuals(others, 2, max(1, coarseStep/2)) {
-		otherR = min(otherR, r)
+}
+
+// samples is how many of n rows or columns a pass with the step compares.
+func samples(n, step int) int {
+	return (n + step - 1) / step
+}
+
+// likelyShift is the shift at which the mean gray levels of the rows, in the columns cols, match best, or false once stop,
+// which gets the number of shifts compared so far, says so.
+func likelyShift(a, b grayImage, cols []int, top, bottom, minRows int, stop func(n int) bool) (int, bool) {
+	means := func(g grayImage) []float32 {
+		m := make([]float32, bottom-top)
+		for y := range m {
+			row := g.pix[(y+top)*g.w:]
+			for i := 0; i < len(cols); i += max(1, len(cols)/480) {
+				m[y] += row[cols[i]]
+			}
+		}
+		return m
 	}
-	if stopped.Load() {
-		return viewAlignment{top: top, bottom: bottom}
+	ma, mb := means(a), means(b)
+	best, bestR := 0, math.Inf(1)
+	for o := minRows - len(ma); o <= len(ma)-minRows; o++ {
+		if stop(o + len(ma) - minRows) {
+			return 0, false
+		}
+		lo, hi := max(0, -o), min(len(ma), len(ma)-o)
+		var sum float32
+		for y := lo; y < hi; y++ {
+			d := mb[y] - ma[y+o]
+			sum += d * d
+		}
+		if r := float64(sum) / float64(hi-lo); r < bestR {
+			best, bestR = o, r
+		}
 	}
-	return viewAlignment{shift: best, sure: otherR >= scrollAmbiguity*math.Max(bestR, 0.5), top: top, bottom: bottom}
+	return best, true
 }
