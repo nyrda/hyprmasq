@@ -352,25 +352,36 @@ func TestLaunchReturnsALoneSplashScreenWhenTheTimeoutEndsARequest(t *testing.T) 
 	}
 }
 
-// A command may show its splash screen before it hands over to a running instance, whose window is then named.
+// A command may show its splash screen before it hands over to a running instance, whose window is then named, also when
+// the command exits right before the wait for the next window ends.
 func TestLaunchThatHandsOverAfterItsSplashScreen(t *testing.T) {
-	e := newTestEnv(t)
-	e.fake.with(func() {
-		e.fake.onLaunch = func(workspace, token, line string) {
-			e.fake.addWindow(launchedWindow("0xe1", "Splash", true))
-			time.AfterFunc(300*time.Millisecond, func() {
-				e.exit(ptr(0))
-				e.fake.removeWindow("0xe1")
-				time.AfterFunc(launchLinger/3, func() {
-					e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "app", Title: "Running", PID: 7000}, Width: 320, Height: 200})
-				})
-			})
+	for _, after := range []time.Duration{0, launchNext - launchLinger/4} {
+		if after > 0 {
+			slow(t)
 		}
-	})
-	res := e.launch(`{"command":["app"]}`)
-	windows, _ := get(t, res, "new_windows").([]any)
-	if code := errorCode(t, res); code != "window_gone" || len(windows) != 1 || windows[0].(map[string]any)["window"] != "0xf1" || !strings.Contains(text(res), "Opened meanwhile") {
-		t.Errorf("code %q: %s", code, text(res))
+		e := newTestEnv(t)
+		e.fake.with(func() {
+			e.fake.onLaunch = func(workspace, token, line string) {
+				e.fake.addWindow(launchedWindow("0xe1", "Splash", true))
+				time.AfterFunc(300*time.Millisecond, func() {
+					if after == 0 {
+						e.exit(ptr(0))
+					}
+					e.fake.removeWindow("0xe1")
+					time.AfterFunc(after, func() {
+						e.exit(ptr(0))
+						time.AfterFunc(launchLinger/2, func() {
+							e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "app", Title: "Running", PID: 7000}, Width: 320, Height: 200})
+						})
+					})
+				})
+			}
+		})
+		res := e.launch(`{"command":["app"]}`)
+		windows, _ := get(t, res, "new_windows").([]any)
+		if code := errorCode(t, res); code != "window_gone" || len(windows) != 1 || windows[0].(map[string]any)["window"] != "0xf1" || !strings.Contains(text(res), "Opened meanwhile") {
+			t.Errorf("exit %v after the splash screen: code %q: %s", after, code, text(res))
+		}
 	}
 }
 

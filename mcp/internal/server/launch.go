@@ -335,7 +335,7 @@ func (l *launchLook) passOver(splash *hypr.Window) {
 // no other window comes within launchSplash or before the timeout: then that is the app's window. It returns a
 // *launchEnded once the plugin says that the launch can open no window any more: at once when the command failed or
 // another window has opened since the launch, and otherwise when one opens or launchLinger has passed. After a window of
-// the launch has closed, its deadline is launchNext later.
+// the launch has closed, its deadline is launchNext later, unless the launch has ended.
 func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Window, []hypr.Window, error) {
 	token := look.token
 	known := map[string]bool{}
@@ -394,11 +394,8 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 			return *window, clients, nil
 		}
 		look.passOver(splash)
-		switch waited := time.Since(look.since); {
-		case splash != nil && waited >= launchSplash:
+		if splash != nil && time.Since(look.since) >= launchSplash {
 			return *splash, clients, nil
-		case splash == nil && look.closed != nil && waited >= launchNext:
-			return hypr.Window{}, nil, endedOr(ended, context.DeadlineExceeded)
 		}
 		if i := slices.IndexFunc(launched.Ended, func(l hypr.EndedLaunch) bool { return l.Token == token }); i >= 0 && ended == nil {
 			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now()
@@ -424,6 +421,10 @@ func (s *Server) findLaunched(ctx context.Context, look *launchLook) (hypr.Windo
 		if ended != nil && !ours && (lingered || len(others) > 0) {
 			ended.others = others
 			return hypr.Window{}, nil, ended
+		}
+		// Once the launch has ended, its linger decides, in which a running instance may still open a window.
+		if ended == nil && !ours && look.closed != nil && time.Since(look.since) >= launchNext {
+			return hypr.Window{}, nil, context.DeadlineExceeded
 		}
 		// A window's event ends the wait at once. That the launch has ended comes with no event, so until then the plugin
 		// is asked every launchPoll.
