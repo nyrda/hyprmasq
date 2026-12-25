@@ -308,11 +308,26 @@ func (s *Server) findLaunched(ctx context.Context, before []hypr.Window, token s
 			}
 		}
 		if i := slices.IndexFunc(launched.Ended, func(l hypr.EndedLaunch) bool { return l.Token == token }); i >= 0 && ended == nil {
-			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now().Add(launchLinger)
-			lingered = ended.status != nil && *ended.status != 0
+			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now()
+			if ended.status == nil || *ended.status == 0 {
+				lingerUntil = lingerUntil.Add(launchLinger)
+			} else {
+				lingered = true
+			}
 		}
 		// A window of the launch that mapped between the two requests is in the next list.
 		ours := slices.ContainsFunc(launched.Windows, func(w hypr.LaunchedWindow) bool { return w.Token == token })
+		if ended != nil && len(others) > 0 {
+			// A window of another launch that closed between the two requests has no token. One that is still open had
+			// none.
+			still, err := s.listWindows(ctx)
+			if err != nil {
+				return hypr.Window{}, nil, endedOr(ended, err)
+			}
+			others = slices.DeleteFunc(others, func(w hypr.Window) bool {
+				return !slices.ContainsFunc(still, func(o hypr.Window) bool { return windowKey(o) == windowKey(w) })
+			})
+		}
 		if ended != nil && !ours && (lingered || len(others) > 0) {
 			ended.others = others
 			return hypr.Window{}, nil, ended

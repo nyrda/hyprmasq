@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -237,6 +238,29 @@ func TestLaunchLeavesOutAWindowOfAnotherLaunchThatMapsMeanwhile(t *testing.T) {
 			reply := jsonReply(map[string]any{"ok": true, "windows": []any{}, "ended": []any{map[string]any{"token": launch, "status": 0}}})
 			e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "foot", PID: 6000}, Width: 320, Height: 200})
 			return reply, true
+		}
+	})
+	if res := e.launch(`{"command":["app"]}`); errorCode(t, res) != "exited" || get(t, res, "new_windows") != nil {
+		t.Error(text(res))
+	}
+}
+
+// Nor is one that closes between the two requests, with which the plugin no longer names it.
+func TestLaunchLeavesOutAWindowOfAnotherLaunchThatClosesMeanwhile(t *testing.T) {
+	e := newTestEnv(t)
+	e.setLaunched(6000, "0123456789abcdef")
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) {
+			e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "foot", PID: 6000}, Width: 320, Height: 200})
+			e.exit(ptr(0))
+		}
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] == "launched" {
+				e.fake.with(func() {
+					e.fake.windows = slices.DeleteFunc(e.fake.windows, func(w *fakeWindow) bool { return w.Address == "0xf1" })
+				})
+			}
+			return "", false
 		}
 	})
 	if res := e.launch(`{"command":["app"]}`); errorCode(t, res) != "exited" || get(t, res, "new_windows") != nil {
