@@ -386,7 +386,7 @@ show a page.
 `act` cannot tell what a click is meant to do. It may tick a checkbox, follow a
 link or open a window. So after the window has settled, `act` watches for up to
 500 ms more for a late redraw or a [new window](#windows-that-the-agents-input-opens).
-The agent mostly knows, and says it with `expect`, a list of what may happen:
+The agent mostly knows, and can say it with `expect`, a list of what may happen:
 
 ```json
 {"shot":"s4","actions":[[412,88]],"expect":["window"]}
@@ -437,6 +437,10 @@ is delivered:
 ```json
 {"window":"0x55d1c0a3e4b0","actions":[["key","ctrl+s"]],"expect":["nothing"],"capture":"none","wait":{"quiet_ms":1}}
 ```
+
+The tool descriptions ask for `expect` only when the input opens or closes a
+window. Asked for it with every call, Opus 5.6 split its batches so that each
+`act` had one outcome, and the extra calls cost more than `here` saved.
 
 `expect` names outcomes and no times, see [Waiting longer](#waiting-longer). It
 replaces `wait.expect_change` in the schema. `act` still takes that: `false`

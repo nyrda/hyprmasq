@@ -43,7 +43,7 @@ with subtest("hyprmasq-mcp introduces itself and its tools"):
     act_schema = tools["act"]["inputSchema"]
     # act takes wait.quiet_ms and wait.expect_change, which the schema leaves out.
     assert set(act_schema["properties"]["wait"]["properties"]) == {"expect_ms"}, act_schema["properties"]["wait"]
-    assert act_schema["properties"]["expect"]["items"]["enum"] == ["here", "window", "closes", "nothing"], act_schema
+    assert act_schema["properties"]["expect"]["items"]["enum"] == ["window", "closes", "here", "nothing"], act_schema
     assert not act_schema.get("required"), act_schema
     assert set(act_schema["properties"]) == {"window", "shot", "actions", "next_page", "expect", "wait", "capture", "deadline_ms", "record", "caption"}, act_schema
     assert act_schema["properties"]["record"]["enum"] == ["slides", "video", "stop"], act_schema
