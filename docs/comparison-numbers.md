@@ -11,8 +11,8 @@ A tool's pass rate with its 95 % interval, per agent and kind of task. The mean 
 
 | Tool | Agent | All 16 units | Apps | Image tasks | Firefox | Chromium | Failed because of the tool |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| hyprmasq | gpt-6.3-astra | 48/48 (93–100 %) | 30/30 (89–100 %) | 18/18 (82–100 %) | 12/12 (76–100 %) | 12/12 (76–100 %) | 0 of 48 |
-| hyprmasq | Opus 5.6 | 48/48 (93–100 %) | 30/30 (89–100 %) | 18/18 (82–100 %) | 12/12 (76–100 %) | 12/12 (76–100 %) | 0 of 48 |
+| hyprmasq | gpt-6.3-astra | 96/96 (96–100 %) | 60/60 (94–100 %) | 36/36 (90–100 %) | 24/24 (86–100 %) | 24/24 (86–100 %) | 0 of 96 |
+| hyprmasq | Opus 5.6 | 96/96 (96–100 %) | 60/60 (94–100 %) | 36/36 (90–100 %) | 24/24 (86–100 %) | 24/24 (86–100 %) | 0 of 96 |
 | hyprmasq | Mean of both | 100 % | 100 % | 100 % | 100 % | 100 % | – |
 | Cua Driver | gpt-6.3-astra | 88/96 (84–96 %) | 58/60 (89–99 %) | 30/36 (68–92 %) | 18/24 (55–88 %) | 24/24 (86–100 %) | 6 of 96 |
 | Cua Driver | Opus 5.6 | 95/96 (94–100 %) | 60/60 (94–100 %) | 35/36 (86–100 %) | 23/24 (80–99 %) | 24/24 (86–100 %) | 1 of 96 |
@@ -39,12 +39,12 @@ Hyprland) on the Ryzen 5 5600X.
 
 | Tool | Agent | Time, times hyprmasq's | In tools, times hyprmasq's | Task units | Left out, too few passed runs |
 | --- | --- | --- | --- | --- | --- |
-| Cua Driver | gpt-6.3-astra | 1.79 | 0.87 | 15 of 16 | Label a photo, drag and drop · Firefox (passed: Cua Driver 0, hyprmasq 3) |
-| Cua Driver | Opus 5.6 | 2.13 | 1.81 | 16 of 16 | – |
-| hypruse | gpt-6.3-astra | 1.46 | 1.24 | 16 of 16 | – |
-| hypruse | Opus 5.6 | 1.76 | 1.61 | 16 of 16 | – |
-| computer-use-linux (KVM VM) | gpt-6.3-astra | 1.69 | 2.83 | 16 of 16 | – |
-| computer-use-linux (KVM VM) | Opus 5.6 | 1.94 | 2.84 | 16 of 16 | – |
+| Cua Driver | gpt-6.3-astra | 1.81 | 0.88 | 15 of 16 | Label a photo, drag and drop · Firefox (passed: Cua Driver 0, hyprmasq 6) |
+| Cua Driver | Opus 5.6 | 2.14 | 1.80 | 16 of 16 | – |
+| hypruse | gpt-6.3-astra | 1.48 | 1.25 | 16 of 16 | – |
+| hypruse | Opus 5.6 | 1.77 | 1.61 | 16 of 16 | – |
+| computer-use-linux (KVM VM) | gpt-6.3-astra | 1.71 | 2.86 | 16 of 16 | – |
+| computer-use-linux (KVM VM) | Opus 5.6 | 1.95 | 2.83 | 16 of 16 | – |
 
 </details>
 <!-- /render -->
@@ -63,8 +63,8 @@ warps the pointer back onto the user's window when focus returns, so a run that 
 
 | Tool | Agent | Passed | No view change, all runs | No view change, passed runs | Runs with input to the user's window | Runs with compositor shortcuts | Net end cursor disp. ≠0 (med px) | Forgejo: user's work kept | Forgejo: characters lost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| hyprmasq | gpt-6.3-astra | 48/48 | 48/48 | 48/48 | 0 | 0 | 0/48 (med 0) | 3/3 | 0 |
-| hyprmasq | Opus 5.6 | 48/48 | 48/48 | 48/48 | 0 | 0 | 0/48 (med 0) | 3/3 | 0 |
+| hyprmasq | gpt-6.3-astra | 96/96 | 96/96 | 96/96 | 0 | 0 | 0/96 (med 0) | 6/6 | 0 |
+| hyprmasq | Opus 5.6 | 96/96 | 96/96 | 96/96 | 0 | 0 | 0/96 (med 0) | 6/6 | 0 |
 | Cua Driver | gpt-6.3-astra | 88/96 | 39/96 | 38/88 | 0 | 3 | 44/96 (med 0) | 3/6 | 58 |
 | Cua Driver | Opus 5.6 | 95/96 | 51/96 | 51/95 | 8 | 2 | 44/96 (med 0) | 0/6 | 254 |
 | hypruse | gpt-6.3-astra | 96/96 | 30/96 | 30/96 | – | – | 14/96 (med 0) | 3/6 | 33 |
@@ -164,14 +164,14 @@ machine's table.
 
 | Task | Agent | Tool | Where | Passed (95 % interval) | Time s, passed | In tools s, passed | Time s, failed | No view change | User's work kept | Calls |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 3/3 (44–100 %) | 61 (59–66) | 21 (21–21) | – | 3/3 | – | 13 (12–14) |
-| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 3/3 (44–100 %) | 49 (49–63) | 15 (14–16) | – | 3/3 | – | 9 (9–11) |
+| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 6/6 (61–100 %) | 65 (59–66) | 21 (21–23) | – | 6/6 | – | 14 (12–14) |
+| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 6/6 (61–100 %) | 54 (47–63) | 15 (14–17) | – | 6/6 | – | 10 (9–12) |
 | Form with dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · GTK 4 | 6/6 (61–100 %) | 120 (97–164) | 23 (19–29) | – | 5/6 | – | 47 (41–60) |
 | Form with dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · Qt | 6/6 (61–100 %) | 95 (78–118) | 8 (6–15) | – | 0/6 | – | 41 (29–120) |
 | Form with dropdowns | gpt-6.3-astra | hypruse | Hyprland container · GTK 4 | 6/6 (61–100 %) | 112 (83–153) | 21 (5–59) | – | 2/6 | – | 70 (53–110) |
 | Form with dropdowns | gpt-6.3-astra | hypruse | Hyprland container · Qt | 6/6 (61–100 %) | 97 (93–105) | 22 (18–25) | – | 1/6 | – | 50 (42–77) |
-| Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · GTK 4 | 3/3 (44–100 %) | 48 (47–53) | 22 (22–24) | – | 3/3 | – | 12 (12–13) |
-| Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · Qt | 3/3 (44–100 %) | 31 (30–34) | 14 (14–14) | – | 3/3 | – | 6 (6–6) |
+| Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · GTK 4 | 6/6 (61–100 %) | 50 (47–54) | 23 (22–24) | – | 6/6 | – | 12 (12–13) |
+| Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · Qt | 6/6 (61–100 %) | 31 (30–34) | 14 (14–14) | – | 6/6 | – | 6 (6–6) |
 | Form with dropdowns | Opus 5.6 | Cua Driver | Hyprland container · GTK 4 | 6/6 (61–100 %) | 91 (82–123) | 32 (28–38) | – | 6/6 | – | 33 (31–46) |
 | Form with dropdowns | Opus 5.6 | Cua Driver | Hyprland container · Qt | 6/6 (61–100 %) | 76 (54–91) | 11 (6–20) | – | 0/6 | – | 26 (15–36) |
 | Form with dropdowns | Opus 5.6 | hypruse | Hyprland container · GTK 4 | 6/6 (61–100 %) | 136 (125–143) | 56 (52–57) | – | 5/6 | – | 49 (42–55) |
@@ -180,14 +180,14 @@ machine's table.
 | Form with dropdowns | gpt-6.3-astra | computer-use-linux | Hyprland VM · Qt | 6/6 (61–100 %) | 79 (62–102) | 19 (17–36) | – | 1/6 | – | 43 (26–74) |
 | Form with dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · GTK 4 | 6/6 (61–100 %) | 157 (149–163) | 82 (80–97) | – | 6/6 | – | 31 (26–42) |
 | Form with dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · Qt | 6/6 (61–100 %) | 48 (41–140) | 9 (8–32) | – | 6/6 | – | 30 (18–75) |
-| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 3/3 (44–100 %) | 56 (56–57) | 17 (17–17) | – | 3/3 | – | 12 (11–12) |
-| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 3/3 (44–100 %) | 59 (54–64) | 16 (16–16) | – | 3/3 | – | 11 (11–12) |
+| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 6/6 (61–100 %) | 57 (56–61) | 17 (17–19) | – | 6/6 | – | 12 (10–13) |
+| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 6/6 (61–100 %) | 56 (49–64) | 16 (15–17) | – | 6/6 | – | 11 (9–12) |
 | Form without dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · GTK 4 | 6/6 (61–100 %) | 90 (68–100) | 14 (8–18) | – | 4/6 | – | 27 (18–29) |
 | Form without dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · Qt | 6/6 (61–100 %) | 44 (36–55) | 3 (2–3) | – | 4/6 | – | 8 (7–12) |
 | Form without dropdowns | gpt-6.3-astra | hypruse | Hyprland container · GTK 4 | 6/6 (61–100 %) | 117 (86–138) | 34 (16–55) | – | 4/6 | – | 80 (44–177) |
 | Form without dropdowns | gpt-6.3-astra | hypruse | Hyprland container · Qt | 6/6 (61–100 %) | 66 (54–73) | 16 (12–20) | – | 6/6 | – | 58 (27–75) |
-| Form without dropdowns | Opus 5.6 | hyprmasq | Hyprland container · GTK 4 | 3/3 (44–100 %) | 37 (35–46) | 18 (18–20) | – | 3/3 | – | 8 (7–10) |
-| Form without dropdowns | Opus 5.6 | hyprmasq | Hyprland container · Qt | 3/3 (44–100 %) | 31 (31–31) | 14 (14–14) | – | 3/3 | – | 6 (6–6) |
+| Form without dropdowns | Opus 5.6 | hyprmasq | Hyprland container · GTK 4 | 6/6 (61–100 %) | 37 (35–46) | 18 (18–20) | – | 6/6 | – | 8 (7–10) |
+| Form without dropdowns | Opus 5.6 | hyprmasq | Hyprland container · Qt | 6/6 (61–100 %) | 31 (31–32) | 14 (14–14) | – | 6/6 | – | 6 (6–6) |
 | Form without dropdowns | Opus 5.6 | Cua Driver | Hyprland container · GTK 4 | 6/6 (61–100 %) | 54 (40–61) | 16 (14–23) | – | 6/6 | – | 30 (24–36) |
 | Form without dropdowns | Opus 5.6 | Cua Driver | Hyprland container · Qt | 6/6 (61–100 %) | 22 (21–28) | 3 (2–6) | – | 6/6 | – | 6 (6–9) |
 | Form without dropdowns | Opus 5.6 | hypruse | Hyprland container · GTK 4 | 6/6 (61–100 %) | 118 (112–125) | 51 (49–53) | – | 6/6 | – | 44 (37–49) |
@@ -196,46 +196,46 @@ machine's table.
 | Form without dropdowns | gpt-6.3-astra | computer-use-linux | Hyprland VM · Qt | 6/6 (61–100 %) | 50 (46–58) | 10 (7–16) | – | 4/6 | – | 22 (11–43) |
 | Form without dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · GTK 4 | 6/6 (61–100 %) | 90 (62–110) | 44 (23–60) | – | 6/6 | – | 17 (15–21) |
 | Form without dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · Qt | 6/6 (61–100 %) | 22 (20–26) | 4 (3–4) | – | 6/6 | – | 7 (7–8) |
-| Move a shape in Inkscape | gpt-6.3-astra | hyprmasq | Hyprland container | 3/3 (44–100 %) | 21 (20–21) | 3 (3–4) | – | 3/3 | – | 4 (4–5) |
+| Move a shape in Inkscape | gpt-6.3-astra | hyprmasq | Hyprland container | 6/6 (61–100 %) | 21 (17–21) | 3 (3–4) | – | 6/6 | – | 4 (3–5) |
 | Move a shape in Inkscape | gpt-6.3-astra | Cua Driver | Hyprland container | 6/6 (61–100 %) | 31 (25–51) | 4 (1–7) | – | 6/6 | – | 6 (5–8) |
 | Move a shape in Inkscape | gpt-6.3-astra | hypruse | Hyprland container | 6/6 (61–100 %) | 26 (21–31) | 1 (1–2) | – | 6/6 | – | 8 (4–9) |
-| Move a shape in Inkscape | Opus 5.6 | hyprmasq | Hyprland container | 3/3 (44–100 %) | 12 (11–12) | 4 (4–4) | – | 3/3 | – | 3 (3–3) |
+| Move a shape in Inkscape | Opus 5.6 | hyprmasq | Hyprland container | 6/6 (61–100 %) | 12 (11–12) | 4 (4–4) | – | 6/6 | – | 3 (3–3) |
 | Move a shape in Inkscape | Opus 5.6 | Cua Driver | Hyprland container | 6/6 (61–100 %) | 20 (18–23) | 4 (3–5) | – | 6/6 | – | 7 (6–7) |
 | Move a shape in Inkscape | Opus 5.6 | hypruse | Hyprland container | 6/6 (61–100 %) | 16 (16–19) | 2 (2–2) | – | 6/6 | – | 10 (9–11) |
 | Move a shape in Inkscape | gpt-6.3-astra | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 33 (27–387) | 8 (5–11) | – | 6/6 | – | 8 (8–10) |
 | Move a shape in Inkscape | Opus 5.6 | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 47 (38–58) | 31 (24–38) | – | 6/6 | – | 10 (10–11) |
-| Rename and move a file | gpt-6.3-astra | hyprmasq | Hyprland container | 3/3 (44–100 %) | 20 (19–20) | 4 (4–4) | – | 3/3 | – | 3 (3–3) |
+| Rename and move a file | gpt-6.3-astra | hyprmasq | Hyprland container | 6/6 (61–100 %) | 20 (19–27) | 4 (4–4) | – | 6/6 | – | 3 (3–6) |
 | Rename and move a file | gpt-6.3-astra | Cua Driver | Hyprland container | 5/6 (44–97 %) | 54 (43–58) | 3 (2–5) | 167 | 2/6 | – | 12 (11–40) |
 | Rename and move a file | gpt-6.3-astra | hypruse | Hyprland container | 6/6 (61–100 %) | 42 (34–49) | 4 (4–4) | – | 6/6 | – | 16 (13–27) |
-| Rename and move a file | Opus 5.6 | hyprmasq | Hyprland container | 3/3 (44–100 %) | 15 (15–20) | 5 (5–7) | – | 3/3 | – | 5 (5–7) |
+| Rename and move a file | Opus 5.6 | hyprmasq | Hyprland container | 6/6 (61–100 %) | 16 (15–22) | 5 (5–7) | – | 6/6 | – | 5 (5–7) |
 | Rename and move a file | Opus 5.6 | Cua Driver | Hyprland container | 6/6 (61–100 %) | 39 (34–49) | 6 (4–6) | – | 3/6 | – | 14 (10–20) |
 | Rename and move a file | Opus 5.6 | hypruse | Hyprland container | 6/6 (61–100 %) | 50 (23–55) | 8 (2–13) | – | 6/6 | – | 40 (21–47) |
 | Rename and move a file | gpt-6.3-astra | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 48 (44–55) | 13 (9–16) | – | 6/6 | – | 10 (7–12) |
 | Rename and move a file | Opus 5.6 | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 51 (42–58) | 16 (14–20) | – | 0/6 | – | 23 (21–26) |
-| Add a mail account, answer a mail | gpt-6.3-astra | hyprmasq | Hyprland container | 3/3 (44–100 %) | 78 (66–79) | 20 (19–22) | – | 3/3 | – | 18 (14–19) |
+| Add a mail account, answer a mail | gpt-6.3-astra | hyprmasq | Hyprland container | 6/6 (61–100 %) | 75 (62–86) | 20 (18–26) | – | 6/6 | – | 17 (14–19) |
 | Add a mail account, answer a mail | gpt-6.3-astra | Cua Driver | Hyprland container | 6/6 (61–100 %) | 229 (151–402) | 23 (19–34) | – | 0/6 | – | 104 (58–173) |
 | Add a mail account, answer a mail | gpt-6.3-astra | hypruse | Hyprland container | 6/6 (61–100 %) | 107 (84–128) | 12 (4–32) | – | 0/6 | – | 48 (35–59) |
-| Add a mail account, answer a mail | Opus 5.6 | hyprmasq | Hyprland container | 3/3 (44–100 %) | 68 (65–70) | 32 (24–34) | – | 3/3 | – | 17 (17–19) |
+| Add a mail account, answer a mail | Opus 5.6 | hyprmasq | Hyprland container | 6/6 (61–100 %) | 70 (65–76) | 33 (24–36) | – | 6/6 | – | 18 (16–22) |
 | Add a mail account, answer a mail | Opus 5.6 | Cua Driver | Hyprland container | 6/6 (61–100 %) | 210 (148–248) | 97 (41–117) | – | 0/6 | – | 52 (47–77) |
 | Add a mail account, answer a mail | Opus 5.6 | hypruse | Hyprland container | 6/6 (61–100 %) | 136 (120–149) | 52 (36–59) | – | 0/6 | – | 76 (71–88) |
 | Add a mail account, answer a mail | gpt-6.3-astra | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 176 (140–637) | 61 (44–104) | – | 0/6 | – | 74 (30–132) |
 | Add a mail account, answer a mail | Opus 5.6 | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 132 (108–160) | 74 (67–93) | – | 0/6 | – | 40 (26–53) |
-| Upload to Forgejo, connect a dashboard | gpt-6.3-astra | hyprmasq | Hyprland container | 3/3 (44–100 %) | 64 (60–69) | 16 (14–18) | – | 3/3 | 3/3 | 15 (14–15) |
+| Upload to Forgejo, connect a dashboard | gpt-6.3-astra | hyprmasq | Hyprland container | 6/6 (61–100 %) | 62 (56–69) | 15 (14–18) | – | 6/6 | 6/6 | 15 (13–16) |
 | Upload to Forgejo, connect a dashboard | gpt-6.3-astra | Cua Driver | Hyprland container | 5/6 (44–97 %) | 156 (138–189) | 11 (9–23) | 462 | 0/6 | 3/6 | 58 (45–68) |
 | Upload to Forgejo, connect a dashboard | gpt-6.3-astra | hypruse | Hyprland container | 6/6 (61–100 %) | 115 (92–138) | 11 (7–15) | – | 0/6 | 3/6 | 56 (52–65) |
-| Upload to Forgejo, connect a dashboard | Opus 5.6 | hyprmasq | Hyprland container | 3/3 (44–100 %) | 48 (45–48) | 14 (14–15) | – | 3/3 | 3/3 | 13 (13–13) |
+| Upload to Forgejo, connect a dashboard | Opus 5.6 | hyprmasq | Hyprland container | 6/6 (61–100 %) | 48 (45–49) | 15 (14–15) | – | 6/6 | 6/6 | 13 (13–13) |
 | Upload to Forgejo, connect a dashboard | Opus 5.6 | Cua Driver | Hyprland container | 6/6 (61–100 %) | 214 (177–437) | 71 (59–184) | – | 0/6 | 0/6 | 74 (55–101) |
 | Upload to Forgejo, connect a dashboard | Opus 5.6 | hypruse | Hyprland container | 6/6 (61–100 %) | 96 (65–103) | 19 (8–29) | – | 0/6 | 2/6 | 75 (54–83) |
 | Upload to Forgejo, connect a dashboard | gpt-6.3-astra | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 165 (155–261) | 71 (53–113) | – | 0/6 | 1/6 | 58 (51–72) |
 | Upload to Forgejo, connect a dashboard | Opus 5.6 | computer-use-linux | Hyprland VM | 6/6 (61–100 %) | 136 (118–175) | 72 (51–88) | – | 0/6 | 1/6 | 60 (57–62) |
-| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 41 (39–43) | 8 (8–8) | – | 3/3 | – | 6 (5–7) |
-| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 33 (33–34) | 8 (8–8) | – | 3/3 | – | 4 (4–5) |
+| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 40 (36–45) | 8 (8–8) | – | 6/6 | – | 5 (5–7) |
+| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 33 (30–40) | 8 (7–8) | – | 6/6 | – | 4 (4–5) |
 | Label a photo, drag and drop | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 74 (50–81) | 6 (5–7) | – | 0/6 | – | 20 (9–26) |
 | Label a photo, drag and drop | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 0/6 (0–39 %) | – | – | 410 (255–490) | 1/6 | – | 144 (98–170) |
 | Label a photo, drag and drop | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 42 (38–52) | 10 (10–12) | – | 0/6 | – | 16 (7–20) |
 | Label a photo, drag and drop | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 6/6 (61–100 %) | 43 (42–61) | 12 (10–12) | – | 0/6 | – | 10 (8–19) |
-| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 28 (22–29) | 8 (7–8) | – | 3/3 | – | 8 (5–8) |
-| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 24 (22–27) | 8 (8–8) | – | 3/3 | – | 6 (5–7) |
+| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 24 (22–29) | 8 (7–8) | – | 6/6 | – | 5 (5–8) |
+| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 24 (22–27) | 8 (8–8) | – | 6/6 | – | 6 (5–7) |
 | Label a photo, drag and drop | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 63 (50–75) | 16 (9–20) | – | 0/6 | – | 24 (21–33) |
 | Label a photo, drag and drop | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 5/6 (44–97 %) | 332 (237–390) | 106 (68–189) | 321 | 0/6 | – | 106 (73–160) |
 | Label a photo, drag and drop | Opus 5.6 | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 35 (33–40) | 11 (11–11) | – | 0/6 | – | 13 (11–15) |
@@ -244,14 +244,14 @@ machine's table.
 | Label a photo, drag and drop | gpt-6.3-astra | computer-use-linux | Hyprland VM · Firefox | 6/6 (61–100 %) | 58 (44–67) | 16 (15–18) | – | 0/6 | – | 8 (7–12) |
 | Label a photo, drag and drop | Opus 5.6 | computer-use-linux | Hyprland VM · Chromium | 6/6 (61–100 %) | 44 (40–51) | 21 (18–26) | – | 0/6 | – | 6 (5–7) |
 | Label a photo, drag and drop | Opus 5.6 | computer-use-linux | Hyprland VM · Firefox | 6/6 (61–100 %) | 45 (43–46) | 20 (17–22) | – | 0/6 | – | 6 (5–7) |
-| Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 37 (34–45) | 9 (8–9) | – | 3/3 | – | 5 (5–7) |
-| Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 34 (30–40) | 8 (8–8) | – | 3/3 | – | 4 (4–6) |
+| Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 34 (31–45) | 8 (8–9) | – | 6/6 | – | 5 (4–7) |
+| Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 34 (30–41) | 8 (7–9) | – | 6/6 | – | 4 (4–6) |
 | Label a photo, custom drag | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 48 (43–61) | 6 (5–7) | – | 0/6 | – | 10 (7–13) |
 | Label a photo, custom drag | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 6/6 (61–100 %) | 60 (49–76) | 6 (5–7) | – | 6/6 | – | 10 (8–14) |
 | Label a photo, custom drag | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 44 (38–45) | 11 (10–11) | – | 0/6 | – | 8 (6–17) |
 | Label a photo, custom drag | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 6/6 (61–100 %) | 41 (37–70) | 10 (10–12) | – | 0/6 | – | 17 (10–20) |
-| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 23 (22–23) | 8 (8–8) | – | 3/3 | – | 5 (5–5) |
-| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 23 (23–24) | 8 (8–8) | – | 3/3 | – | 5 (5–5) |
+| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 22 (21–23) | 8 (8–8) | – | 6/6 | – | 5 (5–5) |
+| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 23 (22–28) | 8 (8–8) | – | 6/6 | – | 5 (5–7) |
 | Label a photo, custom drag | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 38 (33–50) | 9 (8–9) | – | 0/6 | – | 12 (8–16) |
 | Label a photo, custom drag | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 6/6 (61–100 %) | 48 (30–59) | 17 (8–29) | – | 6/6 | – | 14 (7–17) |
 | Label a photo, custom drag | Opus 5.6 | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 35 (34–40) | 11 (11–11) | – | 0/6 | – | 11 (10–16) |
@@ -260,14 +260,14 @@ machine's table.
 | Label a photo, custom drag | gpt-6.3-astra | computer-use-linux | Hyprland VM · Firefox | 6/6 (61–100 %) | 46 (38–64) | 16 (14–17) | – | 0/6 | – | 8 (6–10) |
 | Label a photo, custom drag | Opus 5.6 | computer-use-linux | Hyprland VM · Chromium | 6/6 (61–100 %) | 42 (40–44) | 20 (19–22) | – | 0/6 | – | 6 (5–7) |
 | Label a photo, custom drag | Opus 5.6 | computer-use-linux | Hyprland VM · Firefox | 6/6 (61–100 %) | 46 (42–49) | 21 (18–22) | – | 0/6 | – | 6 (6–9) |
-| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 31 (24–32) | 2 (2–2) | – | 3/3 | – | 4 (3–4) |
-| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 30 (29–36) | 2 (2–2) | – | 3/3 | – | 4 (4–6) |
+| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 30 (24–32) | 2 (2–2) | – | 6/6 | – | 4 (3–5) |
+| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 30 (29–36) | 2 (2–2) | – | 6/6 | – | 5 (4–6) |
 | Draw along a river bank | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 56 (43–64) | 5 (5–6) | – | 0/6 | – | 10 (8–14) |
 | Draw along a river bank | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 6/6 (61–100 %) | 74 (60–109) | 6 (5–9) | – | 6/6 | – | 17 (14–18) |
 | Draw along a river bank | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 47 (41–54) | 10 (9–12) | – | 0/6 | – | 10 (10–12) |
 | Draw along a river bank | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 6/6 (61–100 %) | 45 (36–54) | 9 (8–10) | – | 0/6 | – | 10 (9–11) |
-| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 40 (38–40) | 2 (2–2) | – | 3/3 | – | 14 (13–14) |
-| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 37 (37–41) | 2 (2–2) | – | 3/3 | – | 14 (11–15) |
+| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 39 (36–40) | 2 (2–2) | – | 6/6 | – | 14 (13–14) |
+| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 40 (37–44) | 2 (2–3) | – | 6/6 | – | 14 (11–15) |
 | Draw along a river bank | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 63 (46–78) | 8 (7–16) | – | 0/6 | – | 22 (19–26) |
 | Draw along a river bank | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 6/6 (61–100 %) | 79 (72–112) | 21 (13–34) | – | 6/6 | – | 30 (21–39) |
 | Draw along a river bank | Opus 5.6 | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 48 (37–62) | 7 (5–8) | – | 0/6 | – | 24 (16–30) |
@@ -276,14 +276,14 @@ machine's table.
 | Draw along a river bank | gpt-6.3-astra | computer-use-linux | Hyprland VM · Firefox | 6/6 (61–100 %) | 59 (49–67) | 30 (29–37) | – | 0/6 | – | 6 (4–7) |
 | Draw along a river bank | Opus 5.6 | computer-use-linux | Hyprland VM · Chromium | 6/6 (61–100 %) | 66 (62–87) | 34 (32–47) | – | 0/6 | – | 8 (7–10) |
 | Draw along a river bank | Opus 5.6 | computer-use-linux | Hyprland VM · Firefox | 6/6 (61–100 %) | 70 (63–94) | 40 (31–56) | – | 0/6 | – | 7 (7–9) |
-| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 68 (64–69) | 19 (17–20) | – | 3/3 | – | 17 (17–20) |
-| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 78 (60–87) | 20 (16–28) | – | 3/3 | – | 20 (18–28) |
+| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 68 (64–73) | 18 (16–20) | – | 6/6 | – | 17 (17–20) |
+| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 68 (60–87) | 18 (16–28) | – | 6/6 | – | 18 (16–28) |
 | Copy reports into a sheet | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 99 (72–113) | 16 (12–20) | – | 0/6 | – | 32 (19–37) |
 | Copy reports into a sheet | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 6/6 (61–100 %) | 135 (110–224) | 21 (12–27) | – | 5/6 | – | 52 (32–91) |
 | Copy reports into a sheet | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 104 (76–126) | 25 (8–44) | – | 3/6 | – | 53 (40–63) |
 | Copy reports into a sheet | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 6/6 (61–100 %) | 90 (75–115) | 12 (8–42) | – | 2/6 | – | 42 (34–67) |
-| Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 3/3 (44–100 %) | 50 (43–52) | 21 (20–22) | – | 3/3 | – | 18 (16–18) |
-| Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 3/3 (44–100 %) | 42 (41–43) | 18 (18–19) | – | 3/3 | – | 17 (15–18) |
+| Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 6/6 (61–100 %) | 46 (39–52) | 21 (19–22) | – | 6/6 | – | 17 (14–19) |
+| Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 6/6 (61–100 %) | 42 (41–44) | 18 (18–19) | – | 6/6 | – | 17 (15–18) |
 | Copy reports into a sheet | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 6/6 (61–100 %) | 74 (68–84) | 33 (24–43) | – | 6/6 | – | 21 (20–24) |
 | Copy reports into a sheet | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 6/6 (61–100 %) | 52 (46–65) | 17 (15–23) | – | 6/6 | – | 19 (16–24) |
 | Copy reports into a sheet | Opus 5.6 | hypruse | Hyprland container · Chromium | 6/6 (61–100 %) | 56 (46–98) | 17 (10–54) | – | 6/6 | – | 45 (35–54) |
@@ -297,13 +297,13 @@ machine's table.
 
 | Task | Agent | Tool | Where | Cost $ |
 | --- | --- | --- | --- | --- |
-| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 0.29 (0.25–0.31) |
-| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 0.22 (0.19–0.25) |
+| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 0.26 (0.22–0.31) |
+| Form with dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 0.21 (0.18–0.25) |
 | Form with dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · GTK 4 | 0.57 (0.46–0.92) |
 | Form with dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · Qt | 0.49 (0.44–0.58) |
 | Form with dropdowns | gpt-6.3-astra | hypruse | Hyprland container · GTK 4 | 0.40 (0.39–0.54) |
 | Form with dropdowns | gpt-6.3-astra | hypruse | Hyprland container · Qt | 0.38 (0.31–0.41) |
-| Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · GTK 4 | 0.31 (0.30–0.35) |
+| Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · GTK 4 | 0.32 (0.30–0.35) |
 | Form with dropdowns | Opus 5.6 | hyprmasq | Hyprland container · Qt | 0.21 (0.21–0.21) |
 | Form with dropdowns | Opus 5.6 | Cua Driver | Hyprland container · GTK 4 | 1.21 (1.18–1.57) |
 | Form with dropdowns | Opus 5.6 | Cua Driver | Hyprland container · Qt | 1.07 (0.71–1.26) |
@@ -313,8 +313,8 @@ machine's table.
 | Form with dropdowns | gpt-6.3-astra | computer-use-linux | Hyprland VM · Qt | 0.32 (0.29–0.45) |
 | Form with dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · GTK 4 | 1.58 (1.38–1.91) |
 | Form with dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · Qt | 1.07 (0.97–2.25) |
-| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 0.24 (0.19–0.28) |
-| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 0.22 (0.22–0.22) |
+| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · GTK 4 | 0.22 (0.17–0.28) |
+| Form without dropdowns | gpt-6.3-astra | hyprmasq | Hyprland container · Qt | 0.22 (0.19–0.25) |
 | Form without dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · GTK 4 | 0.41 (0.36–0.47) |
 | Form without dropdowns | gpt-6.3-astra | Cua Driver | Hyprland container · Qt | 0.23 (0.19–0.24) |
 | Form without dropdowns | gpt-6.3-astra | hypruse | Hyprland container · GTK 4 | 0.37 (0.34–0.41) |
@@ -329,15 +329,15 @@ machine's table.
 | Form without dropdowns | gpt-6.3-astra | computer-use-linux | Hyprland VM · Qt | 0.27 (0.24–0.30) |
 | Form without dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · GTK 4 | 1.15 (1.06–1.20) |
 | Form without dropdowns | Opus 5.6 | computer-use-linux | Hyprland VM · Qt | 0.77 (0.73–0.84) |
-| Move a shape in Inkscape | gpt-6.3-astra | hyprmasq | Hyprland container | 0.13 (0.07–0.16) |
+| Move a shape in Inkscape | gpt-6.3-astra | hyprmasq | Hyprland container | 0.10 (0.07–0.16) |
 | Move a shape in Inkscape | gpt-6.3-astra | Cua Driver | Hyprland container | 0.16 (0.14–0.20) |
 | Move a shape in Inkscape | gpt-6.3-astra | hypruse | Hyprland container | 0.12 (0.09–0.18) |
-| Move a shape in Inkscape | Opus 5.6 | hyprmasq | Hyprland container | 0.12 (0.12–0.12) |
+| Move a shape in Inkscape | Opus 5.6 | hyprmasq | Hyprland container | 0.12 (0.11–0.12) |
 | Move a shape in Inkscape | Opus 5.6 | Cua Driver | Hyprland container | 0.51 (0.43–0.58) |
 | Move a shape in Inkscape | Opus 5.6 | hypruse | Hyprland container | 0.26 (0.24–0.30) |
 | Move a shape in Inkscape | gpt-6.3-astra | computer-use-linux | Hyprland VM | 0.17 (0.15–0.20) |
 | Move a shape in Inkscape | Opus 5.6 | computer-use-linux | Hyprland VM | 0.76 (0.71–0.81) |
-| Rename and move a file | gpt-6.3-astra | hyprmasq | Hyprland container | 0.10 (0.09–0.10) |
+| Rename and move a file | gpt-6.3-astra | hyprmasq | Hyprland container | 0.10 (0.08–0.10) |
 | Rename and move a file | gpt-6.3-astra | Cua Driver | Hyprland container | 0.23 (0.20–0.57) |
 | Rename and move a file | gpt-6.3-astra | hypruse | Hyprland container | 0.17 (0.14–0.19) |
 | Rename and move a file | Opus 5.6 | hyprmasq | Hyprland container | 0.14 (0.14–0.17) |
@@ -345,15 +345,15 @@ machine's table.
 | Rename and move a file | Opus 5.6 | hypruse | Hyprland container | 0.55 (0.28–0.58) |
 | Rename and move a file | gpt-6.3-astra | computer-use-linux | Hyprland VM | 0.23 (0.23–0.26) |
 | Rename and move a file | Opus 5.6 | computer-use-linux | Hyprland VM | 1.07 (0.97–1.20) |
-| Add a mail account, answer a mail | gpt-6.3-astra | hyprmasq | Hyprland container | 0.32 (0.26–0.40) |
+| Add a mail account, answer a mail | gpt-6.3-astra | hyprmasq | Hyprland container | 0.31 (0.26–0.40) |
 | Add a mail account, answer a mail | gpt-6.3-astra | Cua Driver | Hyprland container | 1.24 (0.78–1.98) |
 | Add a mail account, answer a mail | gpt-6.3-astra | hypruse | Hyprland container | 0.41 (0.34–0.50) |
-| Add a mail account, answer a mail | Opus 5.6 | hyprmasq | Hyprland container | 0.41 (0.40–0.41) |
+| Add a mail account, answer a mail | Opus 5.6 | hyprmasq | Hyprland container | 0.41 (0.35–0.48) |
 | Add a mail account, answer a mail | Opus 5.6 | Cua Driver | Hyprland container | 2.60 (2.04–2.95) |
 | Add a mail account, answer a mail | Opus 5.6 | hypruse | Hyprland container | 1.13 (1.00–1.20) |
 | Add a mail account, answer a mail | gpt-6.3-astra | computer-use-linux | Hyprland VM | 0.65 (0.50–1.04) |
 | Add a mail account, answer a mail | Opus 5.6 | computer-use-linux | Hyprland VM | 1.41 (1.33–1.59) |
-| Upload to Forgejo, connect a dashboard | gpt-6.3-astra | hyprmasq | Hyprland container | 0.27 (0.26–0.29) |
+| Upload to Forgejo, connect a dashboard | gpt-6.3-astra | hyprmasq | Hyprland container | 0.28 (0.26–0.31) |
 | Upload to Forgejo, connect a dashboard | gpt-6.3-astra | Cua Driver | Hyprland container | 0.64 (0.60–0.73) |
 | Upload to Forgejo, connect a dashboard | gpt-6.3-astra | hypruse | Hyprland container | 0.45 (0.35–0.61) |
 | Upload to Forgejo, connect a dashboard | Opus 5.6 | hyprmasq | Hyprland container | 0.31 (0.31–0.31) |
@@ -361,14 +361,14 @@ machine's table.
 | Upload to Forgejo, connect a dashboard | Opus 5.6 | hypruse | Hyprland container | 0.87 (0.69–0.97) |
 | Upload to Forgejo, connect a dashboard | gpt-6.3-astra | computer-use-linux | Hyprland VM | 0.54 (0.44–0.62) |
 | Upload to Forgejo, connect a dashboard | Opus 5.6 | computer-use-linux | Hyprland VM | 1.49 (1.39–1.68) |
-| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.12 (0.09–0.13) |
-| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.13 (0.12–0.15) |
+| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.12 (0.09–0.14) |
+| Label a photo, drag and drop | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.12 (0.10–0.15) |
 | Label a photo, drag and drop | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 0.29 (0.25–0.35) |
 | Label a photo, drag and drop | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 1.91 (1.16–2.39) |
 | Label a photo, drag and drop | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 0.16 (0.14–0.17) |
 | Label a photo, drag and drop | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 0.18 (0.15–0.24) |
-| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.18 (0.16–0.20) |
-| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.17 (0.16–0.18) |
+| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.17 (0.16–0.20) |
+| Label a photo, drag and drop | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.16 (0.15–0.20) |
 | Label a photo, drag and drop | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 0.73 (0.59–0.90) |
 | Label a photo, drag and drop | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 3.59 (2.56–6.54) |
 | Label a photo, drag and drop | Opus 5.6 | hypruse | Hyprland container · Chromium | 0.24 (0.22–0.27) |
@@ -377,14 +377,14 @@ machine's table.
 | Label a photo, drag and drop | gpt-6.3-astra | computer-use-linux | Hyprland VM · Firefox | 0.24 (0.23–0.27) |
 | Label a photo, drag and drop | Opus 5.6 | computer-use-linux | Hyprland VM · Chromium | 0.62 (0.48–0.66) |
 | Label a photo, drag and drop | Opus 5.6 | computer-use-linux | Hyprland VM · Firefox | 0.59 (0.59–0.68) |
-| Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.14 (0.13–0.14) |
+| Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.13 (0.12–0.14) |
 | Label a photo, custom drag | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.13 (0.12–0.16) |
 | Label a photo, custom drag | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 0.21 (0.20–0.24) |
 | Label a photo, custom drag | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 0.24 (0.22–0.28) |
 | Label a photo, custom drag | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 0.16 (0.15–0.19) |
 | Label a photo, custom drag | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 0.17 (0.14–0.21) |
-| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.16 (0.15–0.16) |
-| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.16 (0.15–0.16) |
+| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.15 (0.15–0.16) |
+| Label a photo, custom drag | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.16 (0.15–0.20) |
 | Label a photo, custom drag | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 0.48 (0.42–0.64) |
 | Label a photo, custom drag | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 0.57 (0.48–0.60) |
 | Label a photo, custom drag | Opus 5.6 | hypruse | Hyprland container · Chromium | 0.24 (0.22–0.26) |
@@ -393,14 +393,14 @@ machine's table.
 | Label a photo, custom drag | gpt-6.3-astra | computer-use-linux | Hyprland VM · Firefox | 0.26 (0.23–0.28) |
 | Label a photo, custom drag | Opus 5.6 | computer-use-linux | Hyprland VM · Chromium | 0.59 (0.55–0.68) |
 | Label a photo, custom drag | Opus 5.6 | computer-use-linux | Hyprland VM · Firefox | 0.59 (0.53–0.75) |
-| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.12 (0.11–0.12) |
-| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.15 (0.14–0.18) |
+| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.13 (0.11–0.16) |
+| Draw along a river bank | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.14 (0.11–0.18) |
 | Draw along a river bank | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 0.25 (0.22–0.28) |
 | Draw along a river bank | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 0.31 (0.29–0.38) |
 | Draw along a river bank | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 0.15 (0.15–0.17) |
 | Draw along a river bank | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 0.16 (0.14–0.19) |
-| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.28 (0.28–0.29) |
-| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.30 (0.25–0.30) |
+| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.29 (0.28–0.30) |
+| Draw along a river bank | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.30 (0.25–0.31) |
 | Draw along a river bank | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 0.64 (0.56–0.79) |
 | Draw along a river bank | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 0.80 (0.70–1.06) |
 | Draw along a river bank | Opus 5.6 | hypruse | Hyprland container · Chromium | 0.34 (0.25–0.40) |
@@ -409,13 +409,13 @@ machine's table.
 | Draw along a river bank | gpt-6.3-astra | computer-use-linux | Hyprland VM · Firefox | 0.25 (0.22–0.27) |
 | Draw along a river bank | Opus 5.6 | computer-use-linux | Hyprland VM · Chromium | 0.66 (0.57–0.75) |
 | Draw along a river bank | Opus 5.6 | computer-use-linux | Hyprland VM · Firefox | 0.69 (0.65–0.78) |
-| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.29 (0.27–0.29) |
-| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.30 (0.25–0.35) |
+| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Chromium | 0.29 (0.27–0.30) |
+| Copy reports into a sheet | gpt-6.3-astra | hyprmasq | Hyprland container · Firefox | 0.26 (0.25–0.35) |
 | Copy reports into a sheet | gpt-6.3-astra | Cua Driver | Hyprland container · Chromium | 0.41 (0.33–0.57) |
 | Copy reports into a sheet | gpt-6.3-astra | Cua Driver | Hyprland container · Firefox | 0.67 (0.46–1.08) |
 | Copy reports into a sheet | gpt-6.3-astra | hypruse | Hyprland container · Chromium | 0.38 (0.33–0.41) |
 | Copy reports into a sheet | gpt-6.3-astra | hypruse | Hyprland container · Firefox | 0.37 (0.33–0.51) |
-| Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.39 (0.33–0.39) |
+| Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Chromium | 0.37 (0.30–0.40) |
 | Copy reports into a sheet | Opus 5.6 | hyprmasq | Hyprland container · Firefox | 0.37 (0.34–0.37) |
 | Copy reports into a sheet | Opus 5.6 | Cua Driver | Hyprland container · Chromium | 0.97 (0.94–1.24) |
 | Copy reports into a sheet | Opus 5.6 | Cua Driver | Hyprland container · Firefox | 1.11 (0.99–1.15) |
@@ -495,22 +495,22 @@ a page filled in later, and screenshots unchanged after input.
 
 | Task | hyprmasq: small first frame, unchanged frames | Cua Driver: small first frame, unchanged frames | hypruse: small first frame, unchanged frames | computer-use-linux: small first frame, unchanged frames |
 | --- | --- | --- | --- | --- |
-| Form with dropdowns · GTK 4 | 0/6, 0 | 0/12, 1 | 0/12, 0 | 0/12, 0 |
-| Form without dropdowns · GTK 4 | 0/6, 0 | 0/12, 1 | 0/12, 2 | 0/12, 0 |
-| Form with dropdowns · Qt | 0/6, 0 | 0/12, 36 | 0/12, 9 | 0/11, 1 |
-| Form without dropdowns · Qt | 0/6, 0 | 0/12, 17 | 0/12, 3 | 0/7, 0 |
-| Rename and move a file | 0/6, 0 | 0/12, 0 | 0/12, 14 | 0/12, 9 |
-| Move a shape in Inkscape | 0/6, 0 | 0/12, 0 | 0/11, 0 | 0/12, 2 |
-| Add a mail account, answer a mail | 0/6, 0 | 0/12, 33 | 3/12, 5 | 1/12, 8 |
-| Upload to Forgejo, connect a dashboard | 0/6, 0 | 2/12, 1 | 1/8, 18 | 7/12, 8 |
-| Label a photo, drag and drop · Firefox | 0/6, 0 | 4/12, 47 | 0/12, 0 | 0/12, 0 |
-| Label a photo, custom drag · Firefox | 0/6, 0 | 0/12, 10 | 0/12, 0 | 0/12, 0 |
-| Draw along a river bank · Firefox | 0/6, 0 | 0/12, 14 | 0/12, 0 | 0/12, 0 |
-| Copy reports into a sheet · Firefox | 0/6, 3 | 1/12, 14 | 0/12, 10 | 0/12, 5 |
-| Label a photo, drag and drop · Chromium | 0/6, 0 | 0/12, 0 | 0/12, 0 | 0/12, 0 |
-| Label a photo, custom drag · Chromium | 0/6, 0 | 0/12, 0 | 0/12, 0 | 0/12, 0 |
-| Draw along a river bank · Chromium | 0/6, 0 | 0/12, 1 | 0/12, 0 | 0/12, 0 |
-| Copy reports into a sheet · Chromium | 0/6, 0 | 0/12, 10 | 0/12, 3 | 0/12, 1 |
+| Form with dropdowns · GTK 4 | 0/12, 0 | 0/12, 1 | 0/12, 0 | 0/12, 0 |
+| Form without dropdowns · GTK 4 | 0/12, 0 | 0/12, 1 | 0/12, 2 | 0/12, 0 |
+| Form with dropdowns · Qt | 0/12, 0 | 0/12, 36 | 0/12, 9 | 0/11, 1 |
+| Form without dropdowns · Qt | 0/12, 0 | 0/12, 17 | 0/12, 3 | 0/7, 0 |
+| Rename and move a file | 0/12, 0 | 0/12, 0 | 0/12, 14 | 0/12, 9 |
+| Move a shape in Inkscape | 0/12, 0 | 0/12, 0 | 0/11, 0 | 0/12, 2 |
+| Add a mail account, answer a mail | 0/12, 0 | 0/12, 33 | 3/12, 5 | 1/12, 8 |
+| Upload to Forgejo, connect a dashboard | 0/12, 0 | 2/12, 1 | 1/8, 18 | 7/12, 8 |
+| Label a photo, drag and drop · Firefox | 0/12, 0 | 4/12, 47 | 0/12, 0 | 0/12, 0 |
+| Label a photo, custom drag · Firefox | 0/12, 0 | 0/12, 10 | 0/12, 0 | 0/12, 0 |
+| Draw along a river bank · Firefox | 0/12, 0 | 0/12, 14 | 0/12, 0 | 0/12, 0 |
+| Copy reports into a sheet · Firefox | 0/12, 3 | 1/12, 14 | 0/12, 10 | 0/12, 5 |
+| Label a photo, drag and drop · Chromium | 0/12, 0 | 0/12, 0 | 0/12, 0 | 0/12, 0 |
+| Label a photo, custom drag · Chromium | 0/12, 0 | 0/12, 0 | 0/12, 0 | 0/12, 0 |
+| Draw along a river bank · Chromium | 0/12, 0 | 0/12, 1 | 0/12, 0 | 0/12, 0 |
+| Copy reports into a sheet · Chromium | 0/12, 0 | 0/12, 10 | 0/12, 3 | 0/12, 1 |
 
 </details>
 <!-- /render -->
