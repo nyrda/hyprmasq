@@ -24,6 +24,7 @@
   { "name": "suspended", "requires": ["core"] },
   { "name": "qt-popups", "requires": ["core"] },
   { "name": "key-pace", "requires": ["core"] },
+  { "name": "long-text", "requires": ["core"] },
   { "name": "scrolling", "requires": ["core"] },
   { "name": "paging", "requires": ["core", "input"] },
   { "name": "unload", "requires": ["core", "waits", "suspended"] },

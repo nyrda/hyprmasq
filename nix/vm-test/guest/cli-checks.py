@@ -38,6 +38,7 @@ for args, message in [
     (["--budget"], "--budget needs a value"),
     (["--locale"], "--locale needs a value"),
     (["--socket", "/tmp/hm-cli-no-socket"], "at least one action is required"),
+    (["--socket", "/tmp/hm-cli-no-socket", "--stream", "--fast-text"], "--stream does not take --fast-text"),
     (["--socket", "/tmp/hm-cli-no-socket", "key"], "expected key CODE"),
     (["--socket", "/tmp/hm-cli-no-socket", "move", "nan", "0"], "expected move X Y"),
     (["--budget", "-1"], "--budget takes"),

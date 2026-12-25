@@ -243,7 +243,12 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 			return out, &toolError{Code: "busy", Message: "the window's macro ended as the call began, so nothing was sent", Hint: "Send the call again."}
 		}
 	} else {
-		reply, err = s.runSender(runCtx, *st.Socket, steps, paceBudget(left), locale.name, answer)
+		var text *fastText
+		// A recording shows each action at the time that inputStarted gives it, which is that of the usual pace.
+		if r.rec == nil && takesFastText(r.pid, st) && hasFastText(steps) {
+			text = &fastText{server: s, window: r.window, stableID: st.StableID, pid: r.pid}
+		}
+		reply, err = s.runSender(runCtx, *st.Socket, steps, paceBudget(left), locale.name, answer, text)
 	}
 	stop(nil)
 	<-watched

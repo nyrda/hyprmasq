@@ -381,6 +381,41 @@ LibreOffice, X11 windows, apps of other toolkits and those that it cannot read.
 It looks again after every click, since some apps load an engine only once they
 show a page.
 
+### Long text
+
+`type` presses a key every 15 ms, at which 1285 characters take 19 seconds. A run of at least 64 characters without a
+line break, a tab or a character that the keymap needs Compose for goes faster where `hyprmasq-mcp` can tell that the
+app keeps up: at 1 ms a key in blocks of up to 64, each of which goes out once the app has handled the one before. An
+app that is quick with each key, as most text fields are, then has the 1285 characters in about 3 seconds, and one that
+needs 5 ms for each takes them at that pace. GTK lays out the whole paragraph again at every key, so its text views get
+slower as the paragraph grows: the 1285 characters took 2.5 seconds in an empty one, 5 seconds after 2,500 characters
+and 16 seconds after 11,500.
+
+An app that falls behind gets its text at 15 ms a key, so the text is as complete when `act` returns as it would be
+otherwise. The first 16 and the last 10 characters of a run always go at that pace, so a field reacts to the first ones,
+and an Enter after the last one, as it does to any typed text. Whether the app takes fast text is looked up after those
+first characters, and again after an app fell behind.
+
+These apps get long text faster, when they run on Wayland:
+
+- Apps on GTK 3, GTK 4, Qt 5 and Qt 6, and LibreOffice on GTK 3. An app has handled a block when it has answered [a ping for each key
+  event](automation.md#waiting) and its threads are idle.
+- Firefox, Chromium, Electron and browsers built on them. The browser has to answer the pings, its own process and those
+  of its pages have to be idle, and the window has to have drawn. A page that shows nothing as it takes keys gets them
+  at 15 ms, and so do the keys after another page has opened or closed.
+
+Everything else keeps to 15 ms a key:
+
+- Terminals, and apps with a terminal in them, such as an editor that has one open. The programs in a terminal tell a paste by
+  its fast keys: Codex folds a long one into a placeholder, and takes an Enter within 120 ms of it for a line break.
+- A window whose app also has your focus or your pointer, in this or in another of its windows.
+- Apps that take keys through IBus, Fcitx or another input method of their own.
+- X11 windows, Wine, WebKitGTK, Qt WebEngine, CEF, LibreOffice on Qt, KDE or GTK 4, apps of other toolkits, and those with a
+  process outside a browser's sandbox whose files in `/proc` cannot be read.
+- Every call that a recording shows, and every call beside a macro.
+
+The deadline of a call is planned with 15 ms a key for all of them, since an app can fall behind at any time.
+
 ### Expected outcomes
 
 `act` cannot tell what a click is meant to do. It may tick a checkbox, follow a

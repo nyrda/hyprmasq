@@ -71,6 +71,8 @@ type Config struct {
 	Exe func(pid int) (string, error)
 	// Reads /proc/<pid>/maps. Nil reads the real file.
 	Maps func(pid int) ([]byte, error)
+	// The directory to read of the processes and threads of an app that long text is typed into, or "" for /proc.
+	Proc string
 	// Tells whether a process runs. Nil asks the kernel.
 	Alive func(pid int) bool
 	// The settings of recordings, which act starts and stops.
@@ -138,6 +140,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.Exe == nil {
 		cfg.Exe = func(pid int) (string, error) { return os.Readlink(fmt.Sprintf("/proc/%d/exe", pid)) }
+	}
+	if cfg.Proc == "" {
+		cfg.Proc = "/proc"
 	}
 	if cfg.Maps == nil {
 		cfg.Maps = func(pid int) ([]byte, error) { return os.ReadFile(fmt.Sprintf("/proc/%d/maps", pid)) }

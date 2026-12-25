@@ -164,7 +164,7 @@ func TestBatchesThatTheResolvedKeysCannotFit(t *testing.T) {
 	t.Setenv("FAKE_INPUT_MODE", "toolong:40000")
 	res = e.act(`{"window":"0xa1","actions":[{"action":"type","text":"` + carets + `"}]}`)
 	if code := errorCode(t, res); code != "invalid_arguments" ||
-		get(t, res, "hint") != joinHints("Split it over several calls: typing takes at least 15 ms a key, and characters typed through Compose take two keys or more.", hintNothingSent) {
+		get(t, res, "hint") != joinHints("Split it over several calls: typing is planned with 15 ms a key, and characters typed through Compose take two keys or more.", hintNothingSent) {
 		t.Errorf("code %q: %s", code, text(res))
 	}
 	// The deadline fits the batch, so waiting for the locks took the time.

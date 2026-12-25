@@ -58,6 +58,7 @@ let
   swapchainProbe = pkgs.callPackage ./swapchain-probe.nix { };
   qtProbe = pkgs.callPackage ./qt-probe.nix { };
   sliderProbe = pkgs.callPackage ./slider-probe.nix { };
+  textProbe = pkgs.callPackage ./text-probe.nix { };
   scrollProbe = pkgs.callPackage ./scroll-probe.nix { };
   suspendProbe = pkgs.callPackage ./suspend-probe.nix { };
   lookProbe = pkgs.callPackage ./look-probe.nix { };
@@ -230,6 +231,7 @@ let
         swapchainProbe
         qtProbe
         sliderProbe
+        textProbe
         scrollProbe
         suspendProbe
         lookProbe
@@ -248,6 +250,9 @@ let
         pkgs.xwayland-satellite
         # A select on X11, whose popup Chromium closes once its window loses the X focus.
         pkgs.chromium
+        # Another engine that long text is typed into, and an app with a loop of its own on GTK.
+        pkgs.firefox
+        pkgs.libreoffice
         # Notepad on X11 and on Wayland: the prebuilt Wine that has both drivers.
         goPkgs.wine64Packages.base
         # ffprobe and ffmpeg, which read the recordings of hyprmasq-mcp.
@@ -257,6 +262,7 @@ let
       environment.etc."hyprmasq-test.lua".source = testConfig;
       # Scripts that the test runs in the VM.
       environment.etc."hyprmasq-test".source = ./vm-test/guest;
+      environment.etc."hyprmasq-libreoffice.xcu".source = ../bench/tasks/calc/registrymodifications.xcu;
       environment.etc."hyprmasq-plugin".text = "${plugin}/lib/hyprmasq.so";
       environment.etc."hyprmasq-hyprctl-caller".text = "${hyprctlCaller}/lib/hyprmasq-hyprctl-caller.so";
       environment.etc."hyprmasq-hook-taker".text = "${hookTaker}/lib";

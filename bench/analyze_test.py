@@ -262,6 +262,8 @@ class CurrentProtocol(unittest.TestCase):
                 self.assertIsNotNone(match, f"Missing server constant {name}")
                 self.assertEqual(copied, int(match.group(1)))
         server = (root / "mcp/internal/server/batch.go").read_text()
+        fast = re.search(r"\bfastTextMin\s*=\s*(\d+)\b", (root / "mcp/internal/server/fasttext.go").read_text()).group(1)
+        self.assertEqual((constants["FAST_MIN"], analyze.FAST_TEXT.pattern.rpartition("{")[2]), (fast, fast + "}"))
         for name, copied in (("clickSettleMs", analyze.CLICK_SETTLE_MS),
                              ("answerQuietMs", analyze.ANSWER_MS)):
             with self.subTest(name=name):
@@ -311,6 +313,14 @@ class CurrentProtocol(unittest.TestCase):
             with self.subTest(summary=summary), self.assertRaisesRegex(ValueError, "Unparseable act"):
                 analyze.split({"summary": summary, "hint": "", "seconds": 2},
                               {"actions": [{"action": "click"}]}, {}, 500)
+
+    def test_long_text_that_went_faster_than_its_pace_takes_the_time_that_is_left(self):
+        summary = "1/1 delivered · redraw observed · quiet 200 ms · 200 ms"
+        result = analyze.split({"summary": summary, "hint": "", "seconds": 2.5}, {"actions": [{"action": "type", "text": "a" * 1000}]}, {}, 500)
+        self.assertEqual((result["wait"], round(result["input"], 6), result["rest"]), (0.2, 2.3, 0))
+        # Text with no run that long takes its pace, so a call shorter than it shows in the rest.
+        result = analyze.split({"summary": summary, "hint": "", "seconds": 2.5}, {"actions": [{"action": "type", "text": ("a" * 63 + "\n") * 10}]}, {}, 500)
+        self.assertLess(result["rest"], 0)
 
     def test_no_time_left_to_wait_is_a_known_summary(self):
         result = analyze.split({"summary": "1/1 delivered · no time left to wait", "hint": "", "seconds": 2},

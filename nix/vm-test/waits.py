@@ -65,7 +65,7 @@ with subtest("plugin version and window state"):
     assert reply["resizing"] is False, reply
     assert reply["scale"] == 1 and reply["socket"] is None and reply["commits"] is None and reply["lease"] is None, reply
     # A hidden window on a connection of its own, while another app has the real focus.
-    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True, "holdBusy": True,
+    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True, "holdBusy": True, "answers": True,
                                      "shared": False, "holdBlocked": None}, reply
     # Its app has asked for no pointer lock, and without a socket nothing counts its locks.
     assert reply["pointer"] == {"lock": None, "locks": None} and hypr(f"hyprmasq state {stated}").endswith("\npointer: lock=none locks=none"), reply
@@ -96,6 +96,7 @@ with subtest("errors carry stable codes"):
         (f"wait {stated} since 0 deadline 60001", "invalid_arguments"),
         (f"wait {stated} since 0 expect 0", "invalid_arguments"),
         (f"wait {stated} since 0 quiet", "invalid_arguments"),
+        (f"wait {stated} since 0 answers 0", "invalid_arguments"),
         (f"wait {stated} since 0 since 0", "invalid_arguments"),
         (f"wait {stated} since 0 later 5", "invalid_arguments"),
         (f"wait {stated} since 0 ignore spinners", "invalid_arguments"),
@@ -269,6 +270,23 @@ with subtest("a wait that a busy app holds goes on until the app answers a ping"
     machine.succeed(f"kill -CONT {stalling_pid}")
     assert json.loads(hypr(f"-j hyprmasq wait {stalling} since {base} hold still"))["code"] == "invalid_arguments"
     dispatch('hl.dsp.window.close({ window = "address:' + stalling + '" })')
+
+with subtest("a wait for answers ends once the app has answered that many pings"):
+    focus_workspace(33)
+    answering = foot("hm-p-answering")
+    wait_drawn(answering, 500)
+    focus_workspace(4)
+    open_socket(answering)
+    reply = wait_since(answering, "since 0 answers 100 deadline 2000")
+    assert reply["ended"] == "answered" and reply["elapsedMs"] < 500, reply
+    answering_pid = client("hm-p-answering")["pid"]
+    machine.succeed(f"kill -STOP {answering_pid}")
+    reply = wait_since(answering, "since 0 answers 1 deadline 400")
+    machine.succeed(f"kill -CONT {answering_pid}")
+    assert reply["ended"] == "timeout" and reply["elapsedMs"] >= 400, reply
+    reply = wait_since(answering, "since 0 answers 100 deadline 2000")
+    assert reply["ended"] == "answered", reply
+    dispatch('hl.dsp.window.close({ window = "address:' + answering + '" })')
 
 with subtest("a wait for a change without a deadline answers before hyprctl gives up"):
     # hyprctl stops reading after 5 seconds, so the default deadline is 4500 ms.

@@ -15,7 +15,7 @@ let
     agent = [ "mcp" "mcp-shots" ];
     input = [ "input" "paging" "idle" ];
     scroll = [ "scrolling" "cursor" "typing" "wine" "look" ];
-    windows = [ "new-windows" "anr" "recording" "qt-popups" ];
+    windows = [ "new-windows" "anr" "recording" "qt-popups" "long-text" ];
     drag = [ "active-window" "drag" "compositor-log" "xwayland" "hooks" ];
     waits = [ "waits" "suspended" "unload" "shots" "x11-menus" ];
     focus = [ "launch" "shared-focus" "selections" "settle" "key-pace" "leases" ];

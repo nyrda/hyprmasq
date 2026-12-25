@@ -24,14 +24,15 @@ The test's own Wayland clients are in `nix/` and share `nix/probe-common.h`:
 not take.
 `qt-probe.py`, a Qt 6 app in PySide6, logs the same way. `combo-probe.py` is a
 GTK 3 app on X11 with a combo box, a scrolled column or a text view, which logs alike, and
-so does `slider-probe.py`, a slider in Qt 6, GTK 3 or Tk. `scroll-probe.py`
+so does `slider-probe.py`, a slider in Qt 6, GTK 3 or Tk. `text-probe.py` is a text field in
+these or in GTK 4, which can take a time for each character. `scroll-probe.py`
 is a GTK 4 app with an entry above a scrolling page, which logs the positions
 of its viewport. It can show a spinner beside the entry, open a second
 window and block each time the page reaches its end, and on SIGUSR1 it shows a notice above the page, which moves the page
 down. Chromium opens
 `guest/select.html`, a page with a `<select>`, `guest/scroll.html`, a long
 page, and `guest/clip.html`, a textarea that logs its pastes, which log to its
-console.
+console, and with Firefox `guest/text.html`, a text field that logs through `guest/text-server.py`, which serves it.
 
 `hook-taker.cpp` is a plugin that hooks one function that hyprmasq hooks
 too, as another plugin would. `hook-taker.nix` builds it for three functions, as
@@ -212,6 +213,7 @@ the VM, such as a window or a log, is declared by hand.
 | `suspended` | `core` | Hidden windows that Hyprland tells they are suspended: a Qt 6 app, which commits no frame while it is suspended, is shown while driven and draws each act's input and a resize, and every way a hold ends gives it Hyprland's state back, also to a toplevel that unmaps and maps again. |
 | `qt-popups` | `core` | A click after the Enter that picks an item of a Qt dropdown: it reaches the window once the list has closed, and `act` holds it back when Enter opened the list again, as it does with the platform theme of GTK. Hooks that leave the arguments Hyprland passes them as they came, so that the list's popup lives until the app closes it. Keys that follow a click at once in Qt and GTK 4 apps, also busy ones, and no longer once the app has loaded a browser engine. |
 | `key-pace` | `core` | Repeated plain keys, with every press counted on Qt 6, GTK 3 and Tk sliders, and keys held for a time, which the toolkits repeat. |
+| `long-text` | `core` | Long text, which `act` types in fast blocks into apps that keep up: whole in GTK 3, GTK 4, Qt, Chromium, Firefox and LibreOffice Writer, at the usual pace where an app falls behind and in terminals, on X11 and in the user's app, and cut off by a signal. |
 | `scrolling` | `core` | `act`'s scroll at the end of a batch, which comes after the changes of the input before it or is held back, a dropdown that takes the wheel, and scrolls on X11 that move by every notch. |
 | `paging` | `core`, `input` | Measured page scrolls, overlap, edit verification, controls that take the wheel, animations and new content before a step's input, and the shot that the point of `next_page` is read in. |
 | `unload` | `core`, `waits`, `suspended` | Unloading and loading the plugin again, with pending waits on the busy window of `waits` and the Qt window of `suspended`, selections and screenshot writes. |
@@ -290,6 +292,7 @@ and the code drift apart.
 | every socket has its own id, which the replies with its counter carry | `state`, `eis list`, `eis open`, screenshots and `wait … since` name the window's socket by its id, and a socket opened again gets another id and a counter that starts again. |
 | waiting for a change since a commit count | `wait … since` ends `quiet` after typing, `no_redraw` for an idle window, at once for a change before the wait, also with `ignore animations`, `timeout` for a hidden window that keeps drawing, `cancelled` through `cancel` by its id, and `window_closed` when the window closes. In a batch with `plugin load`, the wait answers in its place, next to `plugin load`'s reply, and Hyprland keeps answering while it runs. |
 | a wait that a busy app holds goes on until the app answers a ping | `wait … since` with `hold busy` ends `quiet` within 300 ms in an idle foot. In one that is stopped with SIGSTOP while its shell prints a line, a wait without the option does too, and one with it ends after foot, which goes on 0.8 s later, has drawn the line, 16 ms after its answer to the ping, and `heldMs` tells how long it was held. While foot stays stopped, a wait ends with `timeout` at a deadline of 600 ms, the next ends `quiet` once 2 seconds without an answer are over, and the one after it takes only its quiet time. After foot has gone on and is stopped again, a wait holds again. `hold` takes nothing but `busy`. |
+| a wait for answers ends once the app has answered that many pings | `wait … since` with `answers 100` ends `answered` within 500 ms in an idle foot. While the foot is stopped, `answers 1` ends `timeout` at its deadline, and once it goes on, a hundred answers come again. |
 | a wait for a change without a deadline answers before hyprctl gives up | `wait … since` with `expect 10000` and no `deadline` on an idle window ends `timeout` after 4500 to 4900 ms, before `hyprctl` gives up after 5 seconds. |
 | a hidden window keeps drawing during a long wait | Through Hyprland's socket, a wait with a 2-second quiet time keeps a hidden shell drawing for the 3 seconds it prints after the last key, and answers once it is quiet, later than `hyprctl` would wait. |
 | a hidden window keeps drawing while a sender pauses between inputs | A hidden shell that keeps printing goes on drawing while a connected sender sleeps for more than a second after its input, and stops within a second and a half after the sender exits, once the plugin has found it gone, through libeis or at the latest through its next ping. |
@@ -643,6 +646,22 @@ its time.
 | repeated plain keys are sent with 1 ms gaps, and each moves a Qt 6, GTK 3 and Tk slider one step | Each slider probe, alone on a hidden workspace, gets 500 Right, 500 Left and 500 Right presses in three acts, with the default deadline. Each press changes the value once, including every step back to zero; each batch's first and last presses are at least 450 ms apart, with 1 ms gaps. 500 presses of Shift+Right, at 40 ms a press, are refused before anything is sent, with a hint for a deadline of 29 s. The user's focus stays. |
 | a held key repeats in a Qt 6, GTK 3 and Tk slider until it is let go | Each slider, at 500 on its hidden workspace, gets one `act` with `["hold", "left", 1500]`. It moves one step at the press, a second one 550 to 900 ms later, after the keyboard's repeat delay of 600 ms, and on in single steps at the repeat rate, 10 to 40 steps in all, the last one 1100 to 1700 ms after the first. A second after the act, it has moved no further. The result has delivery `complete`. A hold of 6500 ms, longer than the 5000 ms a hold was once limited to, keeps the Qt slider stepping for 6000 to 6700 ms. A hold of 0 ms moves it one step. The user's focus stays. |
 | repeated plain keys remain distinct presses in Wayland and X11 Chromium, where a held key repeats | Three acts send 500 Right, Left and Right presses using compact arrays on each browser backend. The page independently counts every DOM key-down and key-up, and marks autorepeat events. All 3,000 press/release pairs must arrive, with no autorepeat events or change to the user's focus. A fourth act holds Right for 1500 ms: the page counts one more press and one more release, and 10 to 40 autorepeat key-downs between them. |
+
+### `long-text`
+
+`nix/text-probe.py` shows a text field in GTK 3, GTK 4 or Qt 6 on Wayland, or in Tk on X11, and `guest/text-server.py`
+serves `guest/text.html` with one to Chromium and Firefox. Both log the length of the text at each character with its
+time, and the text once it rests. They can take a time for each character, and show nothing of the text.
+
+| Subtest | Checks |
+| --- | --- |
+| long text arrives whole and fast in GTK 3, GTK 4, Qt, Chromium and Firefox | Each app, alone on a hidden workspace, gets 1285 characters in one `act`, with capitals, digits, symbols that need Shift and doubled letters. At 15 ms a key they take 19 s. The call takes less than 8 s, the field holds the very text, and had all of it when the call returned. The user's focus stays, as in the subtests after it. |
+| long text with characters of AltGr and Compose arrives as it is under a German keymap | GTK 3, Qt, Chromium and Firefox each get a text of three long runs with umlauts, ß, €, @, brackets and a backslash, and `café` after the first and the last, whose é goes through Compose. The text arrives as it is, faster than at 15 ms a key. In fast blocks, Qt puts a composed character before the plain ones that still wait in its queue. |
+| long text arrives whole and fast in LibreOffice Writer | An empty document on a hidden workspace gets 1285 characters in one `act` in less than 8 s, and once Ctrl+S has saved it, the file holds the very text, apart from the quotes that Writer turns. The user's focus stays. |
+| a line break in long text acts as in short text, and what follows it comes at the usual pace | A field in Chromium that opens a list of suggestions after a pause gets 40 and 300 characters, each with an Enter in the same `act`: neither is taken by the list, and one 600 ms after the text is. `hyprmasq-input --fast-text` types 210 letters, a line break and 100 letters into a program in foot that logs when each key reaches it, while `guest/fast-text.py` answers `ahead` to every question, after five lines that are no answers to it, such as one for a later question. The questions account for all keys but the last ten, none for more than 64 keys, two of them come before a first block, more than 200 keys come less than 8 ms after the one before, and the Enter comes at least 120 ms after the last of those, the time in which Codex takes one for a part of a paste. |
+| an app that falls behind with long text has as much of it as at the usual pace when act returns | A GTK 3 app that sleeps 20 ms for each character and a page in Chromium that works as long get 200 characters. The calls take at least 15 ms a key, and at their end no more is missing than a quarter and ten characters, which the usual pace leaves too. A GTK 4 app that takes 5 ms gets 600 characters faster than that and has them all, and so does a Qt app that shows nothing of them. A GTK 4 app and Firefox that are stopped for 1.5 s in the middle have them all too. |
+| long text goes at the usual pace into other apps, and into the app that the user is in | 200 characters into foot, into Tk on X11 and into a window of a GTK 3 app whose other window has the user's focus take at least 15 ms each and arrive whole. The user's focus stays in that other window. |
+| a signal ends long text at once, and the sender tells how many keys arrived | `guest/fast-text.py` sends SIGTERM to `hyprmasq-input --fast-text` once the blocks hold 600 key events of a text of 1285 characters. The sender exits with 1, `cancelled` and delivery `partial`, its `progress` names exactly the characters that the Qt field got, and they are fewer than 450. Without an answer to its three questions, 300 characters take 15 ms each. With a budget that a wait before the text has used up, it asks nothing. |
 
 ### `scrolling`
 
