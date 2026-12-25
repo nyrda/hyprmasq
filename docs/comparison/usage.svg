@@ -12,19 +12,19 @@
 <rect x="24" y="116" width="4" height="44" class="s0" rx="2"/>
 <text x="36" y="139" class="t" font-size="13.5" font-weight="600">hyprmasq</text>
 <text x="182" y="130" class="t2" font-size="12">gpt-6.3-astra</text>
-<path d="M292 121H307.8Q310.8 121 310.8 124V128Q310.8 131 307.8 131H292Z" class="s0"/>
-<text x="318.8" y="130.5" class="t" font-size="12.5">$0.15</text>
+<path d="M292 121H310.3Q313.3 121 313.3 124V128Q313.3 131 310.3 131H292Z" class="s0"/>
+<text x="321.3" y="130.5" class="t" font-size="12.5">$0.18</text>
 <path d="M480 121H531.7Q534.7 121 534.7 124V128Q534.7 131 531.7 131H480Z" class="s0"/>
 <text x="542.7" y="130.5" class="t" font-size="12.5">10</text>
-<path d="M668 121H685.1Q688.1 121 688.1 124V128Q688.1 131 685.1 131H668Z" class="s0"/>
-<text x="696.1" y="130.5" class="t" font-size="12.5">17k</text>
+<path d="M668 121H685.5Q688.5 121 688.5 124V128Q688.5 131 685.5 131H668Z" class="s0"/>
+<text x="696.5" y="130.5" class="t" font-size="12.5">18k</text>
 <text x="182" y="155" class="t2" font-size="12">Opus 5.6</text>
-<path d="M292 146H316.4Q319.4 146 319.4 149V153Q319.4 156 316.4 156H292Z" class="s0"/>
-<text x="327.4" y="155.5" class="t" font-size="12.5">$0.23</text>
+<path d="M292 146H316.3Q319.3 146 319.3 149V153Q319.3 156 316.3 156H292Z" class="s0"/>
+<text x="327.3" y="155.5" class="t" font-size="12.5">$0.22</text>
 <path d="M480 146H520.8Q523.8 146 523.8 149V153Q523.8 156 520.8 156H480Z" class="s0"/>
 <text x="531.8" y="155.5" class="t" font-size="12.5">8</text>
-<path d="M668 146H692.4Q695.4 146 695.4 149V153Q695.4 156 692.4 156H668Z" class="s0"/>
-<text x="703.4" y="155.5" class="t" font-size="12.5">24k</text>
+<path d="M668 146H692Q695 146 695 149V153Q695 156 692 156H668Z" class="s0"/>
+<text x="703" y="155.5" class="t" font-size="12.5">23k</text>
 <line x1="24" y1="169" x2="856" y2="169" class="grid"/>
 <rect x="24" y="177" width="4" height="44" class="s1" rx="2"/>
 <text x="36" y="200" class="t" font-size="13.5" font-weight="600">Cua Driver</text>

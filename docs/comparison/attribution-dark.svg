@@ -14,11 +14,10 @@
 <text x="24" y="122" class="t" font-size="13" font-weight="600">Apps</text>
 <rect x="24" y="135" width="4" height="16" class="s0" rx="2"/>
 <text x="36" y="147" class="t" font-size="12.5">hyprmasq</text>
-<rect x="174" y="134" width="80.6" height="18" class="s6"/>
-<text x="214.3" y="147" class="onbar" font-size="11" text-anchor="middle" font-weight="600">1</text>
-<rect x="254.6" y="134" width="0" height="18" class="s7"/>
-<rect x="254.6" y="134" width="0" height="18" class="out"/>
-<text x="262.6" y="147" class="t2" font-size="11.5">1 of 120 failed</text>
+<rect x="174" y="134" width="0" height="18" class="s6"/>
+<rect x="174" y="134" width="0" height="18" class="s7"/>
+<rect x="174" y="134" width="0" height="18" class="out"/>
+<text x="182" y="147" class="t2" font-size="11.5">0 of 120 failed</text>
 <rect x="24" y="161" width="4" height="16" class="s1" rx="2"/>
 <text x="36" y="173" class="t" font-size="12.5">Cua Driver</text>
 <rect x="174" y="160" width="80.6" height="18" class="s6"/>

@@ -1088,19 +1088,23 @@ python3 bench/series.py status main       # what is done, passed and excluded
 python3 bench/series.py estimate main     # how many runs, and how long
 ```
 
-The v4 rules hold five series: `main` (hyprmasq, Cua Driver and hypruse interleaved in containers on machine E, rounds 1
+The v4 rules hold these series: `main` (hyprmasq, Cua Driver and hypruse interleaved in containers on machine E, rounds 1
 to 5), `main-round-6` (their round 6 on machine D, as other work kept loading machine E), `computer-use-linux` (its 6
-rounds in 2 × 2-core KVM VMs on machine D), and `hyprmasq-216` with `hyprmasq-216-round-6` (hyprmasq again at #216, each
-round on the machine that ran it for the other tools), whose runs replace hyprmasq's of `main` and `main-round-6`. Every
-row was run anew with both models, so v4 takes the benchmark and the Hyprland of `main` at #208 and pools nothing with
-v3. A container run whose `max_load1` was above 5 ran again.
+rounds in 2 × 2-core KVM VMs on machine D), `hyprmasq-216` with `hyprmasq-216-round-6` (hyprmasq again at #216, each
+round on the machine that ran it for the other tools), and `hyprmasq-226-final` with `hyprmasq-226-final-round-3` and
+`hyprmasq-226-final-rounds-4-6` (hyprmasq again with #221 to #226, round 3 on machine D and the others on machine E),
+whose runs are the published ones of hyprmasq. `hyprmasq-226` and `hyprmasq-226-five` with their third rounds measured a
+first form of those pull requests and the five without #225. Every row was run anew with both models, so v4 takes the
+benchmark and the Hyprland of `main` at #208 and pools nothing with v3. A container run whose `max_load1` was above 5
+ran again.
 `series.py` does not check that limit, which the amendments give. The datasets are exported per tool:
 
 ```sh
 python3 bench/series_export.py --rules bench/comparison-series-v4.json --setup cua \
     --out docs/comparison/data/v4-cua --tree TREE main:cua main-round-6:cua
 python3 bench/series_export.py --rules bench/comparison-series-v4.json --setup hyprmasq \
-    --out docs/comparison/data/v4-hyprmasq --tree TREE hyprmasq-216 hyprmasq-216-round-6
+    --out docs/comparison/data/v4-hyprmasq --tree TREE \
+    hyprmasq-226-final hyprmasq-226-final-round-3 hyprmasq-226-final-rounds-4-6
 ```
 
 The v3 rules ([comparison-series-v3.json](comparison-series-v3.json)) held these series on machine C:
