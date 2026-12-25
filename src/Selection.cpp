@@ -102,6 +102,9 @@ namespace hyprmasq::selection {
         HookFn<SelectionRequest> originalSelectionRequest = nullptr;
         // The X window that owns an X selection that stayed the agent's, per kind, or 0.
         std::array<uint32_t, 2> keptOwners{};
+        // The driven window whose app made the X CLIPBOARD that stayed the agent's, until the user's input to that app ends
+        // the copy, see endXCopy().
+        PHLWINDOWREF keptCopyOf;
         // Keeps the hooks while a selection stays the agent's: the socket whose input made it may be idle by then.
         std::optional<CHookClaim> keptHooks;
         // Keeps them while the agent's input decides whose a new X selection is, see agentSelects(): an X11 app takes a
@@ -110,8 +113,8 @@ namespace hyprmasq::selection {
         std::optional<CHookClaim> attributingHooks;
         wl_event_source*          attributionCheck = nullptr;
 
-        // The agent's text, lent to the app of an X11 window for the agent's paste. X apps paste the X CLIPBOARD, which
-        // Hyprland's window manager owns for the user's Wayland clipboard, and a request for it names the window that
+        // The agent's text, or none, lent to the app of an X11 window for the agent's paste. X apps paste the X CLIPBOARD,
+        // which Hyprland's window manager owns for the user's Wayland clipboard, and a request for it names the window that
         // asks. So the window manager stays its owner, the app of the window gets the agent's text, see
         // selectionRequest(), and every other X app what it gets without the plugin.
         struct SLoan {
@@ -121,6 +124,8 @@ namespace hyprmasq::selection {
             std::optional<CHookClaim> touchHooks;
             // The last input to the app was the user's, so it gets their clipboard until the agent's next.
             bool userLast = false;
+            // Without a text: the agent's own copy in the app has ended, and its pastes there get nothing.
+            bool empty = false;
         };
         std::optional<SLoan> loan;
 
@@ -137,7 +142,10 @@ namespace hyprmasq::selection {
             // while no X window has the real keyboard focus. So it tells the apps once more when one gets it, as it does
             // after each change of the user's clipboard, or the user could not paste in Wine until they copy again.
             sel.notifyOnFocus = true;
-            return x11::takeSelection(HYPRATOMS["CLIPBOARD"], sel.window);
+            if (!x11::takeSelection(HYPRATOMS["CLIPBOARD"], sel.window))
+                return false;
+            keptCopyOf.reset();
+            return true;
         }
 
         // Tells X apps that the X CLIPBOARD has changed, as it has for the app of the loan when the agent's text takes the
@@ -171,6 +179,13 @@ namespace hyprmasq::selection {
         // has installed while emulated input reaches an X11 window.
         void keep(eKind kind, uint32_t owner) {
             keptOwners[kind] = owner;
+            if (kind == CLIPBOARD) {
+                x11::CWaitBudget budget;
+                const auto&      windows = Desktop::windowState()->windows();
+                const auto       of =
+                    owner ? std::ranges::find_if(windows, [&](const auto& w) { return w && hl::isX11(w) && socketState(w) && x11::ownsWindow(w, owner); }) : windows.end();
+                keptCopyOf = of == windows.end() ? nullptr : *of;
+            }
             if (keptOwners[CLIPBOARD] || keptOwners[PRIMARY]) {
                 if (!keptHooks)
                     if (auto claim = hooks::x11Selection.claim())
@@ -369,8 +384,20 @@ namespace hyprmasq::selection {
                     touchHooks = std::move(*claim);
         }
 
+        // Cancels a selection of the owner's that was the agent's. GTK 4 passes over every selection that it is sent while it
+        // takes itself for the owner, which is until the cancel. So an app that got the user's selection back before, once
+        // emulated input had left it, gets that again.
+        void cancel(eKind kind, const SP<IDataSource>& source, wl_client* owner) {
+            source->cancelled();
+            const auto* c = find(owner);
+            if (!c || c->keeper || c->views[kind] != eView::USER || wanted(*c, kind, false, false) != eView::USER)
+                return;
+            const auto& seat = g_pSeatManager->m_selection;
+            send(owner, kind, (kind == CLIPBOARD ? seat.currentSelection : seat.currentPrimarySelection).lock());
+        }
+
         void clear(eKind kind) {
-            if (kind == CLIPBOARD)
+            if (kind == CLIPBOARD && loan && !loan->empty)
                 endLoan();
             slots[kind].source.reset();
             slots[kind].held.reset();
@@ -387,7 +414,8 @@ namespace hyprmasq::selection {
             const auto old  = slot.source.lock();
             if (old == source)
                 return;
-            if (kind == CLIPBOARD)
+            auto* const oldOwner = slot.owner;
+            if (kind == CLIPBOARD && loan && !loan->empty)
                 endLoan();
             slot.destroy.reset();
             slot.source = source;
@@ -410,7 +438,7 @@ namespace hyprmasq::selection {
                 slot.destroy = source->m_events.destroy.listen([kind] { clear(kind); });
             }
             if (old && !userSelection(old))
-                old->cancelled();
+                cancel(kind, old, oldOwner);
             hl::log(Log::DEBUG, "the agent's {} is {:x}", kind == CLIPBOARD ? "clipboard" : "primary selection", rc<uintptr_t>(source.get()));
             changed();
         }
@@ -551,21 +579,60 @@ namespace hyprmasq::selection {
         }
         void setClipboardToWayland(CXWM* self, SXSelection& sel) {
             const auto kind = &sel == &clipboardOf(*self) ? std::optional{CLIPBOARD} : &sel == &primaryOf(*self) ? std::optional{PRIMARY} : std::nullopt;
-            if (kind && keptOwners[*kind] && sel.owner == keptOwners[*kind])
+            // Also not when the window manager has taken the selection since it asked the app for the types.
+            if (kind && ((keptOwners[*kind] && sel.owner == keptOwners[*kind]) || sel.owner == sel.window))
                 return;
             originalSetClipboard(self, sel);
         }
 
         // Hyprland gives an X app the user's clipboard, and only while an X window has the real keyboard focus.
         void selectionRequest(CXWM* self, xcb_selection_request_event_t* e) {
-            const auto held = loan && !loan->userLast ? heldText.lock() : nullptr;
-            auto&      sel  = clipboardOf(*self);
-            if (!held || slots[CLIPBOARD].held != held || selectionOf(*self, e->selection) != &sel || !x11::ownsWindow(loan->window.lock(), e->requestor)) {
+            const bool agents = loan && !loan->userLast;
+            const auto held   = agents && !loan->empty ? heldText.lock() : nullptr;
+            auto&      sel    = clipboardOf(*self);
+            if (!agents || (!loan->empty && (!held || slots[CLIPBOARD].held != held)) || selectionOf(*self, e->selection) != &sel ||
+                !x11::ownsWindow(loan->window.lock(), e->requestor)) {
                 originalSelectionRequest(self, e);
                 return;
             }
-            if (x11::answerRequest(*e, sel.timestamp, held->text()))
+            if (x11::answerRequest(*e, sel.timestamp, held ? &held->text() : nullptr))
                 held->given();
+        }
+
+        std::expected<SLoan, SError> lend(const PHLWINDOW& window) {
+            auto claim = hooks::x11Paste.claim();
+            if (!claim)
+                return std::unexpected(std::move(claim.error()));
+            SLoan lent{.window = window, .hooks = std::move(*claim), .touchHooks = std::nullopt};
+            if (auto touch = hooks::clipboard.claim())
+                lent.touchHooks = std::move(*touch);
+            return lent;
+        }
+
+        // The user's input reaches the app of the agent's X copy, which would paste that for the user: the window manager
+        // takes the X CLIPBOARD back for the user's clipboard. Until the agent pastes a text into an X11 window, an X11 app
+        // copies or the socket closes, the agent's pastes in the app get nothing, not the user's clipboard, unless another
+        // plugin holds the hooks that takes.
+        void endXCopy() {
+            const auto window = keptCopyOf.lock();
+            const auto owner  = x11::selectionOwner(HYPRATOMS["CLIPBOARD"]);
+            if (!owner)
+                return;
+            // An X app may have copied since, which the window manager has not heard of yet.
+            if (!lendable(*owner)) {
+                keptCopyOf.reset();
+                return;
+            }
+            if (!takeClipboard())
+                return;
+            hl::log(Log::DEBUG, "the user's input ends the agent's X clipboard in its app");
+            // Without a socket, no emulated input comes, and nothing would end the loan.
+            if (!socketState(window))
+                return;
+            if (auto lent = lend(window)) {
+                lent->userLast = lent->empty = true;
+                loan                         = std::move(*lent);
+            }
         }
     }
 
@@ -641,8 +708,9 @@ namespace hyprmasq::selection {
         const bool ended  = source && slot.owner && sameApp(slot.owner, client) && !userSelection(source);
         if (ended) {
             hl::log(Log::DEBUG, "the user's input ends the agent's clipboard {:x} in its app", rc<uintptr_t>(source.get()));
+            auto* const owner = slot.owner;
             clear(CLIPBOARD);
-            source->cancelled();
+            cancel(CLIPBOARD, source, owner);
         }
         for (const auto& [other, c] : clients) {
             if (other != client && !(c->keeper && sameApp(other, client)))
@@ -654,7 +722,9 @@ namespace hyprmasq::selection {
         }
         if (client == x11::xwaylandClient()) {
             attributionFollow();
-            if (loan && !loan->userLast && x11::userIn(loan->window.lock(), reached))
+            if (keptCopyOf && x11::userIn(keptCopyOf.lock(), reached))
+                endXCopy();
+            else if (loan && !loan->userLast && x11::userIn(loan->window.lock(), reached))
                 loanFollow(true);
         }
     }
@@ -678,12 +748,10 @@ namespace hyprmasq::selection {
                 return std::unexpected(SError{eErrorCode::INTERNAL, "the X server did not answer in time"});
             if (!lendable(*owner))
                 return std::unexpected(SError{eErrorCode::UNSUPPORTED, "the user's clipboard is a copy in an X11 app, which a paste into an X11 window would end"});
-            auto claim = hooks::x11Paste.claim();
-            if (!claim)
-                return std::unexpected(std::move(claim.error()));
-            next.emplace(SLoan{.window = window, .hooks = std::move(*claim), .touchHooks = std::nullopt});
-            if (auto touch = hooks::clipboard.claim())
-                next->touchHooks = std::move(*touch);
+            auto lent = lend(window);
+            if (!lent)
+                return std::unexpected(std::move(lent.error()));
+            next = std::move(*lent);
             // The text below replaces that of the last loan, which the app hears of once.
             loan.reset();
         } else if (window && !pastesInto(window))
@@ -775,6 +843,15 @@ namespace hyprmasq::selection {
         if (refresher)
             wl_event_source_remove(refresher);
         refresher = nullptr;
+        for (auto kind : {CLIPBOARD, PRIMARY}) {
+            auto& slot = slots[kind];
+            slot.destroy.reset();
+            if (const auto source = slot.source.lock(); source && !userSelection(source))
+                cancel(kind, source, slot.owner);
+            slot.source.reset();
+            slot.owner = nullptr;
+            slot.held.reset();
+        }
         for (const auto& [client, c] : clients) {
             offer(*c, false);
             // Hyprland gives the other apps the user's clipboard with the focus, but these only when it changes.
@@ -783,14 +860,6 @@ namespace hyprmasq::selection {
             wl_list_remove(&c->destroyed.link);
         }
         clients.clear();
-        for (auto& slot : slots) {
-            slot.destroy.reset();
-            if (const auto source = slot.source.lock(); source && !userSelection(source))
-                source->cancelled();
-            slot.source.reset();
-            slot.owner = nullptr;
-            slot.held.reset();
-        }
         copySource.reset();
         endLoan();
         touchHooks.reset();
@@ -805,6 +874,7 @@ namespace hyprmasq::selection {
             }
         }
         keptOwners = {};
+        keptCopyOf.reset();
         keptHooks.reset();
         if (attributionCheck)
             wl_event_source_remove(attributionCheck);
