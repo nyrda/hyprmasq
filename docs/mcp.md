@@ -416,6 +416,13 @@ call. An empty list counts as no `expect`, since some models fill in every
 option. There is no outcome for a page that has loaded: a title changes too
 early on some sites and never on others.
 
+A client that does not look at the result can have its call back once the input
+is delivered:
+
+```json
+{"window":"0x55d1c0a3e4b0","actions":[["key","ctrl+s"]],"expect":["nothing"],"capture":"none","wait":{"quiet_ms":1}}
+```
+
 `expect` names outcomes and no times, see [Waiting longer](#waiting-longer). It
 replaces `wait.expect_change` in the schema. `act` still takes that: `false`
 waits for no redraw, as `nothing` does, but keeps the watch.
