@@ -991,8 +991,8 @@ still found. Once the last process has exited, no window of the launch can
 come any more, and `launch` fails with `exited` and the command's exit
 status:
 
-- **The command failed:** the result comes at once. Status 127 means that a
-  program was not found on Hyprland's `PATH`.
+- **The command failed:** the result comes at once. Status 127 usually means
+  that a program was not found on Hyprland's `PATH`.
 - **It exited with 0, or the status is not known:** it may have handed over to
   an instance that is already running, as `firefox` and `chromium` do while
   they are open. `launch` then waits up to a second more, and ends as soon as a

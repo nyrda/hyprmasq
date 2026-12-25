@@ -104,6 +104,7 @@ case $reply in "launched pid "*) ;; *)
 esac
 
 deadline=$(($(date +%s) + timeout))
+found=
 while [ "$(date +%s)" -lt "$deadline" ]; do
     if ! reply=$(hyprctl -j hyprmasq launched); then
         echo "hyprmasq-launch: cannot query launched windows: $reply" >&2

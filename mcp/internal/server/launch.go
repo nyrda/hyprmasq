@@ -253,7 +253,7 @@ func (s *Server) launchEndedError(ctx context.Context, command string, ended *la
 	failed := ended.status != nil && *ended.status != 0
 	switch {
 	case failed && *ended.status == 127:
-		te.Hint = "Status 127 means that a program was not found. The command runs with Hyprland's PATH, not with your shell's: check the name, or give the full path."
+		te.Hint = "Status 127 usually means that a program was not found. The command runs with Hyprland's PATH, not with your shell's: check the name, or give the full path."
 	case failed:
 		te.Hint = "Run the command in your shell to see its error."
 	case len(ended.others) == 0:
@@ -281,56 +281,60 @@ func (s *Server) findLaunched(ctx context.Context, before []hypr.Window, token s
 	var ended *launchEnded
 	var lingerUntil time.Time
 	for {
-		launched, err := s.hypr.Launched(ctx)
+		lingered := ended != nil && !time.Now().Before(lingerUntil)
+		// The windows before the launches, so that the plugin has told the launch of every listed window that has one.
+		clients, err := s.listWindows(ctx)
+		var launched hypr.Launches
+		if err == nil {
+			launched, err = s.hypr.Launched(ctx)
+		}
 		if err != nil {
-			return hypr.Window{}, nil, err
+			return hypr.Window{}, nil, endedOr(ended, err)
 		}
-		if i := slices.IndexFunc(launched.Ended, func(l hypr.EndedLaunch) bool { return l.Token == token }); i >= 0 && ended == nil {
-			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now()
-			if ended.status == nil || *ended.status == 0 {
-				lingerUntil = lingerUntil.Add(launchLinger)
-			}
-		}
-		// The tokens by the address and the stable id, since a window may close between the two requests and leave its
-		// address to another window.
+		// By the address and the stable id, since a window may close between the two requests and leave its address to
+		// another window.
 		tokens := map[string]string{}
 		for _, w := range launched.Windows {
 			tokens[windowKey(hypr.Window{Address: w.Address, StableID: w.StableID})] = w.Token
 		}
+		var others []hypr.Window
+		for _, w := range clients {
+			switch of, launch := tokens[windowKey(w)]; {
+			case known[windowKey(w)]:
+			case of == token:
+				return w, clients, nil
+			case !launch:
+				others = append(others, w)
+			}
+		}
+		if i := slices.IndexFunc(launched.Ended, func(l hypr.EndedLaunch) bool { return l.Token == token }); i >= 0 && ended == nil {
+			ended, lingerUntil = &launchEnded{status: launched.Ended[i].Status}, time.Now().Add(launchLinger)
+			lingered = ended.status != nil && *ended.status != 0
+		}
+		// A window of the launch that mapped between the two requests is in the next list.
 		ours := slices.ContainsFunc(launched.Windows, func(w hypr.LaunchedWindow) bool { return w.Token == token })
-		if ours || ended != nil {
-			clients, err := s.listWindows(ctx)
-			if err != nil {
-				return hypr.Window{}, nil, err
-			}
-			var others []hypr.Window
-			for _, w := range clients {
-				switch of, launch := tokens[windowKey(w)]; {
-				case known[windowKey(w)]:
-				case of == token:
-					return w, clients, nil
-				case !launch:
-					others = append(others, w)
-				}
-			}
-			if ended != nil && len(others) > 0 {
-				ended.others = others
-				return hypr.Window{}, nil, ended
-			}
+		if ended != nil && !ours && (lingered || len(others) > 0) {
+			ended.others = others
+			return hypr.Window{}, nil, ended
 		}
 		// A window's event ends the wait at once. That the launch has ended comes with no event, so until then the plugin
 		// is asked every launchPoll.
 		next := time.Now().Add(launchPoll)
-		if ended != nil {
+		if ended != nil && !ours {
 			next = lingerUntil
 		}
-		if !maps.next(ctx, next) {
-			switch {
-			case ended != nil && !errors.Is(ctx.Err(), context.Canceled):
-				return hypr.Window{}, nil, ended
-			case ctx.Err() != nil:
-				return hypr.Window{}, nil, ctx.Err()
-			}
+		maps.next(ctx, next)
+		if err := ctx.Err(); err != nil {
+			return hypr.Window{}, nil, endedOr(ended, err)
 		}
 	}
+}
+
+// endedOr is what findLaunched fails with when a request or its wait did: the launch's end, if that is known, in place
+// of the deadline.
+func endedOr(ended *launchEnded, err error) error {
+	if ended != nil && errors.Is(err, context.DeadlineExceeded) {
+		return ended
+	}
+	return err
 }

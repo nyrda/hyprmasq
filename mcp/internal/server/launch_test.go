@@ -221,6 +221,46 @@ func TestLaunchNamesAPossibleHandover(t *testing.T) {
 	}
 }
 
+// A window of another launch that maps between the two requests of a look is not taken for a hand-over.
+func TestLaunchLeavesOutAWindowOfAnotherLaunchThatMapsMeanwhile(t *testing.T) {
+	e := newTestEnv(t)
+	e.setLaunched(6000, "0123456789abcdef")
+	var launch string
+	mapped := false
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) { launch = token; e.exit(ptr(0)) }
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] != "launched" || mapped || launch == "" {
+				return "", false
+			}
+			mapped = true
+			reply := jsonReply(map[string]any{"ok": true, "windows": []any{}, "ended": []any{map[string]any{"token": launch, "status": 0}}})
+			e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xf1", StableID: "f1", Class: "foot", PID: 6000}, Width: 320, Height: 200})
+			return reply, true
+		}
+	})
+	if res := e.launch(`{"command":["app"]}`); errorCode(t, res) != "exited" || get(t, res, "new_windows") != nil {
+		t.Error(text(res))
+	}
+}
+
+// Without Hyprland's events, a window that maps right before the linger ends is still named.
+func TestLaunchLooksOnceMoreAsTheLingerEnds(t *testing.T) {
+	e := newTestEnv(t)
+	e.fake.events.Close()
+	e.fake.with(func() {
+		e.fake.onLaunch = func(workspace, token, line string) {
+			e.exit(ptr(0))
+			time.AfterFunc(launchLinger-20*time.Millisecond, func() {
+				e.fake.addWindow(&fakeWindow{Window: hypr.Window{Address: "0xe1", StableID: "e1", Class: "firefox", PID: 7000}, Width: 320, Height: 200})
+			})
+		}
+	})
+	if res := e.launch(`{"command":["firefox"]}`); errorCode(t, res) != "exited" || !strings.Contains(text(res), "0xe1") {
+		t.Error(text(res))
+	}
+}
+
 // A window that maps right before the launch ends comes in the same reply as the end, and is the launch's.
 func TestLaunchTakesAWindowFromBeforeTheEnd(t *testing.T) {
 	e := newTestEnv(t)
