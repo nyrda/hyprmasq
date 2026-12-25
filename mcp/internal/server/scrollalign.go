@@ -261,6 +261,8 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 	limit := scrollAmbiguity * math.Max(fine(likelyShift(a, b, cols, top, bottom, minRows)), 0.5)
 	// What the coarse residual of a dropped shift is at least.
 	atLeast := make([]float64, 2*last+1)
+	// An animation covers all that the coarse pass compares at some shift, which only a neighbour of it leads to then.
+	var covered atomic.Bool
 	coarseResidual := func(o int) float64 {
 		rows := min(bottom, bottom-o) - max(top, top-o)
 		r, over := residual(o, 8, sharedStep, limit*float64(samples(rows, 2)*samples(len(cols), fineStep)))
@@ -270,6 +272,9 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		}
 		if sharedStep != coarseStep {
 			r, _ = residual(o, 8, coarseStep, math.Inf(1))
+		}
+		if math.IsInf(r, 1) {
+			covered.Store(true)
 		}
 		return r
 	}
@@ -310,6 +315,10 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 				coarse = append(coarse, cand{every[i], r})
 			}
 		}
+		if covered.Load() && !math.IsInf(limit, 1) && !stopped.Load() {
+			limit = math.Inf(1)
+			continue
+		}
 		if len(coarse) == 0 || stopped.Load() {
 			return viewAlignment{top: top, bottom: bottom}
 		}
@@ -348,6 +357,7 @@ func alignViews(a, b grayImage, animated []image.Rectangle, stop func() bool) vi
 		}
 		// Dropping changed nothing when the dropped shifts match worse than those picked, which are then the ones picked
 		// among all, and too badly to make the best one unsure. Otherwise the likely shift misled, and none is dropped.
+		// With fewer than six picked, those that a dropped one would lead to are dropped too, or picked themselves.
 		unsureBelow := scrollAmbiguity * math.Max(bestR, 0.5)
 		if limit >= unsureBelow && worst < slices.Min(atLeast) {
 			return viewAlignment{shift: best, sure: otherR >= unsureBelow, top: top, bottom: bottom}

@@ -175,6 +175,33 @@ func TestScrollShiftDropsNoShiftThatCounts(t *testing.T) {
 	}
 }
 
+// Animations can cover all the rows that the coarse pass compares at some shift, which is then found only around a
+// neighbour that matches badly. That neighbour is not dropped: it leads to the true shift, or, in rows that repeat, to
+// another one that matches as well.
+func TestScrollShiftFindsCoveredOnes(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		level   func(line int) int
+		height  int
+		covered []int
+		sure    bool
+	}{
+		{"the true shift", func(line int) int { return 100*(line%2) + 6*line }, 24, []int{1, 9, 17}, true},
+		{"another repeat", func(line int) int { return 25 * (line % 6) }, 23, []int{7, 9, 15, 17}, false},
+	} {
+		view := func(offset int) grayImage {
+			return grayOf(func(_, y float64) uint8 { return uint8(c.level(int(y) + offset)) }, 17, c.height)
+		}
+		var boxes []image.Rectangle
+		for _, y := range c.covered {
+			boxes = append(boxes, image.Rect(0, y, 17, y+1))
+		}
+		if v := alignViews(view(0), view(1), boxes, func() bool { return false }); v.sure != c.sure || v.sure && v.shift != 1 {
+			t.Errorf("%s: %+v", c.name, v)
+		}
+	}
+}
+
 // An animation that stays in place over the content that scrolls, as a banner that fades, differs between the views at
 // every shift. Its box, which the plugin tells, is left out of the comparison of the shifts too, so the shift of the
 // content around it is as sure as without it.
