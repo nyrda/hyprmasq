@@ -478,9 +478,6 @@ with subtest("the user's paste in the app that the agent copied and pasted in pa
     wait_for("the agent's paste in Chromium", lambda: xp_pastes()[-1:] == ["elsewhere"], timeout=15)
     send_key("ctrl-v")
     wait_for("the user's second paste in GTK 4", lambda: own_entry() == "entry minemineuserclipboard", timeout=15)
-    dispatch(f'hl.dsp.window.close({{ window = "address:{own_gtk4}" }})')
-    wait_for("the GTK 4 window closed", lambda: client("hm-own-gtk4") is None)
-
     # A view of its own, as GTK 3 stalls when it selects in the 40000 characters of the other one's line.
     spawn(f"env {x_env} GDK_BACKEND=x11 hyprmasq-combo-probe --text hm-own-gtk3", "own-gtk3")
     wait_for("the GTK 3 text view", lambda: client("hm-own-gtk3") is not None)
@@ -493,15 +490,29 @@ with subtest("the user's paste in the app that the agent copied and pasted in pa
     time.sleep(1)
     send_key("ctrl-v")
     wait_clip("own-gtk3", start, 'paste 13 "userclipboard"')
-    # The agent's copy has ended there: its paste gets nothing, and never the user's clipboard.
+    # The agent's copy has ended there: its paste gets nothing, and never the user's clipboard, also after it pasted
+    # in a Wayland app.
+    own_act(own_gtk4, [["paste", "between"]])
+    wait_for("the agent's paste in GTK 4", lambda: own_entry() == "entry minemineuserclipboardbetween", timeout=15)
     own_act(own_gtk3, [["key", "ctrl+v"], ["type", "z"]])
     wait_clip("own-gtk3", start, 'typed "z"')
     time.sleep(1)
     expected = [f'typed "{c}"' for c in "mine"] + ['paste 4 "mine"', 'paste 13 "userclipboard"', 'typed "z"']
     assert clip_events("own-gtk3", start) == expected, clip_events("own-gtk3", start)
     assert user_selections()[0] == "userclipboard" and snapshot() == (86, own_gtk3)
-    dispatch(f'hl.dsp.window.close({{ window = "address:{own_gtk3}" }})')
-    wait_for("the GTK 3 window closed", lambda: client("hm-own-gtk3") is None)
+    # With the window's socket closed, the user's key ends the agent's copy too, and leaves no hooks behind.
+    assert hooks_installed("x11-paste")
+    start = len(probe_events("own-gtk3"))
+    own_act(own_gtk3, own_copy)
+    wait_clip("own-gtk3", start, 'paste 4 "mine"')
+    hypr(f"hyprmasq eis close {own_gtk3}")
+    time.sleep(1)
+    send_key("ctrl-v")
+    wait_clip("own-gtk3", start, 'paste 13 "userclipboard"')
+    assert not hooks_installed("x11-paste")
+    for own_window in (own_gtk4, own_gtk3):
+        dispatch(f'hl.dsp.window.close({{ window = "address:{own_window}" }})')
+    wait_for("the windows closed", lambda: client("hm-own-gtk4") is None and client("hm-own-gtk3") is None)
 
 with subtest("the agent's paste follows its own copy in an X11 app, and never ends the user's copy in one"):
     focus_workspace(4)

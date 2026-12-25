@@ -180,8 +180,9 @@ namespace hyprmasq::selection {
         void keep(eKind kind, uint32_t owner) {
             keptOwners[kind] = owner;
             if (kind == CLIPBOARD) {
-                const auto& windows = Desktop::windowState()->windows();
-                const auto  of =
+                x11::CWaitBudget budget;
+                const auto&      windows = Desktop::windowState()->windows();
+                const auto       of =
                     owner ? std::ranges::find_if(windows, [&](const auto& w) { return w && hl::isX11(w) && socketState(w) && x11::ownsWindow(w, owner); }) : windows.end();
                 keptCopyOf = of == windows.end() ? nullptr : *of;
             }
@@ -396,7 +397,7 @@ namespace hyprmasq::selection {
         }
 
         void clear(eKind kind) {
-            if (kind == CLIPBOARD)
+            if (kind == CLIPBOARD && loan && !loan->empty)
                 endLoan();
             slots[kind].source.reset();
             slots[kind].held.reset();
@@ -414,7 +415,7 @@ namespace hyprmasq::selection {
             if (old == source)
                 return;
             auto* const oldOwner = slot.owner;
-            if (kind == CLIPBOARD)
+            if (kind == CLIPBOARD && loan && !loan->empty)
                 endLoan();
             slot.destroy.reset();
             slot.source = source;
@@ -609,13 +610,25 @@ namespace hyprmasq::selection {
         }
 
         // The user's input reaches the app of the agent's X copy, which would paste that for the user: the window manager
-        // takes the X CLIPBOARD back for the user's clipboard. Until the agent copies or pastes a text again, its pastes in
-        // the app get nothing, not the user's clipboard, unless another plugin holds the hooks that takes.
+        // takes the X CLIPBOARD back for the user's clipboard. Until the agent pastes a text into an X11 window, an X11 app
+        // copies or the socket closes, the agent's pastes in the app get nothing, not the user's clipboard, unless another
+        // plugin holds the hooks that takes.
         void endXCopy() {
             const auto window = keptCopyOf.lock();
+            const auto owner  = x11::selectionOwner(HYPRATOMS["CLIPBOARD"]);
+            if (!owner)
+                return;
+            // An X app may have copied since, which the window manager has not heard of yet.
+            if (!lendable(*owner)) {
+                keptCopyOf.reset();
+                return;
+            }
             if (!takeClipboard())
                 return;
             hl::log(Log::DEBUG, "the user's input ends the agent's X clipboard in its app");
+            // Without a socket, no emulated input comes, and nothing would end the loan.
+            if (!socketState(window))
+                return;
             if (auto lent = lend(window)) {
                 lent->userLast = lent->empty = true;
                 loan                         = std::move(*lent);
