@@ -171,7 +171,7 @@ func (x expected) result(out *actOut, o *outcomeWatch, listed bool) *expectedOut
 		e.Met = append(e.Met, expectHere)
 	}
 	waited := out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
-	if x.has(expectNothing) && waited && !redrew && !opened && !e.gone && !out.WindowClosed {
+	if x.has(expectNothing) && waited && !redrew && !opened && !o.came() && !out.WindowClosed {
 		e.Met = append(e.Met, expectNothing)
 	}
 	return e

@@ -752,6 +752,8 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	if applied && !cancelled && watches && !expectedClose && (out.Wait == nil || out.Wait.Ended != "steady") {
 		s.newWindowGrace(r.outcome.context(ctx), watch, latest)
 	}
+	// The list decides which windows came. One that maps after it is the next result's.
+	r.outcome.end()
 	after, err := s.listWindows(capCtx)
 	if err == nil && !closed {
 		if w := findWindow(after, r.window); w == nil || w.StableID != st.StableID {

@@ -563,8 +563,8 @@ func TestExpectedResult(t *testing.T) {
 	if e := both.result(&actOut{Wait: quiet}, came(), true); len(e.Met) != 0 || e.text() != "expected a new window, one came and closed again" {
 		t.Errorf("met %v, %q", e.Met, e.text())
 	}
-	if e := both.result(&actOut{Wait: quiet}, came(), false); e.gone {
-		t.Error("gone without a list")
+	if e := both.result(&actOut{Wait: quiet}, came(), false); e.gone || len(e.Met) != 0 {
+		t.Errorf("without a list: gone %v, met %v", e.gone, e.Met)
 	}
 	// One that was there before the input went out is none of this call's.
 	if e := both.result(&actOut{Wait: quiet, NewWindows: opened}, &outcomeWatch{before: []hypr.Window{{Address: "0xd1", StableID: "d1"}}}, true); !slices.Equal(e.Met, []string{"nothing"}) {
@@ -615,5 +615,68 @@ func TestScrollHeldBackAfterAnOutcome(t *testing.T) {
 	e.fake.removeWindow("0xa1")
 	if got := e.server.holdsScrollBack(t.Context(), r, &waitOut{Ended: "outcome"}, st, before); got != "the window closed after the actions before it" {
 		t.Errorf("target: %q", got)
+	}
+}
+
+// A click that loads a browser engine brings back the time that its app's keys otherwise go without. What the click
+// draws in that time is not the keys' answer either.
+func TestExpectedRedrawAfterTheClickLoadsAnEngine(t *testing.T) {
+	e := newTestEnv(t)
+	e.server.cfg.NewWindowGrace = 400 * time.Millisecond
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Commits = 10 })
+	e.screenshot(`{"window":"0xa1"}`)
+	maps, watched := "7f00-7f01 r-xp 00000000 00:01 1 /usr/lib/libgtk-4.so.1\n", false
+	e.fake.with(func() {
+		e.fake.maps[4242] = func() string { return maps }
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+			var commits int64
+			e.fake.with(func() {
+				switch {
+				case args["quiet"] == strconv.Itoa(answerQuietMs):
+					maps += "7f02-7f03 r-xp 00000000 00:01 2 /usr/lib/libwebkitgtk-6.0.so.4\n"
+					time.AfterFunc(100*time.Millisecond, func() { e.fake.with(func() { w.Commits += 2 }) })
+				case args["ignore"] == "animations":
+					watched = true
+				}
+				w.Commits += 3
+				commits = w.Commits
+			})
+			return jsonReply(map[string]any{"ok": true, "ended": "quiet", "commits": commits, "socketId": w.socketID(), "redrawObserved": true, "commitsSince": 3, "quietMs": 200, "elapsedMs": 300})
+		}
+	})
+	res := e.act(`{"window":"0xa1","shot":"s1","actions":[[5,5],["key","enter"]],"expect":["here"],"capture":"none"}`)
+	if inputs := e.inputs(); res.IsError || !watched || !strings.Contains(strings.Join(inputs[0], " "), "sync 0 ") {
+		t.Errorf("watched %v, inputs %q: %s", watched, inputs, text(res))
+	}
+}
+
+// A window that maps after the windows were listed for the result, as while it takes the shot of another new window, is
+// the next result's. The result does not take it for one that closed again.
+func TestExpectedWindowAfterTheLastList(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.PID = 777 })
+	e.window("0xb1", "1b", 320, 200, func(w *fakeWindow) { w.PID = 777 })
+	e.server.tokens["t0k3n"] = 777
+	e.setLaunched(777, "t0k3n")
+	e.opensOn(func(n int) {
+		// Of the same launch, but from another window: the result shows it, and it is not the one expected.
+		if n == 1 {
+			e.openedBy("0xd1", "0xb1", "", 777)
+		}
+	})
+	opened := false
+	e.fake.with(func() {
+		e.fake.onPlugin = func(words []string) (string, bool) {
+			if words[0] == "screenshot" && words[1] == "0xd1" && !opened {
+				opened = true
+				e.openedBy("0xd2", "0xa1", "", 777)
+				time.Sleep(300 * time.Millisecond)
+			}
+			return "", false
+		}
+	})
+	res := e.act(`{"window":"0xa1","actions":[["key","a"]],"expect":["window"]}`)
+	if res.IsError || !opened || !strings.Contains(text(res), "expected a new window, none came") {
+		t.Errorf("opened %v: %s", opened, text(res))
 	}
 }
