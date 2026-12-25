@@ -268,8 +268,9 @@ def watch_left(watch_ms, actions, settings):
 
 def watches_as_usual(a, settled):
     """Whether act watches its usual time after the wait, by the outcomes that its expect names. It leaves the watch out
-    when a redraw or nothing at all was all it expected, and ends it when an expected window or close comes, or 3 s after
-    the wait when an expected window does not. The results do not time that, so it stays in the rest."""
+    when a redraw or nothing at all was all it expected, but not always for a redraw after several actions, and ends it when
+    an expected window or close comes, or 3 s after the wait when an expected window does not. The results do not tell or
+    time that, so it stays in the rest."""
     expect = a.get("expect") or []
     expect = [expect] if isinstance(expect, str) else expect
     return not expect or "window" not in expect and "closes" not in expect and not settled

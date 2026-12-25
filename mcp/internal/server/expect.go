@@ -66,8 +66,56 @@ func parseExpect(raw json.RawMessage) (expected, error) {
 }
 
 // settledAsExpected tells whether the wait's end is all that the call expects, so that it returns without a watch.
-func (x expected) settledAsExpected(w *waitOut) bool {
-	return w != nil && w.Ended == "quiet" && !x.watches() && (x.has(expectNothing) || x.has(expectHere) && w.RedrawObserved)
+// lastDrawn tells that the window drew the answer to the call's last action, see lastInputDrew.
+func (x expected) settledAsExpected(w *waitOut, lastDrawn bool) bool {
+	return w != nil && w.Ended == "quiet" && !x.watches() && (x.has(expectNothing) || x.has(expectHere) && w.RedrawObserved && lastDrawn)
+}
+
+// lastWait is the call for its last wait: one that expects nothing waits for no redraw there. The waits before a scroll
+// and between the steps of a page scroll need theirs all the same, since they decide whether and how the scroll goes on.
+func (r *actRequest) lastWait() *actRequest {
+	if !r.noRedraw {
+		return r
+	}
+	last := *r
+	last.expectChange = false
+	return &last
+}
+
+// lastInput is the index of the call's last action that is no pause, or -1.
+func (r *actRequest) lastInput() int {
+	for i := len(r.batch) - 1; i >= 0; i-- {
+		if r.batch[i].Kind != "pause" {
+			return i
+		}
+	}
+	return -1
+}
+
+// lastInputDrew tells whether the redraw that the wait saw is the window's answer to the call's last action, for a call
+// that expects a redraw and nothing else. The wait counts from before the batch, so in a click and a key, the click's
+// redraw ends its change phase, and the key's answer may still come. Unless the last action is all that the call has, the
+// window has to have settled right before it, see actionsOut.lastBase, and to have drawn more than animation since. That
+// is known where act waits for the answer to a click, or before one. A pause before the action counts too: a window may
+// draw in it. Text that ends in Enter or Tab draws its characters before the answer to that key. In every case where the
+// redraw may belong to earlier input, the call watches as usual.
+func (s *Server) lastInputDrew(ctx context.Context, r *actRequest, sent *actionsOut, w *waitOut) bool {
+	last := r.lastInput()
+	if !r.expect.has(expectHere) || r.expect.watches() || w == nil || w.Ended != "quiet" || !w.RedrawObserved || last < 0 {
+		return false
+	}
+	if a := r.batch[last]; a.Kind == "type" && strings.ContainsAny(a.Text, "\r\n\t") && strings.Trim(a.Text, "\r\n\t") != "" {
+		return false
+	}
+	if last == 0 {
+		return true
+	}
+	// A scroll or motion at the end opens nothing: the watch is for the actions before it.
+	if sent == nil || !sent.lastBase.settled || lastKind(r.batch) == "scroll" || lastKind(r.batch) == "move" {
+		return false
+	}
+	drawn, err := s.hypr.Drawn(ctx, r.window, sent.lastBase.commits)
+	return err == nil && deref(drawn.SocketID) == sent.lastBase.socket && drawn.CommitsSince > 0 && !drawn.OnlyAnimation
 }
 
 // expectedOut tells which of the outcomes that the call expected came.
@@ -75,26 +123,32 @@ type expectedOut struct {
 	Outcomes []string `json:"outcomes"`
 	// The outcomes that came, and empty when none did.
 	Met []string `json:"met"`
+	// An expected window came, and had closed again by the end of the call.
+	gone bool
 }
 
-// outcome tells which of the expected outcomes came, from the result of input that was delivered, or is nil when the
+// result tells which of the expected outcomes came, from the result of input that was delivered, or is nil when the
 // call expected none.
-func (x expected) outcome(out *actOut) *expectedOut {
+func (x expected) result(out *actOut, o *outcomeWatch) *expectedOut {
 	if len(x) == 0 {
 		return nil
 	}
-	e := &expectedOut{Outcomes: x, Met: []string{}}
-	if x.has(expectWindow) && slices.ContainsFunc(out.NewWindows, func(w newWindowOut) bool { return w.fromTarget }) {
+	e := &expectedOut{Outcomes: x, Met: []string{}, gone: o != nil && o.gone}
+	opened := slices.ContainsFunc(out.NewWindows, func(w newWindowOut) bool { return w.opened })
+	if x.has(expectWindow) && o.opened(out.NewWindows) {
 		e.Met = append(e.Met, expectWindow)
 	}
 	if x.has(expectCloses) && out.WindowClosed {
 		e.Met = append(e.Met, expectCloses)
 	}
-	redrew := out.Wait != nil && out.Wait.RedrawObserved
+	// The actions before a scroll at the end of the batch, and the steps of a page scroll, have waits of their own.
+	redrew := out.Wait != nil && out.Wait.RedrawObserved || out.BeforeScroll != nil && out.BeforeScroll.Wait != nil && out.BeforeScroll.Wait.RedrawObserved ||
+		out.Scroll != nil && out.Scroll.redrew
 	if x.has(expectHere) && redrew {
 		e.Met = append(e.Met, expectHere)
 	}
-	if x.has(expectNothing) && !redrew && !out.WindowClosed {
+	waited := out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
+	if x.has(expectNothing) && waited && !redrew && !opened && !out.WindowClosed {
 		e.Met = append(e.Met, expectNothing)
 	}
 	return e
@@ -108,6 +162,8 @@ func (e *expectedOut) text() string {
 	}
 	x := expected(e.Outcomes)
 	switch {
+	case x.has(expectWindow) && e.gone:
+		return "expected a new window, one came and closed again"
 	case x.has(expectWindow) && x.has(expectCloses):
 		return "expected a new window or a close, neither came"
 	case x.has(expectWindow):
@@ -122,26 +178,65 @@ func (e *expectedOut) text() string {
 var errOutcome = errors.New("the expected outcome came")
 
 // An outcomeWatch ends its context as soon as a window that the call's input opened has mapped, or the target has
-// closed, when the call expects that.
+// closed, when the call expects that. It starts right before the input goes out, see startOutcome: until then the call
+// waits for locks and for the user, and a window that maps meanwhile is another call's. The parts of a call share it.
 type outcomeWatch struct {
+	// The call's context, which the watch's own derives from.
+	call     context.Context
+	stableID string
+	// The windows from right before the input.
+	before []hypr.Window
+	// Set once the watch has started.
 	ctx  context.Context
 	stop context.CancelCauseFunc
 	done chan struct{}
+	// What the wait that the outcome ended counted from, for going on with it.
+	base  baseline
+	drags *int64
+	// An expected window had closed again when the call looked.
+	gone bool
 }
 
-// watchOutcome starts the watch for a call that expects a window or a close, or returns nil. before is the windows from
-// before the input, which is sent after the call: a window that maps from then on is seen.
-func (s *Server) watchOutcome(ctx context.Context, r *actRequest, stableID string, before []hypr.Window) *outcomeWatch {
+// newOutcomeWatch is the watch for a call that expects a window or a close, not yet started, or nil. before is the
+// windows as the call read them, for when they cannot be read right before the input.
+func (s *Server) newOutcomeWatch(ctx context.Context, r *actRequest, stableID string, before []hypr.Window) *outcomeWatch {
 	if !r.expect.watches() {
 		return nil
 	}
-	watched, stop := context.WithCancelCause(ctx)
-	o := &outcomeWatch{ctx: watched, stop: stop, done: make(chan struct{})}
-	maps := s.watchMaps(watched, false)
+	return &outcomeWatch{call: ctx, stableID: stableID, before: before}
+}
+
+// startOutcome starts the call's watch, unless it has none or an earlier part of the call started it.
+func (s *Server) startOutcome(r *actRequest) {
+	if o := r.outcome; o != nil && o.ctx == nil {
+		s.watchOutcome(r, true)
+	}
+}
+
+// resumeOutcome starts the watch again after a window that closed again had ended it.
+func (s *Server) resumeOutcome(r *actRequest) {
+	r.outcome.end()
+	s.watchOutcome(r, false)
+}
+
+// watchOutcome runs the watch until its outcome has come. first reads the windows that do not count.
+func (s *Server) watchOutcome(r *actRequest, first bool) {
+	o := r.outcome
+	o.done = make(chan struct{})
+	o.ctx, o.stop = context.WithCancelCause(o.call)
+	// Subscribed before the windows are read, so that no window maps unseen between the two.
+	maps := s.watchMaps(o.ctx, false)
 	maps.closes = r.expect.has(expectCloses)
-	deadline, _ := ctx.Deadline()
+	if first {
+		if windows, err := s.listWindows(o.ctx); err == nil {
+			o.before = windows
+		}
+	}
+	window, pid, launch, closes, opens := r.window, r.pid, r.launch, r.expect.has(expectCloses), r.expect.has(expectWindow)
+	watched, stop, done := o.ctx, o.stop, o.done
+	deadline, _ := watched.Deadline()
 	go func() {
-		defer close(o.done)
+		defer close(done)
 		defer maps.close()
 		// The windows are listed once at the start, for one that mapped before Hyprland took the subscription, see
 		// windowsTool.
@@ -150,24 +245,51 @@ func (s *Server) watchOutcome(ctx context.Context, r *actRequest, stableID strin
 			if err != nil {
 				continue
 			}
-			if r.expect.has(expectCloses) {
-				if w := findWindow(windows, r.window); w == nil || w.StableID != stableID {
+			if closes {
+				if w := findWindow(windows, window); w == nil || w.StableID != o.stableID {
 					stop(errOutcome)
 					return
 				}
 			}
-			if r.expect.has(expectWindow) && slices.ContainsFunc(s.newWindows(watched, before, windows, r.window, r.pid, r.launch), func(w newWindowOut) bool { return w.fromTarget }) {
+			if opens && o.opened(s.newWindows(watched, o.before, windows, window, pid, launch)) {
 				stop(errOutcome)
 				return
 			}
 		}
 	}()
-	return o
+}
+
+// opened tells whether one of the new windows is one that the call's input opened: it came from the target, and was
+// not there right before the input.
+func (o *outcomeWatch) opened(windows []newWindowOut) bool {
+	if o == nil {
+		return false
+	}
+	known := openKeys(o.before)
+	return slices.ContainsFunc(windows, func(w newWindowOut) bool { return w.opened && !known[w.Window+"/"+w.StableID] })
+}
+
+// lostOutcome tells whether the outcome that ended the watch is no longer there among the windows open now: the window that
+// came has closed again, and the target has not closed. It then keeps that a window came.
+func (s *Server) lostOutcome(ctx context.Context, r *actRequest, windows []hypr.Window) bool {
+	o := r.outcome
+	if !o.came() {
+		return false
+	}
+	if w := findWindow(windows, r.window); r.expect.has(expectCloses) && (w == nil || w.StableID != o.stableID) {
+		return false
+	}
+	if o.opened(s.newWindows(ctx, o.before, windows, r.window, r.pid, r.launch)) {
+		o.gone = false
+		return false
+	}
+	o.gone = true
+	return true
 }
 
 // end stops the watch, and returns once it has.
 func (o *outcomeWatch) end() {
-	if o != nil {
+	if o != nil && o.ctx != nil {
 		o.stop(nil)
 		<-o.done
 	}
@@ -175,7 +297,7 @@ func (o *outcomeWatch) end() {
 
 // context is the context that ends once the outcome has come, or ctx without a watch.
 func (o *outcomeWatch) context(ctx context.Context) context.Context {
-	if o == nil {
+	if o == nil || o.ctx == nil {
 		return ctx
 	}
 	return o.ctx
@@ -183,5 +305,5 @@ func (o *outcomeWatch) context(ctx context.Context) context.Context {
 
 // came tells whether the outcome ended the watch.
 func (o *outcomeWatch) came() bool {
-	return o != nil && errors.Is(context.Cause(o.ctx), errOutcome)
+	return o != nil && o.ctx != nil && errors.Is(context.Cause(o.ctx), errOutcome)
 }

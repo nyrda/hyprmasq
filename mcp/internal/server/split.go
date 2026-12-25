@@ -237,7 +237,7 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 	if pageWait != nil {
 		wait = pageWait
 	} else {
-		wait, err = s.waitForWindow(ctx, r, currentBaseline(cur), dragBaseline(st), c.sendBy)
+		wait, err = s.waitForWindow(ctx, r.lastWait(), currentBaseline(cur), dragBaseline(st), c.sendBy)
 	}
 	if err != nil {
 		return withError(s.finish(ctx, r, out, st, c.end, c.region, true, c.before), asToolError(err), out, r.batch)
@@ -268,6 +268,9 @@ func (s *Server) holdsScrollBack(ctx context.Context, r *actRequest, wait *waitO
 		}
 	}
 	if wait.Ended == "outcome" {
+		if w := findWindow(after, r.window); w != nil && w.StableID == st.StableID {
+			return "a window that the actions before it opened has closed again"
+		}
 		return "the window closed after the actions before it"
 	}
 	return ""

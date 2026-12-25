@@ -48,10 +48,14 @@ type actRequest struct {
 	batch        []action
 	expectChange bool
 	// What the agent expects its input to do, and the watch for a window or a close among it, or nil. See expect.go.
-	expect   expected
-	outcome  *outcomeWatch
-	expectMs int
-	quietMs  int
+	expect  expected
+	outcome *outcomeWatch
+	// The agent expects nothing that shows, so the call's last wait needs no redraw, see lastWait.
+	noRedraw bool
+	// The window drew the answer to the call's last action, and not only to one before it, see lastInputDrew.
+	lastDrawn bool
+	expectMs  int
+	quietMs   int
 	// The view after the wait is not one that the call returns, but one that a step of a page scroll measures and takes
 	// again when the window drew after it, see holdsForBusy.
 	passing bool
@@ -195,10 +199,7 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 	if r.record != "" && len(r.batch) == 0 {
 		r.expectChange = false
 	}
-	// Input that may change nothing has no redraw to wait for.
-	if r.expect.has(expectNothing) {
-		r.expectChange = false
-	}
+	r.noRedraw = r.expect.has(expectNothing) && w.ExpectChange == nil
 	if w.ExpectChange != nil {
 		r.expectChange = *w.ExpectChange
 	}
@@ -435,7 +436,7 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	// The call waited for the last event of a macro that runs.
 	joined := false
 	if len(r.batch) > 0 {
-		r.outcome = s.watchOutcome(callCtx, r, st.StableID, before)
+		r.outcome = s.newOutcomeWatch(callCtx, r, st.StableID, before)
 		defer r.outcome.end()
 		var locale targetLocale
 		if batchTypes(r.batch) {
@@ -555,7 +556,8 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	if wait == nil && waitErr == nil {
 		// The time that a short wait took before the usual one counts as waited.
 		tried := time.Since(began)
-		if wait, waitErr = s.waitForOutcome(ctx, r, base, drags, sendBy); waitErr == nil {
+		if wait, waitErr = s.waitForOutcome(ctx, r.lastWait(), base, drags, sendBy); waitErr == nil {
+			r.lastDrawn = s.lastInputDrew(ctx, r, out.Actions, wait)
 			wait.ElapsedMs += int(tried.Milliseconds())
 			s.noteDrawing(r, st, wait)
 		}
@@ -637,6 +639,11 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	defer cancel()
 
 	watch := waited.Add(s.graceLeft(r, out))
+	// When the watch ends for a call whose expected outcome came and went.
+	until := watch
+	if r.outcome.came() {
+		until = waited.Add(s.usualGrace(r, out))
+	}
 	watches := opensWindows(r.batch) || r.expect.watches()
 	watched := applied && watches && out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw")
 	closed := watched && s.watchForRedraw(ctx, capCtx, r, out.Wait, st.Capabilities, watch, end)
@@ -646,7 +653,11 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	var images [][]byte
 	// The shot of the result, which also tells what the window's app had asked of the pointer by then.
 	var captured *shot
-	if !closed && r.captureMode != "none" && !s.stopping() {
+	// capture takes the result's shot, and returns the call's result when it fails before any input was applied.
+	capture := func() *mcp.CallToolResult {
+		if closed || r.captureMode == "none" || s.stopping() {
+			return nil
+		}
 		var sh *shot
 		var err error
 		if r.captureMode == "changes" {
@@ -682,6 +693,10 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 				}
 			}
 		}
+		return nil
+	}
+	if res := capture(); res != nil {
+		return res
 	}
 	if !closed {
 		switch {
@@ -740,12 +755,42 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	// is followed by a grace period, which the capture and the lease use too: input that can open a window.
 	// A game that keeps drawing got a short wait so that its steps are quick, and has the pointer still: a window that
 	// it opens later comes with the next result.
-	// The grace ends as soon as an outcome that the call expects has come.
-	expectedClose := out.Wait != nil && out.Wait.Ended == "window_closed" && r.expect.has(expectCloses)
+	// The grace ends as soon as an outcome that the call expects has come. A call that expects a window keeps the time for
+	// its shot.
+	latest := end.Add(-newWindowListing)
+	if r.expect.has(expectWindow) {
+		latest = end.Add(-captureReserve)
+	}
+	expectedClose := closed && r.expect.has(expectCloses)
 	if applied && !cancelled && watches && !expectedClose && (out.Wait == nil || out.Wait.Ended != "steady") {
-		s.newWindowGrace(r.outcome.context(ctx), watch, end.Add(-newWindowListing))
+		s.newWindowGrace(r.outcome.context(ctx), watch, latest)
 	}
 	after, err := s.listWindows(capCtx)
+	// The expected window has closed again, as one that shows progress does: the call goes on for the time that it had.
+	for err == nil && !closed && !cancelled && s.lostOutcome(capCtx, r, after) && time.Now().Before(until) && time.Now().Before(latest) && ctx.Err() == nil {
+		s.resumeOutcome(r)
+		if out.Wait != nil && out.Wait.Ended == "outcome" {
+			if wait, waitErr := s.waitForOutcome(ctx, r.lastWait(), r.outcome.base, r.outcome.drags, end.Add(-captureReserve)); waitErr == nil {
+				out.Wait = wait
+			}
+		}
+		if out.Wait != nil && (out.Wait.Ended == "quiet" || out.Wait.Ended == "no_redraw") {
+			s.watchForRedraw(ctx, capCtx, r, out.Wait, st.Capabilities, until, end)
+		}
+		if out.Wait != nil {
+			cancelled = out.Wait.Ended == "cancelled"
+			out.Wait.Animated = nil
+		}
+		if !cancelled {
+			// The window as it is now. One that has closed meanwhile is missing in the next listing too.
+			out.Shot, out.CaptureError, images = nil, nil, nil
+			if capture(); closed {
+				out.Lease = nil
+			}
+			s.newWindowGrace(r.outcome.context(ctx), until, latest)
+		}
+		after, err = s.listWindows(capCtx)
+	}
 	if err == nil && !closed {
 		if w := findWindow(after, r.window); w == nil || w.StableID != st.StableID {
 			// The window closed after its capture, during the grace: the shot is of a window that is gone, which the
@@ -825,7 +870,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 	}
 
 	if applied && !cancelled && out.Actions != nil && out.Actions.Delivery == "complete" {
-		out.Expected = r.expect.outcome(out)
+		out.Expected = r.expect.result(out, r.outcome)
 	}
 	out.Summary = summaryLine(out, r.batch)
 	// The hints speak of the input that went out, without scrolls held back.

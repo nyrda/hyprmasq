@@ -21,6 +21,8 @@ type pageScrollOut struct {
 	Moved    *int   `json:"moved_px,omitempty"`
 	Viewport int    `json:"viewport_px,omitempty"`
 	Ended    string `json:"ended"`
+	// The window drew after a step.
+	redrew bool
 }
 
 func (p *pageScrollOut) text() string {
@@ -418,6 +420,7 @@ func (s *Server) sendPage(ctx, sendCtx context.Context, r *actRequest, sh *shot,
 		if err != nil {
 			return finish(err)
 		}
+		page.redrew = page.redrew || wait.RedrawObserved
 		if wait.Ended != "quiet" && wait.Ended != "no_redraw" {
 			page.Ended = wait.Ended
 			break

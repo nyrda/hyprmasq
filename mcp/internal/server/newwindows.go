@@ -30,9 +30,14 @@ const (
 // wait after the window had been quiet counts too: the wait went on watching. A call whose expected outcome has come has
 // nothing to watch for, and one that waits for a window gets longer, see expectedWindowGrace.
 func (s *Server) graceLeft(r *actRequest, out *actOut) time.Duration {
-	if r.outcome.came() || r.expect.settledAsExpected(out.Wait) {
+	if r.outcome.came() || r.expect.settledAsExpected(out.Wait, r.lastDrawn) {
 		return 0
 	}
+	return s.usualGrace(r, out)
+}
+
+// usualGrace is graceLeft for a call whose expected outcome has not come.
+func (s *Server) usualGrace(r *actRequest, out *actOut) time.Duration {
 	grace := s.cfg.NewWindowGrace
 	if r.expect.has(expectWindow) && !r.expect.has(expectHere) && !r.expect.has(expectNothing) {
 		grace = max(grace, expectedWindowGrace)

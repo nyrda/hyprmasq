@@ -394,7 +394,7 @@ The agent mostly knows, and says it with `expect`, a list of what may happen:
 
 | Outcome | `act` returns |
 | --- | --- |
-| `here` | Once this window has redrawn and settled, without the watch. |
+| `here` | Once this window has redrawn after the last action and settled, without the watch. |
 | `window` | Once a window that came from this one is there and has drawn. |
 | `closes` | Once this window has closed, with the shot of the window it came from. |
 | `nothing` | Once this window is quiet, without waiting for a redraw or watching, for input that may change nothing that shows, as a hover. |
@@ -403,12 +403,26 @@ With several outcomes, the first that comes ends the call. A button often
 redraws before its dialog opens, so `here` beside `window` or `closes` keeps the
 watch, and ends the call only after it.
 
+In a call with several actions, the redraw may be the answer to an earlier one.
+`here` leaves out the watch only when the window had settled right before the
+last action and has drawn since, which `act` sees where it
+[waits for the answer](#act) to a click or before one. After other input or a pause,
+after text with an Enter or Tab in it, and in a batch that ends with a scroll or a
+motion, it watches as usual. `nothing` counts for the call's last wait only: before a
+scroll at the end of a batch and between the steps of a page scroll, `act` waits
+for a redraw as always.
+
 When none comes, `act` has waited as long as without `expect`, and the summary
-says so, such as `expected a new window, none came`. For `window` without
-`here` or `nothing` it waits up to 3 seconds, since a file chooser of another process
-opened 2 to 4 seconds after its click in the benchmark. The result's
-`expected` field lists the `outcomes` that the call named and those that were
-`met`.
+says so, such as `expected a new window, none came`. For `window` without `here`
+or `nothing` it waits up to 3 seconds, since a file chooser of another process
+opened 2 to 4 seconds after its click in the benchmark. When the window that
+came has closed again before the call returns, as one that shows progress does,
+`act` goes on for the rest of that time. The result's `expected` field lists the
+`outcomes` that the call named and those that were `met`.
+
+A window counts when it maps after `act` started to send the input and came from
+this window, whichever action of the call opened it. One of the same launch that the plugin found to come from another
+window, or from your own input, does not.
 
 An outcome that the call did not name is still reported when it comes before
 the call returns. A window that opens after that is a late window of the next

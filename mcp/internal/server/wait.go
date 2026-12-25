@@ -16,11 +16,19 @@ type baseline struct {
 	commits int64
 	// The id of the socket it counts for, or "" from a plugin that names none.
 	socket string
+	// The window had drawn and gone quiet by then: what it draws after it answers later input. See answerClick.
+	settled bool
+}
+
+// unsettled is the baseline of a wait that did not see the window settle.
+func (b baseline) unsettled() baseline {
+	b.settled = false
+	return b
 }
 
 // currentBaseline is the counter of a state with an open socket.
 func currentBaseline(st hypr.State) baseline {
-	return baseline{*st.Commits, deref(st.SocketID)}
+	return baseline{commits: *st.Commits, socket: deref(st.SocketID)}
 }
 
 // shotBaseline measures a change since a shot. A shot from an earlier socket, which was closed and opened again, was
@@ -29,12 +37,12 @@ func shotBaseline(sh *shot, st hypr.State) baseline {
 	cur := currentBaseline(st)
 	if sh.SocketID == "" || cur.socket == "" {
 		// Without socket ids, a count above the counter can only be of an earlier socket.
-		return baseline{min(sh.Commits, cur.commits), cur.socket}
+		return baseline{commits: min(sh.Commits, cur.commits), socket: cur.socket}
 	}
 	if sh.SocketID != cur.socket {
-		return baseline{0, cur.socket}
+		return baseline{socket: cur.socket}
 	}
-	return baseline{sh.Commits, cur.socket}
+	return baseline{commits: sh.Commits, socket: cur.socket}
 }
 
 // socketReplaced tells whether the wait read the counter of a socket that was opened after the baseline was read.
@@ -99,6 +107,13 @@ func (s *Server) waitForWindow(ctx context.Context, r *actRequest, base baseline
 // waitForOutcome waits as waitForWindow does, and ends as soon as a window or a close that the call expects has come.
 func (s *Server) waitForOutcome(ctx context.Context, r *actRequest, base baseline, drags *int64, sendBy time.Time) (*waitOut, error) {
 	start := time.Now()
+	if r.outcome != nil {
+		r.outcome.base, r.outcome.drags = base, drags
+	}
+	if r.outcome.came() && ctx.Err() == nil {
+		// It came while the batch went out.
+		return &waitOut{Ended: "outcome", counter: base.commits, socket: base.socket}, nil
+	}
 	wait, err := s.waitForWindow(r.outcome.context(ctx), r, base, drags, sendBy)
 	if err != nil || wait.Ended != "cancelled" || ctx.Err() != nil || !r.outcome.came() {
 		return wait, err

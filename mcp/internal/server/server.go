@@ -402,7 +402,7 @@ var actionsDescription = "Run in order. An empty list waits for a change since t
 func actSchema(grace time.Duration) json.RawMessage {
 	watch := ""
 	if grace > 0 {
-		watch = fmt.Sprintf("After a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled. ", grace.Milliseconds())
+		watch = fmt.Sprintf("After a click, a path with a button, a key or Enter, act also waits out a redraw that starts within %d ms after it settled, unless expect makes that needless. ", grace.Milliseconds())
 	}
 	settle, _ := json.Marshal("act returns once the window has drawn the result and has settled, also for a page, a mail or a dialog that loads. " + watch +
 		"Settled does not mean that loading finished: if the shot still shows loading, act again with no actions, which returns once the window has changed and settled.")
@@ -428,9 +428,9 @@ var (
 
 // expectSchema names outcomes and no durations: Claude's models set those far too long, see actSchema.
 var expectSchema = json.RawMessage(`{"type":"array","items":{"type":"string","enum":["here","window","closes","nothing"]},"description":"What you expect the actions to do, so that act returns as soon as it has happened and tells you when it did not. ` +
-	`here: this window redraws, as for a field, a checkbox, a cell, or a menu, page or panel that opens inside it. window: a separate window opens, such as a dialog of a desktop app or a file chooser. Alone, act waits up to 3 s for it. ` +
+	`here: this window redraws after the last action, as for a field, a checkbox, a cell, or a menu, page or panel that opens inside it. window: a separate window opens, such as a dialog of a desktop app or a file chooser. Without here or nothing, act waits up to 3 s for it. ` +
 	`closes: this window closes, as a dialog does on OK. nothing: nothing visible, as for a hover. ` +
-	`List every one that may happen, such as [\"window\",\"here\"] when you are not sure that a button opens a window."}`)
+	`List every one that may happen, such as [\"window\",\"here\"] when you are not sure that a button opens a window: act then returns at once for the window or the close, and after a redraw still watches for them."}`)
 
 // captureSchema names the limits of capture "changes", so that an agent knows when a full shot comes.
 var captureSchema = fmt.Sprintf(`{"description":"\"changes\": what changed since the shot, or your last shot, as a zoom shot into each changed region with a margin of %d px, nearby regions joined into at most %d; a full shot instead without an earlier shot, after a resize, for changes over %d%% of the window or too scattered to join, or after %d changes shots in a row, each compared with the one before. Tiny changes, such as a blinking caret, are left out and counted. \"window\" for a full overview shot, such as when you no longer have the earlier one, \"none\", or a region {shot,x,y,width,height} in pixels of an earlier shot.","anyOf":[{"type":"string","enum":["changes","window","none"]},%s],"default":"changes"}`,
