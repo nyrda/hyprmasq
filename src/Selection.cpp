@@ -401,7 +401,7 @@ namespace hyprmasq::selection {
             const auto* c = find(owner);
             if (!c || c->keeper || c->views[kind] != eView::USER || wanted(*c, kind, false, false) != eView::USER)
                 return;
-            const auto& seat = g_pSeatManager->m_selection;
+            const auto& seat = hl::seat()->m_selection;
             send(owner, kind, (kind == CLIPBOARD ? seat.currentSelection : seat.currentPrimarySelection).lock());
         }
 
