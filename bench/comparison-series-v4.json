@@ -25,6 +25,12 @@
    "commit": "de17f3958a735f39fc75f56e582fd5fa9e5b1d92",
    "hyprland": "0.57.2",
    "note": "Clean detached worktree of main at #220 (147f639) with #221, #222, #223, #224, #225 and #226 merged in, which holds hyprmasq as hyprmasq-226 measures it. Its flake.lock and the benchmark's tasks and Nix files are those of hyprland-0.57-216."
+  },
+  "hyprland-0.57-226-five": {
+   "path": "../comparison-source-v4-226-five",
+   "commit": "5e5d8ced9401d961502ceddf35f9e0c187d8a756",
+   "hyprland": "0.57.2",
+   "note": "As hyprland-0.57-226, without #225."
   }
  },
  "harnesses": {
@@ -278,6 +284,46 @@
      ]
     }
    }
+  },
+  "hyprmasq-226-five": {
+   "backend": "hyprmasq",
+   "source": "hyprland-0.57-226-five",
+   "version": "hyprmasq at 5e5d8ce (main at #220 with #221 to #224 and #226, after v0.5.1) on Hyprland 0.57.2",
+   "sets": {
+    "apps": {
+     "user_reply_tasks": [
+      "forgejo:reacting"
+     ],
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
   }
  },
  "machines": {
@@ -406,6 +452,20 @@
     "inkscape": 17,
     "thunderbird": 99,
     "trace:river": 37
+   },
+   "hyprmasq-226-five": {
+    "board:dnd": 38,
+    "board:pointer": 38,
+    "calc": 64,
+    "files": 27,
+    "forgejo:reacting": 62,
+    "form:25": 88,
+    "form:25-no-dropdowns": 62,
+    "form:qt-25": 54,
+    "form:qt-25-no-dropdowns": 45,
+    "inkscape": 17,
+    "thunderbird": 99,
+    "trace:river": 37
    }
   }
  },
@@ -504,6 +564,33 @@
    "rounds": [
     3
    ]
+  },
+  "hyprmasq-226-five": {
+   "tools": [
+    "hyprmasq-226-five"
+   ],
+   "machine": "machine-e",
+   "container": true,
+   "reps": 3,
+   "results": "comparison-2026-12-v4/hyprmasq-226-five",
+   "about": "As hyprmasq-226, without #225: rounds 1 and 2 (64 runs) on machine E.",
+   "rounds": [
+    1,
+    2
+   ]
+  },
+  "hyprmasq-226-five-round-3": {
+   "tools": [
+    "hyprmasq-226-five"
+   ],
+   "machine": "machine-d-containers",
+   "container": true,
+   "reps": 3,
+   "results": "comparison-2026-12-v4/hyprmasq-226-five-round-3",
+   "about": "Round 3 of hyprmasq-226-five (32 runs) on machine D. Pooled with rounds 1 and 2.",
+   "rounds": [
+    3
+   ]
   }
  },
  "analysis": {
@@ -550,6 +637,10 @@
   {
    "date": "2026-12-25",
    "what": "Before any run of hyprmasq-226: hyprmasq runs again on main at #220 with six open pull requests merged in (de17f39): a launch that fails returns at once (#221), page scrolls compare faster (#222), long text is typed faster (#223), hidden windows draw while act only pauses (#224), act returns once an expected outcome came (#225) and clicks follow the app's answer (#226). The series hyprmasq-226 (rounds 1 and 2, machine E) and hyprmasq-226-round-3 (round 3, machine D) hold all 16 task units with both models, 3 repetitions each instead of 6, each round whole on one machine, with the same benchmark tasks, prompt, desktop, models, efforts and pinned harnesses. The rule on max_load1 above 5 holds as for main. They decide whether the six are merged, by comparison with hyprmasq-216, and are published whatever their results. The other tools' rows stand. With 3 runs a unit and model, a time is shown only where all 3 passed (analysis.time asks for 3 passed runs), and a difference in the pass rate of a unit cannot leave the noise. Smoke runs outside the series come first and are not counted."
+  },
+  {
+   "date": "2026-12-25",
+   "what": "After the three rounds of hyprmasq-226 (95 of 96 passed) and before any run of hyprmasq-226-five: Opus was slower than in hyprmasq-216 on the file manager and Inkscape. Side runs outside the series (main at #220, the five pull requests without #225, and all six, 10 runs each, interleaved on machine D) showed no effect on Inkscape, and on the file manager 3.0 s (95 % interval 1.5 to 4.1) and 30 % of cost more with #225 than without it. So the same three rounds are run on the five without #225 (5e5d8ce), by the same rules and on the same machines, on the same day: hyprmasq-226-five and hyprmasq-226-five-round-3. The published rows are those of the series whose code is merged into main, whichever that is, and both series are kept with all their runs."
   }
  ]
 }
