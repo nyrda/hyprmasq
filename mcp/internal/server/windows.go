@@ -30,10 +30,11 @@ func environValue(environ []byte, name string) string {
 // It forgets the tokens of the launches that have ended: their process has exited, and none of their windows is left.
 // The process stays while windows can come, as hyprmasq-reaper stays while any process of the command runs.
 func (s *Server) launchedWindows(ctx context.Context) map[string]string {
-	windows, err := s.hypr.Launched(ctx)
+	launches, err := s.hypr.Launched(ctx)
 	if err != nil {
 		return nil
 	}
+	windows := launches.Windows
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	launched := map[string]string{}

@@ -12,10 +12,15 @@
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
 
+#include <hyprutils/os/FileDescriptor.hpp>
+
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -32,12 +37,18 @@ namespace hyprmasq::launch {
         // where Hyprland and the user's rules put it.
         constexpr auto   PLACE_WITHIN = std::chrono::minutes(1);
         constexpr size_t MAX_LAUNCHES = 256;
+        // How long ended() names a launch, for whoever still waits for its window. They ask every 100 ms or so.
+        constexpr auto KEEP_ENDED = std::chrono::minutes(1);
 
         struct SLaunch {
             pid_t              pid     = 0;
             unsigned long long started = 0; // tells the process from a later one with its pid
             std::string        token, workspace;
             Time::steady_tp    at;
+            // The read end of the pipe that hyprmasq-reaper writes the exit status to, until the launch has ended.
+            Hyprutils::OS::CFileDescriptor statusPipe = {};
+            std::optional<Time::steady_tp> endedAt    = {}; // when noteEnded found its process gone
+            std::optional<int>             status     = {};
         };
         std::vector<SLaunch> launches;
 
@@ -117,7 +128,29 @@ namespace hyprmasq::launch {
         }
 
         bool alive(const SLaunch& launch) {
-            return process::started(launch.pid) == launch.started;
+            return !launch.endedAt && process::started(launch.pid) == launch.started;
+        }
+
+        // Whether the process has surely exited, also when Hyprland is out of file descriptors and cannot read /proc.
+        bool exited(const SLaunch& launch) {
+            if (const auto started = process::started(launch.pid))
+                return *started != launch.started;
+            return kill(launch.pid, 0) != 0 && errno == ESRCH;
+        }
+
+        // Notes which launches have ended since, with their exit status, and forgets those that ended a while ago.
+        void noteEnded() {
+            const auto now = Time::steadyNow();
+            for (auto& launch : launches) {
+                if (launch.endedAt || !exited(launch))
+                    continue;
+                launch.endedAt = now;
+                // hyprmasq-reaper wrote it before it exited, and the pipe does not block.
+                if (unsigned char status = 0; launch.statusPipe.isValid() && read(launch.statusPipe.get(), &status, 1) == 1)
+                    launch.status = status;
+                launch.statusPipe.reset();
+            }
+            std::erase_if(launches, [&](const auto& l) { return l.endedAt && now - *l.endedAt > KEEP_ENDED; });
         }
 
         // The workspace as a window rule names it: a numbered one by its number, others by their name, which has to
@@ -198,8 +231,8 @@ namespace hyprmasq::launch {
         const SLaunch* launchOf(const PHLWINDOW& window) {
             const pid_t self = getpid();
             for (pid_t pid = hl::pid(window), depth = 0; pid > 1 && pid != self && depth < MAX_DEPTH; pid = process::parent(pid), ++depth) {
-                const auto launch = std::ranges::find_if(launches, [&](const auto& l) { return l.pid == pid; });
-                if (launch != launches.end() && alive(*launch))
+                const auto launch = std::ranges::find_if(launches, [&](const auto& l) { return l.pid == pid && alive(l); });
+                if (launch != launches.end())
                     return &*launch;
             }
             return nullptr;
@@ -273,22 +306,42 @@ namespace hyprmasq::launch {
             return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, "the token must be 1 to 64 hex digits"});
         if (command.empty())
             return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, "no command"});
-        std::erase_if(launches, [](const auto& l) { return !alive(l); });
-        if (launches.size() >= MAX_LAUNCHES)
-            launches.erase(launches.begin());
+        noteEnded();
+        if (launches.size() >= MAX_LAUNCHES) {
+            const auto ended = std::ranges::find_if(launches, [](const auto& l) { return l.endedAt.has_value(); });
+            launches.erase(ended != launches.end() ? ended : launches.begin());
+        }
         // Nothing starts that could take the user's focus.
         if (auto refused = claimHooks())
             return std::unexpected(std::move(*refused));
         // Under hyprmasq-reaper, the started process stays, as the parent of the command's processes whose parents exit, as
         // the GUI of an app whose launcher forks it away and exits, until the last of them has exited, so launchOf finds
         // it from their windows too.
-        const auto pid = Config::Supplementary::executor()->spawnRaw(reaper.empty() ? command : std::format("exec {} /bin/sh -c {}", shellQuoted(reaper), shellQuoted(command)));
+        std::string                    line = command;
+        Hyprutils::OS::CFileDescriptor statusPipe, reapersEnd;
+        if (!reaper.empty()) {
+            line = std::format("exec {} /bin/sh -c {}", shellQuoted(reaper), shellQuoted(command));
+            // The reaper inherits the write end and learns of it from the environment, which an older reaper ignores.
+            if (int fds[2]; pipe2(fds, O_CLOEXEC | O_NONBLOCK) == 0) {
+                statusPipe = Hyprutils::OS::CFileDescriptor{fds[0]};
+                reapersEnd = Hyprutils::OS::CFileDescriptor{fds[1]};
+                if (fcntl(fds[1], F_SETFD, 0) == 0)
+                    line = std::format("export HYPRMASQ_STATUS_FD={}; {}", fds[1], line);
+            }
+        }
+        const auto pid = Config::Supplementary::executor()->spawnRaw(line);
+        reapersEnd.reset();
         if (!pid || *pid <= 1) {
             reconsiderHooks();
             return std::unexpected(SError{eErrorCode::INTERNAL, "cannot start the command"});
         }
         // A process that has already exited has no windows to find.
-        launches.push_back({.pid = sc<pid_t>(*pid), .started = process::started(sc<pid_t>(*pid)).value_or(0), .token = token, .workspace = workspace, .at = Time::steadyNow()});
+        launches.push_back({.pid        = sc<pid_t>(*pid),
+                            .started    = process::started(sc<pid_t>(*pid)).value_or(0),
+                            .token      = token,
+                            .workspace  = workspace,
+                            .at         = Time::steadyNow(),
+                            .statusPipe = std::move(statusPipe)});
         reconsiderHooks();
         return sc<pid_t>(*pid);
     }
@@ -299,6 +352,23 @@ namespace hyprmasq::launch {
         for (const auto& t : tracked)
             if (const auto window = t.window.lock(); window && hl::mapped(window) && !t.token.empty())
                 result.push_back({.address = windowAddress(window), .stableId = std::format("{:x}", hl::stableID(window)), .token = t.token});
+        return result;
+    }
+
+    std::vector<SEnded> ended() {
+        noteEnded();
+        // A window that the launch created before its process exited, as one of a process that hyprmasq-reaper, when it is
+        // missing, did not wait for, may still map.
+        const auto pending = [](const std::string& token) {
+            return std::ranges::any_of(tracked, [&](const auto& t) {
+                const auto window = t.window.lock();
+                return window && t.token == token && !hl::mapped(window);
+            });
+        };
+        std::vector<SEnded> result;
+        for (const auto& l : launches)
+            if (l.endedAt && !pending(l.token))
+                result.push_back({.token = l.token, .status = l.status});
         return result;
     }
 

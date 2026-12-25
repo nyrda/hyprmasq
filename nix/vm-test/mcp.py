@@ -121,6 +121,33 @@ with subtest("hyprmasq-mcp launches an app whose launcher forks it away and exit
     dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
     wait_for("focus back", lambda: snapshot() == (4, visible))
 
+with subtest("hyprmasq-mcp says that a launched command has exited without a window, and which window may be its hand-over"):
+    # With the default timeout of 30 s, none of which it waits out.
+    for command, exit_status, hint in [
+        (["no-such-program"], 127, "Hyprland's PATH"),
+        (["sh", "-c", "sleep 1; exit 3"], 3, "in your shell"),
+        (["true"], 0, "already running"),
+    ]:
+        began = time.monotonic()
+        ended = mcp.call("launch", {"command": command, "workspace": "hm-m-ended"})
+        failure(ended, "exited")
+        assert f"exited with status {exit_status} without opening a window" in ended.text and hint in ended.data["hint"], ended
+        assert "new_windows" not in ended.data and time.monotonic() - began < 15, ended
+    # A footclient that does not wait for its window hands over to the user's foot server, whose window opens as theirs.
+    spawn("foot --server=/tmp/hm-m-foot.sock", "m-foot-server")
+    machine.wait_until_succeeds("test -S /tmp/hm-m-foot.sock")
+    ended = mcp.call("launch", {"command": ["footclient", "-N", "-s", "/tmp/hm-m-foot.sock", "-T", "hm-m-handover", "sleep", "600"], "workspace": "hm-m-ended"})
+    failure(ended, "exited")
+    handover = client("hm-m-handover")
+    assert [(w["window"], w["launched"]) for w in ended.data["new_windows"]] == [(handover["address"], False)], ended
+    assert f'Opened meanwhile: new window {handover["address"]} ({handover["class"]} ' in ended.data["hint"] and "may have opened it" in ended.data["hint"], ended
+    entry, _ = listed(mcp, handover["address"])
+    assert not entry["launched"], entry
+    machine.succeed("pkill -f '[f]oot --server=/tmp/hm-m-foot.sock'")
+    wait_for("hand-over closed", lambda: client("hm-m-handover") is None)
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("focus back", lambda: snapshot() == (4, visible))
+
 with subtest("hyprmasq-mcp gives Claude Code the text in place of structured content"):
     # Claude Code passes the model a result's structured content in place of its text, so it gets none.
     claude = Mcp("claude")
