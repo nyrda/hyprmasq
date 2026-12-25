@@ -278,7 +278,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `x11` | For a window of Hyprland's XWayland, `overrideRedirect` and `deleteWindow`, see below. `null` for other windows, also those of xwayland-satellite. |
 | `size`, `scale` | Logical size, and the monitor's scale. |
 | `resizing` | The window has not yet drawn a frame at the size Hyprland gave it. Screenshots show an older frame, and pointer input may not land where they show things. |
-| `starved` | The window is hidden, waits for a frame callback, and has got none from hyprmasq. It may show an older frame. Input and `wait … since` send frame callbacks. |
+| `starved` | The window is hidden, waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. |
 | `outdated` | The window is hidden, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
@@ -706,10 +706,11 @@ window while hyprmasq sends input to Calc on a hidden workspace.*
 render, and many applications stop drawing without them. Hyprland renders
 nothing on a monitor that DPMS turned off, or while the session is on another
 VT, so the plugin treats the windows of visible workspaces as hidden then. It
-sends a hidden target frame callbacks every 16 ms with its input, for about a
-second after it while a sender is connected, and during a `wait … since`. A
-target that draws a change on its own after that, such as output that a
-terminal prints, then waits for the next, and `state` and screenshots say
+sends a hidden target frame callbacks every 16 ms while a sender is connected
+with its devices, also before its first input and while it only sleeps, for
+about a second after the last input, and during a `wait … since`. A target
+that draws a change on its own after that, such as output that a terminal
+prints, then waits for the next, and `state` and screenshots say
 `outdated`. Hyprland also tells the windows of hidden workspaces that they are
 suspended, and some applications, such as Qt ones, then draw nothing at all,
 neither input nor a new size. For as long as the target gets frame callbacks, the plugin keeps

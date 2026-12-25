@@ -1580,6 +1580,9 @@ namespace hyprmasq::input {
                         makeKeyboard();
                     else
                         clearDevice(keyboard);
+                    // A sender that has its devices keeps a hidden window drawing, see tick(), also before its first input.
+                    if (pointer || keyboard)
+                        scheduleIdle();
                     break;
                 case EIS_EVENT_DEVICE_CLOSED:
                     if (d == pointer)
