@@ -758,7 +758,10 @@ namespace hyprmasq::wait {
     }
 
     CContentWatch::CContentWatch(const PHLWINDOW& window) : m_window(window), m_queue(queueFor(window)) {
-        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { m_surfaces[s.get()] = watch(s); });
+        forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
+            m_surfaces[s.get()] = watch(s);
+            m_heldBefore        = m_heldBefore || awaitsPresent(*s);
+        });
         // Hyprland pings every app too, and the signal does not tell whose ping was answered. The answer to one of
         // Hyprland's that comes after ask() shows as well that the app is back in its event loop.
         m_pong = window->backend().m_events.pong.listen([this] {
@@ -770,6 +773,8 @@ namespace hyprmasq::wait {
     CContentWatch::~CContentWatch() {
         if (m_rescan)
             wl_event_source_remove(m_rescan);
+        if (m_present)
+            wl_event_source_remove(m_present);
     }
 
     void CContentWatch::count(uint64_t n, std::vector<CBox> boxes) {
@@ -972,10 +977,36 @@ namespace hyprmasq::wait {
         if (!window || !hl::mapped(window) || rendered(window) || now - m_lastFrames < milliseconds(16))
             return;
         m_lastFrames = now;
+        bool called = false, held = false, paced = false;
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
-            m_fed = m_fed || !s->m_current.callbacks.empty();
+            called = called || !s->m_current.callbacks.empty();
+            held   = held || awaitsPresent(*s);
+            paced  = paced || s->m_current.waitingOnPresentation;
             s->frame(now);
         });
+        // Nothing has counted the commits that waited as this watch began, and the window shows them only now, which a wait
+        // for a starved window takes for its redraw.
+        if (std::exchange(m_heldBefore, false) && held)
+            count();
+        m_fed = m_fed || called || held;
+        if (held || paced)
+            presentLater();
+    }
+
+    void CContentWatch::presentLater() {
+        if (m_present)
+            return;
+        m_present = wl_event_loop_add_idle(
+            g_pCompositor->m_wlEventLoop,
+            [](void* data) {
+                auto* self        = static_cast<CContentWatch*>(data);
+                self->m_present   = nullptr; // libwayland removes it after this call
+                const auto window = self->m_window.lock();
+                // This can close the window and its socket, and with them this watch.
+                if (window && hl::mapped(window))
+                    present(window, false);
+            },
+            this);
     }
 
     void CContentWatch::ask() {

@@ -1,7 +1,7 @@
 // VM fixture: a raw Wayland client that draws into dmabuf buffers, as an app that renders on a GPU does, and before
 // each frame waits for a buffer that the compositor has released, as Mesa's swapchains do, answering no ping meanwhile.
 //
-//   hyprmasq-swapchain-probe TITLE
+//   hyprmasq-swapchain-probe TITLE [fifo]
 //
 // It shows a toplevel TITLE of 320×240 from a swapchain of 3 XRGB8888 dumb buffers of the first DRM card, which it
 // shares as LINEAR dmabufs. So the probe needs no GPU, and Hyprland holds the buffers as it holds a GPU's, while it
@@ -12,12 +12,17 @@
 // the container test, which has only the host GPU's render node, it allocates the LINEAR buffers through GBM on the
 // first render node instead and maps their dmabufs.
 //
+// With fifo, it asks for no frame callbacks and gives every commit both barriers of wp_fifo_v1, as Mesa's Vulkan
+// swapchains do in FIFO mode: each frame shows only after the one before was presented, and only the wait for a released
+// buffer holds the probe back. A SIGUSR1 then draws 12 frames, as an app that draws on its own.
+//
 // It logs after a CLOCK_MONOTONIC timestamp in milliseconds: "ready" once it committed its first frame, "ping" for each
 // ping it answers, "frame N" for each frame it commits, and "waited MS" after it waited MS milliseconds for a buffer.
 #define _GNU_SOURCE
 #include <wayland-client.h>
 #include "xdg-shell-client-protocol.h"
 #include "linux-dmabuf-v1-client-protocol.h"
+#include "fifo-v1-client-protocol.h"
 #include "probe-common.h"
 #include <drm/drm.h>
 #include <drm/drm_fourcc.h>
@@ -30,6 +35,7 @@
 #define HEIGHT           240
 #define BUFFERS          3
 #define FRAMES_PER_PRESS 4
+#define FRAMES_BY_SIGNAL 12
 
 struct swap_buffer {
     struct wl_buffer* buffer;
@@ -43,6 +49,8 @@ static struct wl_compositor*       compositor;
 static struct wl_seat*             seat;
 static struct xdg_wm_base*         wm;
 static struct zwp_linux_dmabuf_v1* dmabuf;
+static struct wp_fifo_manager_v1*  fifo_manager;
+static struct wp_fifo_v1*          fifo; // or NULL without fifo
 static struct wl_surface*          surface;
 static int                         card = -1;   // the DRM card that has the buffers
 static struct gbm_device*          gbm  = NULL; // or the render node's GBM device, without a card
@@ -162,10 +170,15 @@ static void draw(void) {
         b->pixels[i] = colors[frames % 5];
     wl_surface_attach(surface, b->buffer, 0, 0);
     wl_surface_damage_buffer(surface, 0, 0, WIDTH, HEIGHT);
-    wl_callback_add_listener(wl_surface_frame(surface), &frame_listener, NULL);
+    if (fifo) {
+        wp_fifo_v1_set_barrier(fifo);
+        wp_fifo_v1_wait_barrier(fifo);
+    } else {
+        wl_callback_add_listener(wl_surface_frame(surface), &frame_listener, NULL);
+        awaiting = true;
+    }
     wl_surface_commit(surface);
-    b->busy  = true;
-    awaiting = true;
+    b->busy = true;
     say("frame %d", ++frames);
     if (frames == 1)
         say("ready");
@@ -212,8 +225,9 @@ static const struct wl_keyboard_listener keyboard_listener = {
 static struct seat_input seat_input = {.pointer_listener = &pointer_listener, .keyboard_listener = &keyboard_listener};
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        fprintf(stderr, "usage: hyprmasq-swapchain-probe TITLE\n");
+    const bool with_fifo = argc == 3 && !strcmp(argv[2], "fifo");
+    if (argc != 2 && !with_fifo) {
+        fprintf(stderr, "usage: hyprmasq-swapchain-probe TITLE [fifo]\n");
         return 2;
     }
     display = wl_display_connect(NULL);
@@ -224,11 +238,14 @@ int main(int argc, char** argv) {
                                                {.proxy = &wm, .interface = &xdg_wm_base_interface, .version = 1, .listener = &wm_listener},
                                                {.proxy = &seat, .interface = &wl_seat_interface, .version = 1, .listener = &seat_input_listener, .data = &seat_input},
                                                {.proxy = &dmabuf, .interface = &zwp_linux_dmabuf_v1_interface, .version = 3},
+                                               {.proxy = &fifo_manager, .interface = &wp_fifo_manager_v1_interface, .version = 1},
                                                {0}});
     open_card();
     for (int i = 0; i < BUFFERS; ++i)
         make_buffer(&buffers[i]);
-    surface                 = wl_compositor_create_surface(compositor);
+    surface = wl_compositor_create_surface(compositor);
+    if (with_fifo)
+        fifo = wp_fifo_manager_v1_get_fifo(fifo_manager, surface);
     struct xdg_surface* xdg = xdg_wm_base_get_xdg_surface(wm, surface);
     xdg_surface_add_listener(xdg, &surface_listener, NULL);
     struct xdg_toplevel* toplevel = xdg_surface_get_toplevel(xdg);
@@ -236,11 +253,17 @@ int main(int argc, char** argv) {
     xdg_toplevel_set_title(toplevel, argv[1]);
     wl_surface_commit(surface);
 
-    // Frames are drawn here, outside of event handlers, as an app draws in its main loop, between dispatches.
+    // Frames are drawn here, outside of event handlers, as an app draws in its main loop, between dispatches. A frame
+    // that no callback holds back needs no event to go on.
+    const int     signals = signals_new(SIGUSR1, 0);
+    struct pollfd fds[2]  = {[1] = {.fd = signals, .events = POLLIN}};
     for (;;) {
-        struct pollfd fds[1];
-        if (!dispatch_display(display, fds, 1, -1))
+        if (!dispatch_display(display, fds, 2, pending > 0 && !awaiting ? 0 : -1))
             return 1;
+        if (fds[1].revents & POLLIN) {
+            signal_read(signals);
+            pending = FRAMES_BY_SIGNAL;
+        }
         if (pending > 0 && !awaiting) {
             --pending;
             draw();

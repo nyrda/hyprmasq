@@ -8,6 +8,8 @@
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/protocols/types/SurfaceState.hpp>
+#include <hyprland/src/protocols/types/SurfaceStateQueue.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/desktop/view/window/X11Backend.hpp>
 
@@ -73,6 +75,27 @@ namespace hyprmasq {
         visit(window->wlSurface()->resource());
         if (hl::popupHead(window))
             hl::popupHead(window)->breadthfirst([&](SP<Desktop::View::CPopup> p, void*) { visit(p->resource()); }, nullptr);
+    }
+
+    bool awaitsPresent(const CWLSurfaceResource& surface) {
+        return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return (state->lockMask & LOCK_REASON_FIFO) != LOCK_REASON_NONE; });
+    }
+
+    void present(const PHLWINDOW& window, bool all) {
+        if (rendered(window))
+            return;
+        // Listeners may change the tree, so none runs before the walk is over.
+        std::vector<SP<CWLSurfaceResource>> surfaces;
+        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { surfaces.push_back(s); });
+        for (const auto& s : surfaces) {
+            // As CFifoResource::presented(). A commit that is applied next sets it again when it has a barrier.
+            s->m_current.waitingOnPresentation = false;
+            while (awaitsPresent(*s)) {
+                s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
+                if (!all)
+                    break;
+            }
+        }
     }
 
     std::vector<SPopupBox> popupBoxes(const PHLWINDOW& window) {

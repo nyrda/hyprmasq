@@ -177,9 +177,14 @@ namespace hyprmasq {
                 return error(format, eErrorCode::INVALID_ARGUMENTS, "the detail image needs a path of its own");
 
             // Rendering answers the frame callbacks that a hidden window waits for, so this is read before.
-            const bool hungry  = starved(window);
-            const bool late    = outdated(window);
-            auto       pending = startCapture(window, options);
+            const bool hungry = starved(window);
+            const bool late   = outdated(window);
+            // It stands for a present as well, so the image shows the last frame that the window has drawn, which the
+            // commit counter counts. The window can close with it.
+            present(window, true);
+            if (!hl::mapped(window))
+                return windowGone(format, args[0]);
+            auto pending = startCapture(window, options);
             if (!pending)
                 return error(format, pending.error());
             // Read as the window was rendered, so that a wait from this value counts every commit the image lacks.

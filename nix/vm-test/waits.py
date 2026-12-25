@@ -379,6 +379,56 @@ def draws_for_sleeping_sender(name, address):
 
 printing = "sh -c 'while :; do date +%N; sleep 0.02; done'"
 
+with subtest("a hidden app that waits for each of its frames to be presented draws while it is driven, on a still screen"):
+    # Nothing on the user's workspace draws, so the monitor presents nothing, and only hyprmasq lets the probe go on, which
+    # draws with both barriers of wp_fifo_v1 as Vulkan apps do. The colors of its frames, by their number.
+    swap_colors = [(0x22, 0x66, 0xCC), (0xCC, 0x66, 0x22), (0x22, 0xAA, 0x44), (0xAA, 0x22, 0x88), (0x88, 0x88, 0x22)]
+
+    def swap_frames():
+        return int(machine.succeed("grep -c ' frame ' /tmp/hyprmasq-p-fifo.log"))
+
+    def swap_shown(name):
+        path, reply = shot(swapper, name)
+        return pixels(path, (100, 100))[0], reply
+
+    swap_command = "exec hyprmasq-swapchain-probe hm-p-fifo fifo > /tmp/hyprmasq-p-fifo.log 2>&1"
+    swapper = alice(f"{ipc} hyprmasq-launch --workspace hm-p-fifo -- sh -c {shlex.quote(swap_command)}").strip()
+    machine.wait_until_succeeds("grep -q ' ready$' /tmp/hyprmasq-p-fifo.log", timeout=20)
+    # Frames that it draws before it has a socket wait too, and the first wait shows them and counts that as a redraw.
+    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo '")
+    wait_for("the probe held back without a socket", lambda: window_state(swapper)["starved"], timeout=10)
+    swap_path = open_socket(swapper)
+    reply = json.loads(hypr(f"-j hyprmasq wait {swapper} since 0 expect 1000 quiet 200 deadline 4000"))
+    assert reply["ended"] == "quiet" and swap_frames() == 13 and not window_state(swapper)["starved"], (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    for swap_round in range(3):
+        base = window_state(swapper)["commits"]
+        send(swap_path, "keys", "space")
+        reply = json.loads(hypr(f"-j hyprmasq wait {swapper} since {base} expect 1000 quiet 200 deadline 4000"))
+        swap_log = machine.succeed("cat /tmp/hyprmasq-p-fifo.log")
+        assert reply["ended"] == "quiet" and reply["commitsSince"] == 4 and reply["elapsedMs"] < 1000, (reply, swap_log)
+        swap_drawn = 13 + 4 * (swap_round + 1)
+        assert swap_frames() == swap_drawn, (swap_drawn, swap_log)
+        pixel, reply = swap_shown(f"fifo-{swap_round}")
+        assert near(pixel, swap_colors[(swap_drawn - 1) % 5]) and not reply["starved"] and not reply["outdated"], (pixel, swap_drawn, reply)
+    # Once nothing drives it, it is held back again: the first of the frames that it draws on its own shows, and two more
+    # wait with the other buffers. The state says so, and a capture shows the last of them and lets it draw a few more.
+    time.sleep(1.5)
+    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo '")
+    wait_for("the probe held back", lambda: window_state(swapper)["outdated"], timeout=10)
+    time.sleep(1)
+    held = swap_frames()
+    assert swap_drawn < held <= swap_drawn + 3, (swap_drawn, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    pixel, reply = swap_shown("fifo-held")
+    assert near(pixel, swap_colors[(held - 1) % 5]) and reply["outdated"], (pixel, held, reply)
+    time.sleep(1)
+    assert held < swap_frames() <= held + 3, (held, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    reply = json.loads(hypr(f"-j hyprmasq wait {swapper} since {window_state(swapper)['commits']} expect 1000 quiet 200 deadline 4000"))
+    assert reply["ended"] == "quiet" and swap_frames() == swap_drawn + 12, (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    pixel, reply = swap_shown("fifo-end")
+    assert near(pixel, swap_colors[(swap_drawn + 12 - 1) % 5]) and not reply["outdated"], (pixel, reply)
+    dispatch(f'hl.dsp.window.close({{ window = "address:{swapper}" }})')
+    wait_for("hm-p-fifo closed", lambda: client("hm-p-fifo") is None)
+
 with subtest("a hidden window beside the user's focused one of its connection draws while a sender only sleeps"):
     # Such a window can hold no lease, and an act of only a pause sends it no input either.
     spawn("foot --server=/tmp/hyprmasq-p-pause.sock", "p-pause-server")
