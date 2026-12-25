@@ -31,6 +31,12 @@
    "commit": "5e5d8ced9401d961502ceddf35f9e0c187d8a756",
    "hyprland": "0.57.2",
    "note": "As hyprland-0.57-226, without #225."
+  },
+  "hyprland-0.57-226-final": {
+   "path": "../comparison-source-v4-226-final",
+   "commit": "831419cbb071821a50f35c43eb3a3e6dc5ff88d7",
+   "hyprland": "0.57.2",
+   "note": "As hyprland-0.57-226, with act's description and schema asking for expect only when the input opens or closes a window (#225)."
   }
  },
  "harnesses": {
@@ -324,6 +330,46 @@
      ]
     }
    }
+  },
+  "hyprmasq-226-final": {
+   "backend": "hyprmasq",
+   "source": "hyprland-0.57-226-final",
+   "version": "hyprmasq at 831419c (main at #220 with #221 to #226, after v0.5.1) on Hyprland 0.57.2",
+   "sets": {
+    "apps": {
+     "user_reply_tasks": [
+      "forgejo:reacting"
+     ],
+     "tasks": [
+      "form:25",
+      "form:25-no-dropdowns",
+      "form:qt-25",
+      "form:qt-25-no-dropdowns",
+      "files",
+      "inkscape",
+      "thunderbird",
+      "forgejo:reacting"
+     ]
+    },
+    "firefox": {
+     "browser": "firefox",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    },
+    "chromium": {
+     "browser": "chromium",
+     "tasks": [
+      "board:dnd",
+      "board:pointer",
+      "trace:river",
+      "calc"
+     ]
+    }
+   }
   }
  },
  "machines": {
@@ -466,6 +512,20 @@
     "inkscape": 17,
     "thunderbird": 99,
     "trace:river": 37
+   },
+   "hyprmasq-226-final": {
+    "board:dnd": 38,
+    "board:pointer": 38,
+    "calc": 64,
+    "files": 27,
+    "forgejo:reacting": 62,
+    "form:25": 88,
+    "form:25-no-dropdowns": 62,
+    "form:qt-25": 54,
+    "form:qt-25-no-dropdowns": 45,
+    "inkscape": 17,
+    "thunderbird": 99,
+    "trace:river": 37
    }
   }
  },
@@ -573,7 +633,7 @@
    "container": true,
    "reps": 3,
    "results": "comparison-2026-12-v4/hyprmasq-226-five",
-   "about": "As hyprmasq-226, without #225: rounds 1 and 2 (64 runs) on machine E.",
+   "about": "As hyprmasq-226, without #225: rounds 1 and 2 (64 runs) on machine E. Not run, see the amendments.",
    "rounds": [
     1,
     2
@@ -588,6 +648,33 @@
    "reps": 3,
    "results": "comparison-2026-12-v4/hyprmasq-226-five-round-3",
    "about": "Round 3 of hyprmasq-226-five (32 runs) on machine D. Pooled with rounds 1 and 2.",
+   "rounds": [
+    3
+   ]
+  },
+  "hyprmasq-226-final": {
+   "tools": [
+    "hyprmasq-226-final"
+   ],
+   "machine": "machine-e",
+   "container": true,
+   "reps": 3,
+   "results": "comparison-2026-12-v4/hyprmasq-226-final",
+   "about": "hyprmasq with #221 to #226 in their final form, rounds 1 and 2 of all 16 task units with both models (64 runs), on machine E.",
+   "rounds": [
+    1,
+    2
+   ]
+  },
+  "hyprmasq-226-final-round-3": {
+   "tools": [
+    "hyprmasq-226-final"
+   ],
+   "machine": "machine-d-containers",
+   "container": true,
+   "reps": 3,
+   "results": "comparison-2026-12-v4/hyprmasq-226-final-round-3",
+   "about": "Round 3 of hyprmasq-226-final (32 runs) on machine D. Pooled with rounds 1 and 2.",
    "rounds": [
     3
    ]
@@ -641,6 +728,10 @@
   {
    "date": "2026-12-25",
    "what": "After the three rounds of hyprmasq-226 (95 of 96 passed) and before any run of hyprmasq-226-five: Opus was slower than in hyprmasq-216 on the file manager and Inkscape. Side runs outside the series (main at #220, the five pull requests without #225, and all six, 10 runs each, interleaved on machine D) showed no effect on Inkscape, and on the file manager 3.0 s (95 % interval 1.5 to 4.1) and 30 % of cost more with #225 than without it. So the same three rounds are run on the five without #225 (5e5d8ce), by the same rules and on the same machines, on the same day: hyprmasq-226-five and hyprmasq-226-five-round-3. The published rows are those of the series whose code is merged into main, whichever that is, and both series are kept with all their runs."
+  },
+  {
+   "date": "2026-12-25",
+   "what": "After round 3 of hyprmasq-226-five (32 of 32 passed) and before any run of hyprmasq-226-final: #225 now asks an agent for expect only when its input opens or closes a window. In side runs outside the series (Opus 5.6, 10 runs each of the file manager, Forgejo, Thunderbird and Calc, interleaved with the five without #225 on machine D) all 80 runs passed, no batches were split, and Forgejo and Thunderbird took fewer calls. So all six are to be merged in this form (831419c), and the same three rounds are run on it by the same rules, on the same machines and the same day: hyprmasq-226-final and hyprmasq-226-final-round-3. They are the published rows if this code is merged, whatever their results. Rounds 1 and 2 of hyprmasq-226-five are not run, as that code will not be merged alone unless this series shows a regression. The runs of hyprmasq-226 and hyprmasq-226-five-round-3 are kept and not pooled with it."
   }
  ]
 }
