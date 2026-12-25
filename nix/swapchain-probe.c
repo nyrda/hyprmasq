@@ -14,7 +14,8 @@
 //
 // With fifo, it asks for no frame callbacks and gives every commit both barriers of wp_fifo_v1, as Mesa's Vulkan
 // swapchains do in FIFO mode: each frame shows only after the one before was presented, and only the wait for a released
-// buffer holds the probe back. A SIGUSR1 then draws 12 frames, as an app that draws on its own.
+// buffer holds the probe back. A SIGUSR1 then draws 12 frames, as an app that draws on its own,
+// and a SIGUSR2 one.
 //
 // It logs after a CLOCK_MONOTONIC timestamp in milliseconds: "ready" once it committed its first frame, "ping" for each
 // ping it answers, "frame N" for each frame it commits, and "waited MS" after it waited MS milliseconds for a buffer.
@@ -255,15 +256,13 @@ int main(int argc, char** argv) {
 
     // Frames are drawn here, outside of event handlers, as an app draws in its main loop, between dispatches. A frame
     // that no callback holds back needs no event to go on.
-    const int     signals = signals_new(SIGUSR1, 0);
+    const int     signals = signals_new(SIGUSR1, SIGUSR2, 0);
     struct pollfd fds[2]  = {[1] = {.fd = signals, .events = POLLIN}};
     for (;;) {
         if (!dispatch_display(display, fds, 2, pending > 0 && !awaiting ? 0 : -1))
             return 1;
-        if (fds[1].revents & POLLIN) {
-            signal_read(signals);
-            pending = FRAMES_BY_SIGNAL;
-        }
+        if (fds[1].revents & POLLIN)
+            pending = signal_read(signals) == SIGUSR1 ? FRAMES_BY_SIGNAL : 1;
         if (pending > 0 && !awaiting) {
             --pending;
             draw();

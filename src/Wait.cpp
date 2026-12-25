@@ -1,6 +1,7 @@
 #include "Wait.hpp"
 #include "Eis.hpp"
 #include "Hyprland.hpp"
+#include "PrivateAccess.hpp"
 #include "Suspension.hpp"
 
 #include <hyprland/src/Compositor.hpp>
@@ -760,7 +761,10 @@ namespace hyprmasq::wait {
     CContentWatch::CContentWatch(const PHLWINDOW& window) : m_window(window), m_queue(queueFor(window)) {
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
             m_surfaces[s.get()] = watch(s);
-            m_heldBefore        = m_heldBefore || awaitsPresent(*s);
+            for (const auto& state : statesOf(s->m_stateQueue)) {
+                if (awaitsPresent(*state))
+                    m_heldBefore.emplace_back(state);
+            }
         });
         // Hyprland pings every app too, and the signal does not tell whose ping was answered. The answer to one of
         // Hyprland's that comes after ask() shows as well that the app is back in its event loop.
@@ -984,11 +988,11 @@ namespace hyprmasq::wait {
             paced  = paced || s->m_current.waitingOnPresentation;
             s->frame(now);
         });
-        // Nothing has counted the commits that waited as this watch began, and the window shows them only now, which a wait
-        // for a starved window takes for its redraw.
-        if (std::exchange(m_heldBefore, false) && held)
+        // Nothing has counted the commits that waited as this watch began. The window shows those that still wait only now,
+        // which a wait for a starved window takes for its redraw.
+        if (std::ranges::any_of(std::exchange(m_heldBefore, {}), [](const auto& state) { return state && awaitsPresent(*state); }))
             count();
-        m_fed = m_fed || called || held;
+        m_fed = m_fed || called || held || paced;
         if (held || paced)
             presentLater();
     }

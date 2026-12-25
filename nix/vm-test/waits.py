@@ -426,6 +426,29 @@ with subtest("a hidden app that waits for each of its frames to be presented dra
     assert reply["ended"] == "quiet" and swap_frames() == swap_drawn + 12, (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
     pixel, reply = swap_shown("fifo-end")
     assert near(pixel, swap_colors[(swap_drawn + 12 - 1) % 5]) and not reply["outdated"], (pixel, reply)
+    # A capture, not a wait, shows the frames that waited as this socket opens. The counter then has each later frame once.
+    assert hypr(f"hyprmasq eis close {swapper}") == "ok"
+    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo '")
+    wait_for("the probe held back without a socket again", lambda: window_state(swapper)["starved"], timeout=10)
+    time.sleep(1)
+    open_socket(swapper)
+    swap_opened = swap_frames()
+    swap_shown("fifo-reopened")
+    time.sleep(1)
+    assert swap_opened < swap_frames() <= swap_opened + 3, (swap_opened, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    reply = json.loads(hypr(f"-j hyprmasq wait {swapper} since {window_state(swapper)['commits']} expect 1000 quiet 200 deadline 4000"))
+    assert reply["ended"] == "quiet" and swap_frames() == swap_drawn + 24, (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    assert window_state(swapper)["commits"] == swap_frames() - swap_opened, (window_state(swapper), swap_opened, machine.succeed("cat /tmp/hyprmasq-p-fifo.log"))
+    # A wait that finds a single frame, which nothing held back, stands for its present all the same. So what the probe
+    # draws on its own afterwards makes it outdated, not starved.
+    assert hypr(f"hyprmasq eis close {swapper}") == "ok"
+    machine.succeed("pkill -USR2 -f '^hyprmasq-swapchain-probe hm-p-fifo '")
+    wait_for("one more frame", lambda: swap_frames() == swap_drawn + 25, timeout=10)
+    open_socket(swapper)
+    hypr(f"-j hyprmasq wait {swapper} since 0 expect 100 quiet 100 deadline 1000")
+    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo '")
+    wait_for("the probe held back after a single frame", lambda: window_state(swapper)["outdated"] or window_state(swapper)["starved"], timeout=10)
+    assert not window_state(swapper)["starved"], window_state(swapper)
     dispatch(f'hl.dsp.window.close({{ window = "address:{swapper}" }})')
     wait_for("hm-p-fifo closed", lambda: client("hm-p-fifo") is None)
 

@@ -77,8 +77,12 @@ namespace hyprmasq {
             hl::popupHead(window)->breadthfirst([&](SP<Desktop::View::CPopup> p, void*) { visit(p->resource()); }, nullptr);
     }
 
+    bool awaitsPresent(const SSurfaceState& commit) {
+        return (commit.lockMask & LOCK_REASON_FIFO) != LOCK_REASON_NONE;
+    }
+
     bool awaitsPresent(const CWLSurfaceResource& surface) {
-        return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return (state->lockMask & LOCK_REASON_FIFO) != LOCK_REASON_NONE; });
+        return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return awaitsPresent(*state); });
     }
 
     void present(const PHLWINDOW& window, bool all) {
@@ -90,11 +94,10 @@ namespace hyprmasq {
         for (const auto& s : surfaces) {
             // As CFifoResource::presented(). A commit that is applied next sets it again when it has a barrier.
             s->m_current.waitingOnPresentation = false;
-            while (awaitsPresent(*s)) {
+            s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
+            const auto& waiting = statesOf(s->m_stateQueue);
+            while (all && !waiting.empty() && awaitsPresent(*waiting.front()))
                 s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
-                if (!all)
-                    break;
-            }
         }
     }
 

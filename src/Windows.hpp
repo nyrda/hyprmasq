@@ -9,6 +9,7 @@
 #include <vector>
 
 class CWLSurfaceResource;
+struct SSurfaceState;
 struct wl_client;
 
 namespace hyprmasq {
@@ -40,15 +41,16 @@ namespace hyprmasq {
     // Calls fn for the window's surface, its subsurfaces and its popups with their subsurfaces.
     void forEachSurface(const PHLWINDOW& window, const std::function<void(SP<CWLSurfaceResource>)>& fn);
 
-    // True while a commit of the surface waits for a monitor to present the one before it, as an app asks for with
-    // wp_fifo_v1. Mesa's Vulkan swapchains do for each frame in FIFO mode. Hyprland applies it at the next present of a
-    // monitor that the surface is on. A monitor whose picture does not change presents nothing, and a hidden window's
+    // True while the commit, or one of the surface's, waits for a monitor to present the one before it, as an app asks for
+    // with wp_fifo_v1. Mesa's Vulkan swapchains do for each frame in FIFO mode. Hyprland applies it at the next present of
+    // a monitor that the surface is on. A monitor whose picture does not change presents nothing, and a hidden window's
     // commits do not change it, so there the app waits until something else on it draws. Main thread only.
+    bool awaitsPresent(const SSurfaceState& commit);
     bool awaitsPresent(const CWLSurfaceResource& surface);
     // Does for the surfaces of a window that is not rendered what a monitor's present does for those on it: applies the
-    // oldest commit of each that waits for one, or all of them, once their buffers are ready. A commit that is applied
-    // runs Hyprland's listeners, which unmap the window when its buffer cannot be read, and that closes its socket. So
-    // nothing of the window or its session is safe to use afterwards without a new look at it. Main thread only.
+    // oldest commit of each that waits for one, or all of them up to the first whose buffer is not ready. A commit that is
+    // applied runs Hyprland's listeners, which unmap the window when its buffer cannot be read, and that closes its socket.
+    // So nothing of the window or its session is safe to use afterwards without a new look at it. Main thread only.
     void present(const PHLWINDOW& window, bool all);
 
     // A mapped popup of a Wayland window, as the renderer draws it: the box of its surfaces with a buffer, in window-local

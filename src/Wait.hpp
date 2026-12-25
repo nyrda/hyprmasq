@@ -112,7 +112,8 @@ namespace hyprmasq::wait {
         // 16 ms however many callers ask. A commit that waits for a present is applied once the events at hand are
         // handled, see hyprmasq::present, so that the window never closes under the caller.
         void sendFrames();
-        // True once sendFrames has answered a frame callback, or applied a commit, that the window waited for.
+        // True once sendFrames has answered a frame callback that the window waited for, or stood for a present that it or
+        // its next commit waited for.
         bool fed() const {
             return m_fed;
         }
@@ -183,7 +184,7 @@ namespace hyprmasq::wait {
         wl_event_source*                        m_present    = nullptr;
         Time::steady_tp                         m_lastFrames = {};
         bool                                    m_fed        = false;
-        bool                                    m_heldBefore = false; // a commit waited for a present as this began
+        std::vector<WP<SSurfaceState>>          m_heldBefore; // the commits that waited for a present as this began
         CHyprSignalListener                     m_pong;
         std::optional<Time::steady_tp>          m_asked; // the first ask() that the app has not answered
         std::shared_ptr<SAppQueue>              m_queue;
