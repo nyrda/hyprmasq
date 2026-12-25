@@ -651,6 +651,11 @@ namespace hyprmasq::wait {
     }
 
     namespace {
+        // True for a commit that draws, unlike one that only sets something, such as an input region or a barrier.
+        bool draws(const SSurfaceState& commit) {
+            return commit.updated.bits.buffer || commit.updated.bits.damage;
+        }
+
         // The answers that the queue asks for when it is made, and the ms between them.
         constexpr int FIRST_ANSWERS = 5, LEARN_EVERY = 10;
         // So many turns in a row that take about as long make a pace, or change it. An app that loads something or stalls
@@ -762,7 +767,7 @@ namespace hyprmasq::wait {
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
             m_surfaces[s.get()] = watch(s);
             for (const auto& state : statesOf(s->m_stateQueue)) {
-                if (awaitsPresent(*state))
+                if (awaitsPresent(*state) && draws(*state))
                     m_heldBefore.emplace_back(state);
             }
         });
@@ -913,7 +918,7 @@ namespace hyprmasq::wait {
         listeners.push_back(s->m_events.stateCommit.listen([this, surface = WP<CWLSurfaceResource>(s)](WP<SSurfaceState> state) {
             // The state queue owns its states through unique pointers, which cannot be locked.
             const auto* st = state.get();
-            if (st && (st->updated.bits.buffer || st->updated.bits.damage))
+            if (st && draws(*st))
                 count(1, damageBoxes(surface.lock(), *st));
         }));
         // A null buffer, which unmaps the surface, is applied at once without a queued state.

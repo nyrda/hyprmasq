@@ -94,8 +94,9 @@ namespace hyprmasq {
         for (const auto& s : surfaces) {
             // As CFifoResource::presented(). A commit that is applied next sets it again when it has a barrier.
             s->m_current.waitingOnPresentation = false;
-            s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
-            const auto& waiting = statesOf(s->m_stateQueue);
+            const auto& waiting                = statesOf(s->m_stateQueue);
+            if (!all)
+                s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
             while (all && !waiting.empty() && awaitsPresent(*waiting.front()))
                 s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
         }
