@@ -94,3 +94,22 @@ func (s *Server) settleKeys(ctx context.Context, pid int, st hypr.State, step in
 	case <-ctx.Done():
 	}
 }
+
+// pressCheckMs is how long after the motion to a click's point the window's popups are read again, right before the press.
+// The sender leaves 50 ms there. With the 10 more, an app that opens a menu 100 ms after the click before, from a timer
+// of that common length, has opened it by then.
+const pressCheckMs = 60
+
+// checkPresses puts a sync between the motion and the press of each click that comes after a sync, for an app whose
+// wait at that sync can end while it still draws, see answeredEarly: the press would otherwise close a menu that opens
+// after that wait.
+func checkPresses(steps []inputStep) []inputStep {
+	var out []inputStep
+	for i, step := range steps {
+		if i > 1 && step.Argv[0] == "click" && steps[i-1].Argv[0] == "move" && steps[i-2].Argv[0] == "sync" {
+			out = append(out, inputStep{Batch: step.Batch, Argv: []string{"sync", "0", strconv.Itoa(answerMaxMs)}, checksPress: true})
+		}
+		out = append(out, step)
+	}
+	return out
+}

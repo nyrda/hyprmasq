@@ -170,12 +170,17 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 	inputBy, _ := sendCtx.Deadline()
 	left := time.Until(inputBy)
 	steps = s.keysSooner(r.pid, st, steps)
+	// With the user's focus on the app's connection, no wait ends early, see the plugin's SAppQueue.
+	if st.Capabilities.Answered && !st.Capabilities.Shared && s.takesKeysInOrder(r.pid, st.XWayland) {
+		steps = checkPresses(steps)
+	}
 	base := currentBaseline(st)
 	last := r.lastInput()
+	wentOn := false   // the last wait ended before the window was quiet, see answeredEarly
 	held := -1        // the sync where the batch stopped for a popup that its press would only close
 	var pasted uint64 // the serial of the text of the last paste
 	var unread []int
-	answer := func(step int) (string, bool) {
+	decide := func(step int) (string, bool) {
 		if step < 0 || step >= len(steps) || steps[step].Argv[0] != "sync" {
 			return "", true
 		}
@@ -202,7 +207,15 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		if press {
 			most -= popupCheckMs * time.Millisecond
 		}
-		base = s.answerClick(runCtx, r.window, base, steps[step+1:], inputBy, most)
+		early := endsEarly(steps, step, x, y)
+		if early != nil && (st.Capabilities.Shared || !s.takesKeysInOrder(r.pid, st.XWayland)) {
+			early = nil
+		}
+		if steps[step].checksPress && early != nil && !wentOn {
+			// The wait before the motion went on for longer than 50 ms, so the 10 ms more, see pressCheckMs, are over.
+			early.ms = actionGapMs
+		}
+		base, wentOn = s.answerClick(runCtx, r.window, base, steps[step+1:], inputBy, most, early)
 		s.settleKeys(runCtx, r.pid, st, steps[step], since)
 		if steps[step].Batch == last {
 			out.lastBase = s.baseAtSend(runCtx, r, steps[step], since, base)
@@ -230,6 +243,12 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 			}
 		}
 		return "", true
+	}
+	// A call that ended while act waited lets nothing more out: the sender could read the answer before the signal that
+	// stops it, and the next step may be a press.
+	answer := func(step int) (string, bool) {
+		word, goOn := decide(step)
+		return word, goOn && runCtx.Err() == nil
 	}
 	r.rec.inputStarted(time.Now(), steps)
 	var reply senderReply
@@ -338,15 +357,21 @@ const popupCheckMs = 100
 const heldPressReason = "the window had a popup open, such as a menu or a dropdown's list, and the press lay outside it, where it would only close the popup"
 
 // pressAfter is the point in window-local logical pixels where the action after the sync at step presses a button: the
-// motion of a click or of a look that holds a button, or the first point of a path with a button.
+// motion of a click or of a look that holds a button, which a sync of checkPresses comes after, or the first point of a
+// path with a button.
 func pressAfter(steps []inputStep, step int) (x, y float64, ok bool) {
 	if step+1 >= len(steps) {
 		return 0, 0, false
 	}
 	// move X Y, then click, or path N X1 Y1 … XN YN BUTTON MODS.
-	next, first := steps[step+1].Argv, 1
+	next, first, press := steps[step+1].Argv, 1, step+2
+	if steps[step].checksPress {
+		next, press = steps[step-1].Argv, step+1
+	} else if press < len(steps) && steps[press].checksPress {
+		press++
+	}
 	switch {
-	case next[0] == "move" && step+2 < len(steps) && (steps[step+2].Argv[0] == "click" || steps[step+2].Argv[0] == "look") && steps[step+2].Batch == steps[step+1].Batch:
+	case next[0] == "move" && press < len(steps) && (steps[press].Argv[0] == "click" || steps[press].Argv[0] == "look") && steps[press].Batch == steps[press-1].Batch:
 	case next[0] == "path" && next[len(next)-2] != "none":
 		first = 2
 	default:
@@ -385,22 +410,71 @@ func pausesFrom(steps []inputStep, reply senderReply) int {
 	return next
 }
 
+// answeredEarly lets the wait for a window's answer end before the window is quiet, once its app has handled the input,
+// which GTK 4 and Qt apps tell by their answers to pings: a control that fades from one state to the next redraws for
+// up to 400 ms, which nothing that follows has to wait for. The wait still takes the gap that the sender keeps after the
+// input anyway, ms, in which a menu that opens from an idle callback and the first frame of a new layout come. at is
+// where the next action presses: once the window has drawn there, as when a row slides in above it, the wait goes on
+// until the window is quiet, so that the press finds the layout at rest.
+//
+// Between the motion to a click's point and its press, pointer is that point: the control there answers the pointer, and
+// the wait goes on only when what it draws moves.
+type answeredEarly struct {
+	ms          int
+	at, pointer *[2]float64
+}
+
+// endsEarly is how the wait at the sync at step may end early, or nil when it may not: before keys or text, which the app
+// takes after the input before them, and before a click whose press waits at a sync of its own, see checkPresses, at x,y
+// in window-local logical pixels. Nothing looks at the window again before another press, or before what follows a pause
+// or a motion.
+func endsEarly(steps []inputStep, step int, x, y float64) *answeredEarly {
+	if steps[step].checksPress {
+		return &answeredEarly{ms: pressCheckMs, pointer: &[2]float64{x, y}}
+	}
+	if step+1 >= len(steps) {
+		return nil
+	}
+	switch next := steps[step+1]; next.Argv[0] {
+	case "text", "keys", "hold":
+		return &answeredEarly{ms: actionGapMs}
+	case "sync":
+		// That of a paste, whose key follows.
+		if next.PasteText != nil {
+			return &answeredEarly{ms: actionGapMs}
+		}
+	case "move":
+		if step+2 < len(steps) && steps[step+2].checksPress {
+			return &answeredEarly{ms: actionGapMs, at: &[2]float64{x, y}}
+		}
+	}
+	return nil
+}
+
 // answerClick waits for the window to answer a click, or keys before a click, while the sender waits at the sync after
 // them: with the plugin's wait for a change since base, at most answerExpectMs, then for answerQuietMs of quiet, within
-// most, and early enough that the rest of the batch still fits before inputBy. It returns the baseline for the next
-// sync, the counter when the wait ended. A wait that fails leaves the sender to go on after its sync's least time.
-func (s *Server) answerClick(ctx context.Context, window string, base baseline, rest []inputStep, inputBy time.Time, most time.Duration) baseline {
+// most, and early enough that the rest of the batch still fits before inputBy. early, unless it is nil, lets it end
+// before that, which it then tells. It returns the baseline for the next sync, the counter when the wait ended. A wait
+// that fails leaves the sender to go on after its sync's least time.
+func (s *Server) answerClick(ctx context.Context, window string, base baseline, rest []inputStep, inputBy time.Time, most time.Duration, early *answeredEarly) (baseline, bool) {
 	limit := min(most, time.Until(inputBy)-sendTime(rest)).Milliseconds()
 	if limit < 1 || ctx.Err() != nil {
-		return base.unsettled()
+		return base.unsettled(), false
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(limit)*time.Millisecond)
 	defer cancel()
-	reply, err := s.wait(ctx, window, hypr.WaitArgs{Since: base.commits, ExpectMs: int(min(answerExpectMs, limit)), QuietMs: answerQuietMs, DeadlineMs: int(limit), ID: s.waitID()})
-	if err != nil || (base.socket != "" && deref(reply.SocketID) != base.socket) {
-		return base.unsettled()
+	args := hypr.WaitArgs{Since: base.commits, ExpectMs: int(min(answerExpectMs, limit)), QuietMs: answerQuietMs, DeadlineMs: int(limit), ID: s.waitID()}
+	if early != nil {
+		args.AnsweredMs, args.At, args.Pointer = early.ms, early.at, early.pointer
 	}
-	return baseline{commits: reply.Commits, socket: base.socket, settled: reply.Ended == "quiet"}
+	reply, err := s.wait(ctx, window, args)
+	if err != nil || (base.socket != "" && deref(reply.SocketID) != base.socket) {
+		return base.unsettled(), false
+	}
+	answered := reply.Ended == "answered"
+	// Between a motion and its press, the window has drawn no more than an answer to the pointer since the wait before.
+	settled := reply.Ended == "quiet" || answered && early != nil && early.pointer != nil && base.settled
+	return baseline{commits: reply.Commits, socket: base.socket, settled: settled}, answered
 }
 
 // watchGeometry stops the sender when the window is resized or replaced while the batch runs, since the coordinates

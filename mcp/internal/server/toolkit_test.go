@@ -1,11 +1,15 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
 )
 
 // mapsOf is what /proc/<pid>/maps holds of a process that mapped the files.
@@ -102,5 +106,174 @@ func TestKeysAfterAClickGoSoonerInAToolkitThatTakesThemInOrder(t *testing.T) {
 				t.Errorf("the keys went %v after the click", took)
 			}
 		})
+	}
+}
+
+// The wait after a click of a GTK 4 or Qt app may end once the app has handled the input, unless the window drew where the
+// next action presses. The popups are then read again between the motion to that point and the press, so a menu that
+// opens meanwhile is not closed by it. Other apps, and a plugin without such waits, keep the wait for quiet alone.
+func TestAClickFollowsOnceTheAppHasHandledTheOneBefore(t *testing.T) {
+	const gtk = "/usr/lib/libgtk-4.so.1"
+	first, second, menu := " answered 50 at 100,80", " answered 60 pointer 100,80", []hypr.Popup{{Y: 20, Width: 30, Height: 30, Grab: true}}
+	for _, c := range []struct {
+		name    string
+		file    string
+		answers bool
+		// The popup that opens during the last wait before the press.
+		popups []hypr.Popup
+		// How the waits before the press end their requests, and what is delivered.
+		waits []string
+		done  float64
+		// The user's focus is on the window's connection, and the window goes quiet before its app has proven anything.
+		shared, quiet bool
+	}{
+		{"GTK 4", gtk, true, nil, []string{first, second}, 2, false, false},
+		{"GTK 4 that goes quiet first", gtk, true, menu, []string{first, " answered 50 pointer 100,80"}, 1, false, true},
+		{"GTK 4 beside the user", gtk, true, nil, []string{""}, 2, true, false},
+		{"GTK 4 with a menu that opens late", gtk, true, menu, []string{first, second}, 1, false, false},
+		{"GTK 4 and an older plugin", gtk, false, nil, []string{""}, 2, false, false},
+		{"a browser", "/opt/brave/resources.pak", true, nil, []string{""}, 2, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) {
+				w.Socket, w.Commits = true, 10
+				w.Caps = hypr.Capabilities{Lease: true, Hold: true, PrivateDnD: true, Keyboard: "yes", Answered: c.answers, Shared: c.shared}
+			})
+			waited := 0
+			e.fake.with(func() {
+				e.fake.maps[4242] = func() string { return mapsOf(c.file) }
+				e.fake.onWait = func(w *fakeWindow, args map[string]string, cancel <-chan struct{}) string {
+					var reply string
+					e.fake.with(func() {
+						if waited++; waited == len(c.waits) {
+							w.Popups = c.popups
+						}
+						reply = quietReply(w)
+						if args["answered"] != "" && !c.quiet {
+							reply = strings.Replace(reply, `"ended":"quiet"`, `"ended":"answered"`, 1)
+						}
+						w.Commits += 3
+					})
+					return reply
+				}
+			})
+			e.screenshot(`{"window":"0xa1"}`)
+			res := e.act(`{"window":"0xa1","shot":"s1","actions":[{"action":"click","x":20,"y":20},{"action":"click","x":200,"y":160}]}`)
+			if res.IsError {
+				t.Fatal(text(res))
+			}
+			if got, _ := get(t, res, "actions").(map[string]any); got["done"] != c.done {
+				t.Errorf("actions %v", got)
+			}
+			steps := " move 100 80 click left 1 -"
+			if c.file == gtk && c.answers && !c.shared {
+				steps = " move 100 80 sync 0 1000 click left 1 -"
+			}
+			if got := e.inputs(); len(got) != 1 || !strings.HasSuffix(strings.Join(got[0], " "), " sync 0 1000"+steps) {
+				t.Errorf("inputs %q", got)
+			}
+			waits := e.fake.requestsMatching("j/hyprmasq wait")
+			if len(waits) != len(c.waits)+1 {
+				t.Fatalf("waits %q", waits)
+			}
+			for i, want := range c.waits {
+				_, rest, _ := strings.Cut(waits[i], " id ")
+				if _, got, _ := strings.Cut(rest, " "); strings.TrimSpace(got) != strings.TrimSpace(want) {
+					t.Errorf("wait %d: %q, want it to end in %q", i, waits[i], want)
+				}
+			}
+		})
+	}
+}
+
+// Only what looks at the window again before it presses, or what the app takes after the click anyway, may follow a click
+// whose wait ended early.
+func TestEndsEarly(t *testing.T) {
+	sh := &shot{Scale: 1, Width: 640, Height: 400}
+	click := action{Kind: "click", Button: "left", Count: 1, X: 10, Y: 20}
+	for _, c := range []struct {
+		name string
+		next []action
+		ends bool
+	}{
+		{"a click", []action{click}, true},
+		{"text", []action{{Kind: "type", Text: "a"}}, true},
+		{"a pause and a click", []action{{Kind: "pause", Ms: 100}, click}, false},
+		{"a motion and a click", []action{{Kind: "move", X: 5, Y: 5}, click}, false},
+	} {
+		steps := checkPresses(translateBatch(append([]action{click}, c.next...), sh))
+		step := slices.IndexFunc(steps, func(s inputStep) bool { return s.Argv[0] == "sync" })
+		x, y, _ := pressAfter(steps, step)
+		if got := endsEarly(steps, step, x, y); (got != nil) != c.ends {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	path := []inputStep{{Argv: []string{"sync", "0", "1000"}}, {Argv: []string{"path", "2", "3", "4", "5", "6", "left", "-"}}}
+	if got := endsEarly(path, 0, 3, 4); got != nil {
+		t.Errorf("a path that presses: %v", got)
+	}
+}
+
+// A call that ends while act waits at the sync before a press gives the sender no answer, which it could read before the
+// signal that stops it.
+func TestACancelAtTheSyncBeforeAPressLetsNoPressOut(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) {
+		w.Socket, w.Commits = true, 10
+		w.Caps = hypr.Capabilities{Lease: true, Hold: true, PrivateDnD: true, Keyboard: "yes", Answered: true}
+	})
+	t.Setenv("FAKE_INPUT_MODE", "slowterm")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	waited := 0
+	e.fake.with(func() {
+		e.fake.maps[4242] = func() string { return mapsOf("/usr/lib/libgtk-4.so.1") }
+		e.fake.onWait = func(w *fakeWindow, args map[string]string, cancelled <-chan struct{}) string {
+			var reply string
+			e.fake.with(func() {
+				waited++
+				reply = strings.Replace(quietReply(w), `"ended":"quiet"`, `"ended":"answered"`, 1)
+				w.Commits += 3
+			})
+			if waited == 2 {
+				cancel()
+				<-cancelled
+			}
+			return reply
+		}
+	})
+	e.screenshot(`{"window":"0xa1"}`)
+	callTool(e.server, ctx, actOn, `{"window":"0xa1","shot":"s1","actions":[{"action":"click","x":20,"y":20},{"action":"click","x":200,"y":160}]}`)
+	if !e.waitFor(func() bool { return e.senderLogged("exit") }) {
+		t.Fatal("the sender did not end")
+	}
+	for _, r := range readInputLog(t, e.inputLog) {
+		if strings.HasPrefix(r.Event, "answered 4") || strings.HasPrefix(r.Event, "answered late") {
+			t.Errorf("the sender got %q", r.Event)
+		}
+	}
+	if !e.senderLogged("sync 4") {
+		t.Error("the sender did not reach the sync before the press")
+	}
+}
+
+// Keys after a click beside the user's focus wait for the window to be quiet too, which the plugin cannot shorten there.
+func TestKeysBesideTheUserAskForNoEarlyEnd(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		e := newTestEnv(t)
+		e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) {
+			w.Socket, w.Commits = true, 10
+			w.Caps = hypr.Capabilities{Lease: true, Hold: true, PrivateDnD: true, Keyboard: "yes", Answered: true, Shared: shared}
+		})
+		e.fake.with(func() { e.fake.maps[4242] = func() string { return mapsOf("/usr/lib/libgtk-4.so.1") } })
+		e.screenshot(`{"window":"0xa1"}`)
+		if res := e.act(`{"window":"0xa1","shot":"s1","actions":` + menuBatch + `}`); res.IsError {
+			t.Fatal(text(res))
+		}
+		waits := e.fake.requestsMatching("j/hyprmasq wait")
+		if len(waits) != 2 || strings.Contains(waits[0], " answered 50") == shared {
+			t.Errorf("shared %v: waits %q", shared, waits)
+		}
 	}
 }

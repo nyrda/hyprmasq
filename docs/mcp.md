@@ -122,7 +122,9 @@ One `act` call:
    nothing, and returns a fresh shot to read coordinates from.
 3. **Sends the input** through `hyprmasq-input`.
    After a click, or a path with a button, that more actions follow, it waits
-   for the window to answer, up to 150 ms for a redraw and then for 60 ms without one, before sending the rest. Keys
+   for the window to answer, up to 150 ms for a redraw and then for 60 ms without one, before sending the rest. In
+   GTK 4 and Qt apps on Wayland it goes on as soon as the app [has handled the
+   click](#clicks-that-follow-each-other). Keys
    after a click start [at least 300 ms after it](#keys-after-a-click), except in
    GTK 4 and Qt apps on Wayland. A click or a path with a button that comes after keys
    or text waits for the window's answer to them too. When the window then has
@@ -754,6 +756,25 @@ and a half past its deadline while the plugin reads its text. A copy that `act`
 could not read, as when the plugin did not answer in that time, comes with the
 next `act` on the window, and so does the copy of a call that was cancelled. An X11 app's copy stays in its X server and is
 not reported.
+
+### Clicks that follow each other
+
+A checkbox, a slider or a text field of a GTK 4 app fades from one state to the next for 100 to 400 ms after a
+click. The next action does not need the end of that. So in a GTK 4 or Qt app on Wayland that has loaded no browser engine,
+`act` goes on 50 ms after a click, or after keys that a click follows, once the app's answers to pings show that it
+has [handled the input](automation.md#waiting). It still waits for the window to be quiet:
+
+- when the window has drawn where the next click presses, as when a row opens above it and moves it down, or when it is the same control again,
+- when a menu or list that the app asked for has not drawn yet,
+- while the app does not answer, as one that is busy with the click, for up to a second,
+- before a pause, a motion, a scroll, a path or a look, before which nothing looks at the window again,
+- when you have your keyboard or pointer in a window of the same app.
+
+Right before the press, 60 ms after the pointer got there, `act` looks again: a menu that the app opened from a timer
+after the click is found as well, see [below](#a-press-outside-an-open-popup), and a layout that began to move under the
+pointer comes to rest first.
+
+The wait at the end of the batch, before the shot, is the same for every app.
 
 ### A press outside an open popup
 

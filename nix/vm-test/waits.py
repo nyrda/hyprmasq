@@ -63,9 +63,10 @@ with subtest("plugin version and window state"):
     # Only windows of Hyprland's XWayland have what decides how Hyprland's close dispatcher closes them.
     assert reply["x11"] is None and "\nx11: none\n" in hypr(f"hyprmasq state {stated}"), reply
     assert reply["resizing"] is False, reply
+    assert " answered=true " in hypr(f"hyprmasq state {stated}"), hypr(f"hyprmasq state {stated}")
     assert reply["scale"] == 1 and reply["socket"] is None and reply["commits"] is None and reply["lease"] is None, reply
     # A hidden window on a connection of its own, while another app has the real focus.
-    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True, "holdBusy": True, "answers": True,
+    assert reply["capabilities"] == {"lease": True, "hold": True, "dnd": False, "privateDnd": True, "paste": True, "keyboard": "yes", "relative": True, "holdBusy": True, "answers": True, "answered": True,
                                      "shared": False, "holdBlocked": None}, reply
     # Its app has asked for no pointer lock, and without a socket nothing counts its locks.
     assert reply["pointer"] == {"lock": None, "locks": None} and hypr(f"hyprmasq state {stated}").endswith("\npointer: lock=none locks=none"), reply
@@ -97,9 +98,14 @@ with subtest("errors carry stable codes"):
         (f"wait {stated} since 0 expect 0", "invalid_arguments"),
         (f"wait {stated} since 0 quiet", "invalid_arguments"),
         (f"wait {stated} since 0 answers 0", "invalid_arguments"),
+        (f"wait {stated} since 0 answers 1 answered 50", "invalid_arguments"),
         (f"wait {stated} since 0 since 0", "invalid_arguments"),
         (f"wait {stated} since 0 later 5", "invalid_arguments"),
         (f"wait {stated} since 0 ignore spinners", "invalid_arguments"),
+        (f"wait {stated} since 0 answered 0", "invalid_arguments"),
+        (f"wait {stated} since 0 answered 50 at 1", "invalid_arguments"),
+        (f"wait {stated} since 0 answered 50 at nan,1", "invalid_arguments"),
+        (f"wait {stated} since 0 answered 50 pointer 1,inf", "invalid_arguments"),
         # The counter never falls, so a baseline above it is from another counter.
         (f"wait {stated} since 1000000000", "invalid_arguments"),
         (f"wait {green} since 0", "no_socket"),
@@ -279,6 +285,9 @@ with subtest("a wait for answers ends once the app has answered that many pings"
     open_socket(answering)
     reply = wait_since(answering, "since 0 answers 100 deadline 2000")
     assert reply["ended"] == "answered" and reply["elapsedMs"] < 500, reply
+    # The answer itself ends the wait, not the plugin's next look 16 ms later. The best of ten leaves a slow machine room.
+    quickest = min(wait_since(answering, "since 0 answers 1 deadline 2000")["elapsedMs"] for _ in range(10))
+    assert quickest < 10, quickest
     answering_pid = client("hm-p-answering")["pid"]
     machine.succeed(f"kill -STOP {answering_pid}")
     reply = wait_since(answering, "since 0 answers 1 deadline 400")

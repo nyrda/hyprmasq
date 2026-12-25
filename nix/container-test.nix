@@ -18,7 +18,7 @@ let
     windows = [ "new-windows" "anr" "recording" "qt-popups" "long-text" ];
     drag = [ "active-window" "drag" "compositor-log" "xwayland" "hooks" ];
     waits = [ "waits" "suspended" "unload" "shots" "x11-menus" ];
-    focus = [ "launch" "shared-focus" "selections" "settle" "key-pace" "leases" ];
+    focus = [ "launch" "shared-focus" "selections" "settle" "clicks" "key-pace" "leases" ];
   };
   allAreas = map (area: area.name) (builtins.fromJSON (builtins.readFile ./vm-test/areas.json));
   grouped = lib.concatLists (lib.attrValues groups);

@@ -3,6 +3,7 @@
 #include "Eis.hpp"
 #include "Hooks.hpp"
 #include "Suspension.hpp"
+#include "Wait.hpp"
 #include <hyprland/src/helpers/math/Math.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
 #include <hyprland/src/helpers/signal/Signal.hpp>
@@ -136,6 +137,9 @@ namespace hyprmasq::input {
         ~SSession();
         void clearDevice(eis_device*& d);
         void clearClient();
+        // Counts input events that the window's app got, each where it goes out, see wait::SAppQueue.
+        using eHeldBack = wait::SAppQueue::eHeldBack;
+        void sent(int events = 1, eHeldBack kind = eHeldBack::NONE);
         // tick() stops while keys or buttons are held. Once they are let go without further input, it has to run
         // again to give X focus back.
         void scheduleIdle();

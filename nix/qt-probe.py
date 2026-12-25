@@ -11,6 +11,13 @@ from 100 ms after it asked for a frame callback that has not come until that cal
 With HYPRMASQ_QT_PROBE_ENGINE set, it loads Qt WebEngine when the check box is first checked, as an app does that shows
 a page only on demand. It logs "engine" once it has.
 
+With HYPRMASQ_QT_PROBE_MENUS set, it also has a column of buttons, each 160×30, at 360,20 + 40 N, that open a menu below
+their left edge: "now" while the app handles the click, "busy" after it did nothing else for 300 ms, and "after0", "after50",
+"after100", "after200" and "after400" that many milliseconds later from a timer, and "stalls" from a timer after 100 ms,
+once the app did nothing else for 200 ms. It logs "clicked NAME", "opened NAME" and "closed NAME" for them. A button
+"later" at 20,220 160×30 slides two check boxes, "later0" at 20,260 and "later1" at 20,290, 30 pixels down within 250 ms,
+or back, from 80 ms after the click on. They log "check NAME 0|1".
+
 It logs to stdout after a CLOCK_MONOTONIC timestamp in milliseconds: "configured W H suspended" or "configured W H
 shown" for each xdg_toplevel configure that Qt applies, which it reads from Qt's own log, "exposed 1" or "exposed 0"
 when Qt exposes the window or stops, and "checked 0|1", "slider N", "text T" and "choice C" for each change of a
@@ -25,11 +32,12 @@ import re
 import sys
 import time
 
-from PySide6.QtCore import QEvent, QLoggingCategory, QObject, QtMsgType, Qt, qInstallMessageHandler
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QMainWindow, QSlider, QWidget
+from PySide6.QtCore import QEvent, QLoggingCategory, QObject, QPoint, QPropertyAnimation, QtMsgType, QTimer, Qt, qInstallMessageHandler
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLineEdit, QMainWindow, QMenu, QPushButton, QSlider, QWidget
 from PySide6.QtWidgets import QLabel, QScrollArea, QVBoxLayout
 
 PLANETS = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]
+OPENS = ["now", "busy", "after0", "after50", "after100", "after200", "after400", "stalls"]
 # Qt's Wayland backend logs each configure that it applies, with the toplevel's size and whether it is suspended.
 APPLIED = re.compile(r"Applied pending xdg_toplevel configure event: QSize\((\d+), (\d+)\).*suspended\s+(true|false)")
 
@@ -60,6 +68,61 @@ def load_engine(checked):
         import PySide6.QtWebEngineCore  # noqa: F401
 
         say("engine")
+
+
+def opener(name, page):
+    """A button that opens a menu at once or later."""
+    button = QPushButton(name, page)
+    menu = QMenu(button)
+    menu.addAction(f"menu {name}")
+    menu.aboutToShow.connect(lambda: say(f"opened {name}"))
+    menu.aboutToHide.connect(lambda: say(f"closed {name}"))
+
+    def show():
+        menu.popup(button.mapToGlobal(button.rect().bottomLeft()))
+
+    def stall():
+        time.sleep(0.2)
+        show()
+
+    def clicked():
+        say(f"clicked {name}")
+        if name == "stalls":
+            QTimer.singleShot(100, stall)
+            return
+        if name.startswith("after"):
+            QTimer.singleShot(int(name.removeprefix("after")), show)
+            return
+        if name == "busy":
+            time.sleep(0.3)
+        show()
+
+    button.clicked.connect(clicked)
+    return button
+
+
+def slider_below(page):
+    """A button that slides the check boxes below it down, or back."""
+    button = QPushButton("later", page)
+    button.setGeometry(20, 220, 160, 30)
+    slides, state = [], {"down": False}
+    for number in range(2):
+        box = QCheckBox(f"later{number}", page)
+        box.setGeometry(20, 260 + 30 * number, 160, 30)
+        box.toggled.connect(lambda checked, n=number: say(f"check later{n} {int(checked)}"))
+        slide = QPropertyAnimation(box, b"pos", page)
+        slide.setDuration(250)
+        slide.setStartValue(QPoint(20, 260 + 30 * number))
+        slide.setEndValue(QPoint(20, 290 + 30 * number))
+        slides.append(slide)
+
+    def start():
+        for slide in slides:
+            slide.setDirection(QPropertyAnimation.Direction.Backward if state["down"] else QPropertyAnimation.Direction.Forward)
+            slide.start()
+        state["down"] = not state["down"]
+
+    button.clicked.connect(lambda: (say("clicked later"), QTimer.singleShot(80, start)))
 
 
 class Exposure(QObject):
@@ -130,6 +193,10 @@ def main():
     dropdown.addItems(PLANETS)
     dropdown.setGeometry(20, 170, 200, 30)
     dropdown.currentTextChanged.connect(lambda text: say(f"choice {text}"))
+    if os.environ.get("HYPRMASQ_QT_PROBE_MENUS"):
+        for number, name in enumerate(OPENS):
+            opener(name, page).setGeometry(360, 20 + 40 * number, 160, 30)
+        slider_below(page)
 
     window.show()
     exposure = Exposure(window.windowHandle())

@@ -706,6 +706,8 @@ type inputStep struct {
 	// For the sync after a click whose keys keysSooner let go once the window has answered: the milliseconds that they
 	// wait after all when the app turns out to need them.
 	settleMs int
+	// For the sync between the motion and the press of a click, see checkPresses.
+	checksPress bool
 }
 
 func formatNumber(v float64) string {
