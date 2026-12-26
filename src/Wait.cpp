@@ -1012,7 +1012,7 @@ namespace hyprmasq::wait {
         if (m_present)
             return;
         m_present = wl_event_loop_add_idle(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void* data) {
                 auto* self        = static_cast<CContentWatch*>(data);
                 self->m_present   = nullptr; // libwayland removes it after this call
