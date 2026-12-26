@@ -2,12 +2,17 @@
 #include "Eis.hpp"
 #include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
+#include "SeatState.hpp"
 #include "Suspension.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/Subcompositor.hpp>
@@ -304,7 +309,7 @@ namespace hyprmasq::wait {
                 if (nextCount)
                     return;
                 nextCount = wl_event_loop_add_idle(
-                    g_pCompositor->m_wlEventLoop,
+                    hl::compositor()->m_wlEventLoop,
                     [](void* data) {
                         auto* self      = static_cast<SChangeWaiter*>(data);
                         self->nextCount = nullptr; // libwayland removes it after this call
@@ -333,7 +338,7 @@ namespace hyprmasq::wait {
                 if (next)
                     return;
                 next = wl_event_loop_add_idle(
-                    g_pCompositor->m_wlEventLoop,
+                    hl::compositor()->m_wlEventLoop,
                     [](void* data) {
                         auto* self = static_cast<SChangeWaiter*>(data);
                         self->next = nullptr; // libwayland removes it after this call
@@ -695,11 +700,11 @@ namespace hyprmasq::wait {
                 }
                 q->answered.emit();
             });
-            queue->keyboardFocus = g_pSeatManager->m_events.keyboardFocusChange.listen([q = queue.get()] { q->noteUser(); });
-            queue->pointerFocus  = g_pSeatManager->m_events.pointerFocusChange.listen([q = queue.get()] { q->noteUser(); });
+            queue->keyboardFocus = hl::seat()->m_events.keyboardFocusChange.listen([q = queue.get()] { q->noteUser(); });
+            queue->pointerFocus  = hl::seat()->m_events.pointerFocusChange.listen([q = queue.get()] { q->noteUser(); });
             queue->noteUser();
             queue->learnTimer = wl_event_loop_add_timer(
-                g_pCompositor->m_wlEventLoop,
+                hl::compositor()->m_wlEventLoop,
                 [](void* data) {
                     static_cast<SAppQueue*>(data)->learn();
                     return 0;
@@ -758,7 +763,7 @@ namespace hyprmasq::wait {
 
     void SAppQueue::noteUser() {
         const auto on  = [&](const WP<CWLSurfaceResource>& focus) { return focus && focus->client() == client; };
-        const bool now = on(g_pSeatManager->m_state.keyboardFocus) || on(g_pSeatManager->m_state.pointerFocus);
+        const bool now = on(hl::seatState().keyboardFocus) || on(hl::seatState().pointerFocus);
         if (now || userOn)
             userAt = Time::steadyNow();
         userOn = now;
