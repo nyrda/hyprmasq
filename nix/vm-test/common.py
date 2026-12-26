@@ -464,6 +464,20 @@ def float_window(address, x, y, width, height):
     wait_for(f"{address} at {x},{y} sized {width}x{height}", lambda: geometry(address) == ([x, y], [width, height]))
 
 
+def cover(address, title, how):
+    """Covers a window of the active workspace with a new foot that draws nothing: a "tab", the foot being the active one of
+    a group of both, or a "fullscreen" window over it. Hyprland then renders the workspace without the window."""
+    if how == "tab":
+        dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})')
+        dispatch(f'hl.dsp.group.toggle({{ window = "address:{address}" }})')
+    covering = foot(title, "sleep 600")
+    wait_for(f"{title} active", lambda: snapshot()[1] == covering)
+    if how == "fullscreen":
+        dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
+    wait_for(f"{title} over the window", lambda: not next(c for c in clients() if c["address"] == address)["visible"])
+    return covering
+
+
 def output_mode(width, height):
     """Gives the test's output another size, at scale 1."""
     hypr("eval " + shlex.quote(f'hl.monitor({{ output = "HYPRMASQ-TEST", mode = "{width}x{height}@60", position = "0x0", scale = "1" }})'))

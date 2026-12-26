@@ -240,8 +240,8 @@ long, so one that only stalls does not.
 Nothing is asked once the wait has ended. A browser answers pings while the input still waits for the process of its page, so do not use the option for one.
 
 The wait also ends with `window_closed` when the window closes. While it runs,
-a window that Hyprland does not render, such as one on a hidden workspace or on
-a monitor that DPMS turned off, gets a frame callback every 16 ms and is not told that it is suspended, so it
+a window that Hyprland does not render, such as one on a hidden workspace, in
+an inactive tab, behind a full-screen window or on a monitor that DPMS turned off, gets a frame callback every 16 ms and is not told that it is suspended, so it
 keeps drawing. After a wait that ended by itself, and not one that was cancelled or whose window closed, the window
 is not told for another second: a screenshot or input that follows at once finds it as the wait left it, where an
 application that is told in between may draw a frame in answer, as Firefox does. Compare counter values only when their `socketId` is the same:
@@ -316,8 +316,8 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `x11` | For a window of Hyprland's XWayland, `overrideRedirect` and `deleteWindow`, see below. `null` for other windows, also those of xwayland-satellite. |
 | `size`, `scale` | Logical size, and the monitor's scale. |
 | `resizing` | The window has not yet drawn a frame at the size Hyprland gave it. Screenshots show an older frame, and pointer input may not land where they show things. |
-| `starved` | The window is hidden, waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`. |
-| `outdated` | The window is hidden, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
+| `starved` | The window is [hidden or covered](#input-delivery), waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`, but not for a covered app that does not listen to the monitors. |
+| `outdated` | The window is hidden or covered, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
 | `lastPause` | Why the plugin last paused the socket's input: `user_button` or `user_key` while you held one, `user_input` or `focus_change` when your input or a change of the focus ended a button or key that the sender held, `hold_disabled` when `hold_after_idle` lets it hold none there, `x11_focus`, `x11_unresponsive`, or `null`. |
@@ -785,6 +785,11 @@ window while hyprmasq sends input to Calc on a hidden workspace.*
 render, and many applications stop drawing without them. Hyprland renders
 nothing on a monitor that DPMS turned off, or while the session is on another
 VT, so the plugin treats the windows of visible workspaces as hidden then. It
+does the same with a window that something covers on a visible workspace: an
+inactive tab of a group, a window behind a full-screen or maximized one, one
+that the monocle layout does not show, and one on a special workspace while
+another one is open. A window that Hyprland draws, also under a floating one or
+during an animation, gets its frame callbacks from Hyprland alone. The plugin
 sends a hidden target frame callbacks every 16 ms while a sender is connected
 with its devices, also before its first input and while it only sleeps, for
 about a second after the last input, and during a `wait … since`. Vulkan apps
@@ -792,9 +797,12 @@ such as mpv often ask with `wp_fifo_v1` that each frame shows only once a
 monitor has presented the one before, and a monitor whose picture does not
 change presents nothing. So with the frame callbacks, the plugin also releases
 one such frame, and a screenshot of a hidden window shows the last one that the
-app has drawn. A target that draws a change on its own after that, such as
-output that a terminal prints, then waits for the next, and `state` and
-screenshots say `outdated`. Hyprland also tells the windows of hidden
+app has drawn. A covered app that does not listen to the monitors (`wl_output`)
+is left alone: Hyprland would hold back none of its later frames, so that it
+could go on drawing without a limit. It may stand still until it is shown.
+Another target that draws a change on its own after that, such as output
+that a terminal prints, then waits for the next, and `state` and screenshots say
+`outdated`. Hyprland also tells the windows of hidden
 workspaces that they are suspended, and some applications, such as Qt ones,
 then draw nothing at all, neither input nor a new size. For as long as the
 target gets frame callbacks, the plugin keeps Hyprland from telling it, and

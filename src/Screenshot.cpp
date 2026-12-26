@@ -640,20 +640,14 @@ namespace hyprmasq {
         ctx.m_blockSurfaceFeedback = rendered(window);
         {
             const CGoalGeometry goal{window};
-            {
-                // renderWindow puts the window at the image's origin plus the floating offset of the presentation, which
-                // moves popups above or left of the window into the image, and draws popups only while their window is
-                // rendered on screen.
-                const auto workspace        = window->m_workspace;
-                auto       presentation     = window->presentation().renderPresentation();
-                presentation.floatingOffset = Vector2D{-boxX, -boxY};
-                const bool forced           = workspace && std::exchange(workspace->m_forceRendering, true);
-                const auto unforce          = Hyprutils::Utils::CScopeGuard([&] {
-                    if (workspace)
-                        workspace->m_forceRendering = forced;
-                });
-                renderWindow(*g_pHyprRenderer, ctx, window, monitor, presentation, Time::steadyNow(), false, Render::RENDER_PASS_ALL, true, true);
-            }
+            // renderWindow puts the window at the image's origin plus the floating offset of the presentation, which moves
+            // popups above or left of the window into the image. For a monitor, it draws popups only while their window is
+            // on screen and nothing covers it. The flag of a workspace's own scene, which it reads for nothing else, has it
+            // draw them always.
+            auto presentation           = window->presentation().renderPresentation();
+            presentation.floatingOffset = Vector2D{-boxX, -boxY};
+            presentation.workspaceScene = true;
+            renderWindow(*g_pHyprRenderer, ctx, window, monitor, presentation, Time::steadyNow(), false, Render::RENDER_PASS_ALL, true, true);
             // The box can reach past the monitor, where simplifying the render pass would cut it off.
             ctx.m_blockSurfaceFeedback = false;
             ctx.m_data.noSimplify      = true;

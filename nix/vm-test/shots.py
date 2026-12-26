@@ -403,6 +403,27 @@ with subtest("a popup of a window with an xdg geometry offset gets input where s
     wait_for("hm-p-geometry closed", lambda: client("hm-p-geometry") is None)
 
 
+with subtest("the popup of a window that a tab or a full-screen window covers is in its shot"):
+    # Hyprland draws popups only while their window takes the user's input, which a covered one does not.
+    for how in ("tab", "fullscreen"):
+        title = f"hm-p-popup-{how}"
+        focus_workspace(34)
+        spawn(f"hyprmasq-focus-probe popup {title} 100 50 60 40", title.removeprefix("hm-"))
+        wait_for(title, lambda: client(title) is not None)
+        under = client(title)["address"]
+        covering = cover(under, f"hm-p-popup-over-{how}", how)
+        machine.succeed(f"pkill -USR1 -f 'hyprmasq-focus-probe [p]opup {title} '")
+        machine.wait_until_succeeds(f"grep -q 'configured popup' /tmp/hyprmasq-{title.removeprefix('hm-')}.log", timeout=10)
+        time.sleep(0.5)
+        for arguments in ("", "popups"):
+            path, reply = shot(under, f"popup-{how}", arguments)
+            assert color_box(path, popup_rgb) == [100, 50, 160, 90] and near(pixels(path, (50, 25))[0], window_rgb), (color_box(path, popup_rgb), reply)
+        for address in (under, covering):
+            dispatch(f'hl.dsp.window.close({{ window = "address:{address}" }})')
+        wait_for("both windows closed", lambda: all(c["address"] not in (under, covering) for c in clients()))
+    focus_workspace(4)
+
+
 def screen_box(name, rgb):
     """The box of the pixels near rgb on the monitor, captured with grim."""
     return color_box(capture_output(name), rgb)
