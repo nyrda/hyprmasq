@@ -1308,6 +1308,8 @@ namespace hyprmasq::input {
         }
         // Also after another plugin took the pointers off the window.
         const bool entering = enteredPointer != target || leftBehind(s->m_pointers);
+        // Also before the pointer leaves for another surface. The enter then shares its frame with what is no scroll.
+        separateScroll(frame, !entering && isScroll(e));
         if (entering) {
             if (enteredPointer)
                 leavePointer();
@@ -1319,12 +1321,11 @@ namespace hyprmasq::input {
             sent(2);
             enteredPointer = target;
             buttons.clear();
-            frame.scrolls = false;
             // A lock that the app asked for before takes hold where the pointer entered, before the first motion.
             syncLock();
             frame.locked = pointerLocked();
+            separateScroll(frame, isScroll(e));
         }
-        separateScroll(frame, isScroll(e));
         if (!isScroll(e)) {
             if (scrollBaseline == s->client())
                 scrollBaseline = nullptr;
@@ -1345,7 +1346,7 @@ namespace hyprmasq::input {
         if (type == EIS_EVENT_SCROLL_DELTA) {
             ++smoothScrolls;
             smoothScrollAt = frame.time;
-        } else if (type == EIS_EVENT_SCROLL_STOP)
+        } else
             smoothScrolls = 0;
         sent(1,
              type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE ? eHeldBack::MOTION :
@@ -1655,9 +1656,15 @@ namespace hyprmasq::input {
                     if (d == pointer || d == keyboard)
                         deliver(d);
                     break;
+                case EIS_EVENT_SCROLL_CANCEL:
+                    if (d == pointer)
+                        smoothScrolls = 0;
+                    break;
                 case EIS_EVENT_DEVICE_START_EMULATING:
                     if (d == keyboard)
                         keyboardEmulating = true;
+                    if (d == pointer)
+                        smoothScrolls = 0;
                     break;
                 case EIS_EVENT_DEVICE_STOP_EMULATING:
                     if (d == pointer || d == keyboard) {

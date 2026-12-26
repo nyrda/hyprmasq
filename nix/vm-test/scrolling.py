@@ -216,14 +216,15 @@ with subtest("a scroll reaches a GTK window whose app has the user's pointer, at
     # The connection's pointer then enters the window for each notch and goes back. GDK hands on one thing of a wl_pointer
     # frame: a wheel in the frame of the enter was kept, and the page stood still while hyprmasq-input told of a delivery.
 
-    def scr_wander(ms):
-        """The user's pointer in motion for ms, from now on."""
+    def scr_wander():
+        """The user's pointer in motion from now on, until scr_wandered."""
         machine.succeed("rm -f /tmp/hyprmasq-sc-wander.log")
-        alice(f"{client_env} nohup hyprmasq-user-input wander {ms} > /tmp/hyprmasq-sc-wander.log 2>&1 &")
+        alice(f"{client_env} nohup hyprmasq-user-input wander 120000 > /tmp/hyprmasq-sc-wander.log 2>&1 &")
         machine.wait_until_succeeds("grep -q moved /tmp/hyprmasq-sc-wander.log", timeout=10)
 
     def scr_wandered():
-        """Waits for the end of scr_wander, and returns how many motions the user made."""
+        """Ends scr_wander, and returns how many motions the user made."""
+        machine.succeed("pkill -TERM -f '^hyprmasq-user-input wander '")
         machine.wait_until_succeeds("grep -q moves /tmp/hyprmasq-sc-wander.log", timeout=30)
         return int(machine.succeed("grep moves /tmp/hyprmasq-sc-wander.log").split()[1])
 
@@ -263,7 +264,7 @@ with subtest("a scroll reaches a GTK window whose app has the user's pointer, at
     scr_point_at(scr_beside)
     assert window_state(scr_window)["capabilities"]["shared"], window_state(scr_window)
     scr_rest = [scr_moves(scr_path, "sc-gtk4", *scroll) for scroll in (scr_wheel, scr_smooth)]
-    scr_wander(8000)
+    scr_wander()
     scr_motion = [scr_moves(scr_path, "sc-gtk4", *scroll) for scroll in (scr_wheel, scr_smooth)]
     scr_wandered()
     machine.log(f"notches and smooth scrolls in GTK 4: {scr_apart} px with the user's pointer in another app, {scr_rest} beside it at rest, {scr_motion} in motion")
@@ -302,9 +303,10 @@ with subtest("a scroll beside the user's moving pointer takes none of their moti
     scr_point_at(scr_beside)
     scr_path = open_socket(scr_window)
     scr_start = len(probe_events("sc-both"))
-    scr_wander(1500)
+    scr_wander()
     send(scr_path, "move", 50, 50, "wheel", 0, 20)
     scr_made = scr_wandered()
+    wait_for("the user's motions in the probe's log", lambda: sum(e.startswith("motion hm-sc-theirs ") for _, e in probe_events("sc-both", scr_start)) >= scr_made)
     scr_got = [e for _, e in probe_events("sc-both", scr_start)]
     assert sum(e.startswith("motion hm-sc-theirs ") for e in scr_got) == scr_made, (scr_made, scr_got)
     assert sum(e.startswith("axis hm-sc-mine 0 ") for e in scr_got) == 20 and not any(e.startswith("axis hm-sc-theirs ") for e in scr_got), scr_got

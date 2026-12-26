@@ -5,8 +5,9 @@
 // With `motion DX DY MS`, a zwlr_virtual_pointer_v1 moves by DX,DY, as the user's mouse does, prints "moved T", and
 // stays MS milliseconds before it goes: Hyprland ends the pointer lock of the user's focus when a pointer device goes
 // away, which a test of that lock waits for.
-// With `wander MS`, a zwlr_virtual_pointer_v1 moves by 3 to the right and back again, every 10 milliseconds for MS, as a
-// mouse in use does. It prints "moved T" at its first motion and "moves N", how many it made, at its end.
+// With `wander MS`, a zwlr_virtual_pointer_v1 moves by 3 to the right and back again, every 10 milliseconds for MS or
+// until a SIGTERM, as a mouse in use does. It prints "moved T" at its first motion and "moves N", how many it made, once
+// it is gone.
 // With `ime`, it is an input method that grabs the keyboard, as fcitx5 and ibus do, so Hyprland sends it the user's
 // keys instead of the window with the keyboard focus. It prints "grabbed T" once the grab has its keymap, and then
 // "key T CODE STATE" for every key it gets, until it is killed. It commits no text.
@@ -85,6 +86,13 @@ static int motion(struct wl_display* display, int dx, int dy, int ms) {
     return 0;
 }
 
+static volatile sig_atomic_t stopped;
+
+static void stop(int signal) {
+    (void)signal;
+    stopped = 1;
+}
+
 static int wander(struct wl_display* display, int ms) {
     if (!pointers) {
         fprintf(stderr, "no virtual pointer manager\n");
@@ -92,10 +100,11 @@ static int wander(struct wl_display* display, int ms) {
     }
     struct zwlr_virtual_pointer_v1* pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(pointers, seat);
     wl_display_roundtrip(display);
+    signal(SIGTERM, stop);
     const uint64_t end   = now_ms() + ms;
     int            moves = 0;
     // An even number of motions ends where it began.
-    while (now_ms() < end || moves % 2) {
+    while ((now_ms() < end && !stopped) || moves % 2) {
         zwlr_virtual_pointer_v1_motion(pointer, (uint32_t)now_ms(), wl_fixed_from_int(moves % 2 ? -3 : 3), 0);
         zwlr_virtual_pointer_v1_frame(pointer);
         wl_display_roundtrip(display);
@@ -105,10 +114,10 @@ static int wander(struct wl_display* display, int ms) {
         }
         sleep_ms(10);
     }
-    printf("moves %d\n", moves);
-    fflush(stdout);
     zwlr_virtual_pointer_v1_destroy(pointer);
     wl_display_roundtrip(display);
+    printf("moves %d\n", moves);
+    fflush(stdout);
     return 0;
 }
 
