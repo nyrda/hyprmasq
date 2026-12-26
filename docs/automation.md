@@ -148,13 +148,14 @@ animation has ended.
 
 Reply fields: `scale` is image pixels per logical pixel. `region` is the
 captured part of the window in logical pixels, which at fractional scales can
-be slightly larger than requested. `commits` and `socketId` are the
-[commit counter](#waiting) at the moment of rendering, or `null` without a
-socket. `resizing` is true when the window had not yet redrawn at a new size,
-`starved` when a hidden window was waiting for a frame callback it never got,
-and `outdated` when one had drawn a change on its own since the plugin last
-sent it frame callbacks and was waiting for another. In each case the image
-may show an older frame: wait with `wait … since` and take it again.
+be slightly larger than requested. `commits` and `socketId` are the [commit
+counter](#waiting) at the moment of rendering, or `null` without a socket.
+`resizing` is true when the window had not yet redrawn at a new size, `starved`
+when a hidden window was waiting for a frame callback it never got, and
+`outdated` when one had drawn a change on its own since the plugin last sent it
+frame callbacks and was waiting for another. A frame that waits for a monitor
+to present the one before it counts like a frame callback in both. In each case
+the image may show an older frame: wait with `wait … since` and take it again.
 
 Hyprland's main thread renders the window and has the GPU copy its pixels
 out, without waiting for the GPU. Once the GPU is done, the PNG is encoded
@@ -315,7 +316,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `x11` | For a window of Hyprland's XWayland, `overrideRedirect` and `deleteWindow`, see below. `null` for other windows, also those of xwayland-satellite. |
 | `size`, `scale` | Logical size, and the monitor's scale. |
 | `resizing` | The window has not yet drawn a frame at the size Hyprland gave it. Screenshots show an older frame, and pointer input may not land where they show things. |
-| `starved` | The window is hidden, waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. |
+| `starved` | The window is hidden, waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`. |
 | `outdated` | The window is hidden, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
@@ -786,18 +787,22 @@ nothing on a monitor that DPMS turned off, or while the session is on another
 VT, so the plugin treats the windows of visible workspaces as hidden then. It
 sends a hidden target frame callbacks every 16 ms while a sender is connected
 with its devices, also before its first input and while it only sleeps, for
-about a second after the last input, and during a `wait … since`. A target
-that draws a change on its own after that, such as output that a terminal
-prints, then waits for the next, and `state` and screenshots say
-`outdated`. Hyprland also tells the windows of hidden workspaces that they are
-suspended, and some applications, such as Qt ones, then draw nothing at all,
-neither input nor a new size. For as long as the target gets frame callbacks, the plugin keeps
-Hyprland from telling it, and then tells it Hyprland's state again, a second
-after a wait that ended by itself. A sender
-that stays connected with its devices keeps the target awake for as long as
-it stays. A woken application may redraw once, also when the input changed
-nothing. X11 windows have no such state, and neither have the windows of
-clients that bind `xdg_wm_base` below version 6.
+about a second after the last input, and during a `wait … since`. Vulkan apps
+such as mpv often ask with `wp_fifo_v1` that each frame shows only once a
+monitor has presented the one before, and a monitor whose picture does not
+change presents nothing. So with the frame callbacks, the plugin also releases
+one such frame, and a screenshot of a hidden window shows the last one that the
+app has drawn. A target that draws a change on its own after that, such as
+output that a terminal prints, then waits for the next, and `state` and
+screenshots say `outdated`. Hyprland also tells the windows of hidden
+workspaces that they are suspended, and some applications, such as Qt ones,
+then draw nothing at all, neither input nor a new size. For as long as the
+target gets frame callbacks, the plugin keeps Hyprland from telling it, and
+then tells it Hyprland's state again, a second after a wait that ended by
+itself. A sender that stays connected with its devices keeps the target awake
+for as long as it stays. A woken application may redraw once, also when the
+input changed nothing. X11 windows have no such state, and neither have the
+windows of clients that bind `xdg_wm_base` below version 6.
 
 **Popups.** Pointer input over an open popup of the target reaches the popup.
 A popup that asks to take the pointer and keys, such as a menu or a dropdown's

@@ -1,6 +1,7 @@
 #include "Wait.hpp"
 #include "Eis.hpp"
 #include "Hyprland.hpp"
+#include "PrivateAccess.hpp"
 #include "Suspension.hpp"
 
 #include <hyprland/src/Compositor.hpp>
@@ -650,6 +651,11 @@ namespace hyprmasq::wait {
     }
 
     namespace {
+        // True for a commit that draws, unlike one that only sets something, such as an input region or a barrier.
+        bool draws(const SSurfaceState& commit) {
+            return commit.updated.bits.buffer || commit.updated.bits.damage;
+        }
+
         // The answers that the queue asks for when it is made, and the ms between them.
         constexpr int FIRST_ANSWERS = 5, LEARN_EVERY = 10;
         // So many turns in a row that take about as long make a pace, or change it. An app that loads something or stalls
@@ -758,7 +764,13 @@ namespace hyprmasq::wait {
     }
 
     CContentWatch::CContentWatch(const PHLWINDOW& window) : m_window(window), m_queue(queueFor(window)) {
-        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { m_surfaces[s.get()] = watch(s); });
+        forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
+            m_surfaces[s.get()] = watch(s);
+            for (const auto& state : statesOf(s->m_stateQueue)) {
+                if (awaitsPresent(*state) && draws(*state))
+                    m_heldBefore.emplace_back(state);
+            }
+        });
         // Hyprland pings every app too, and the signal does not tell whose ping was answered. The answer to one of
         // Hyprland's that comes after ask() shows as well that the app is back in its event loop.
         m_pong = window->backend().m_events.pong.listen([this] {
@@ -770,6 +782,8 @@ namespace hyprmasq::wait {
     CContentWatch::~CContentWatch() {
         if (m_rescan)
             wl_event_source_remove(m_rescan);
+        if (m_present)
+            wl_event_source_remove(m_present);
     }
 
     void CContentWatch::count(uint64_t n, std::vector<CBox> boxes) {
@@ -904,7 +918,7 @@ namespace hyprmasq::wait {
         listeners.push_back(s->m_events.stateCommit.listen([this, surface = WP<CWLSurfaceResource>(s)](WP<SSurfaceState> state) {
             // The state queue owns its states through unique pointers, which cannot be locked.
             const auto* st = state.get();
-            if (st && (st->updated.bits.buffer || st->updated.bits.damage))
+            if (st && draws(*st))
                 count(1, damageBoxes(surface.lock(), *st));
         }));
         // A null buffer, which unmaps the surface, is applied at once without a queued state.
@@ -972,10 +986,36 @@ namespace hyprmasq::wait {
         if (!window || !hl::mapped(window) || rendered(window) || now - m_lastFrames < milliseconds(16))
             return;
         m_lastFrames = now;
+        bool called = false, held = false, paced = false;
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
-            m_fed = m_fed || !s->m_current.callbacks.empty();
+            called = called || !s->m_current.callbacks.empty();
+            held   = held || awaitsPresent(*s);
+            paced  = paced || s->m_current.waitingOnPresentation;
             s->frame(now);
         });
+        // Nothing has counted the commits that waited as this watch began. The window shows those that still wait only now,
+        // which a wait for a starved window takes for its redraw.
+        if (std::ranges::any_of(std::exchange(m_heldBefore, {}), [](const auto& state) { return state && awaitsPresent(*state); }))
+            count();
+        m_fed = m_fed || called || held || paced;
+        if (held || paced)
+            presentLater();
+    }
+
+    void CContentWatch::presentLater() {
+        if (m_present)
+            return;
+        m_present = wl_event_loop_add_idle(
+            g_pCompositor->m_wlEventLoop,
+            [](void* data) {
+                auto* self        = static_cast<CContentWatch*>(data);
+                self->m_present   = nullptr; // libwayland removes it after this call
+                const auto window = self->m_window.lock();
+                // This can close the window and its socket, and with them this watch.
+                if (window && hl::mapped(window))
+                    present(window, false);
+            },
+            this);
     }
 
     void CContentWatch::ask() {

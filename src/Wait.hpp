@@ -109,9 +109,11 @@ namespace hyprmasq::wait {
         CContentWatch& operator=(const CContentWatch&) = delete;
 
         // Sends the window's surfaces frame callbacks, unless the window is rendered and gets them anyway, at most every
-        // 16 ms however many callers ask.
+        // 16 ms however many callers ask. A commit that waits for a present is applied once the events at hand are
+        // handled, see hyprmasq::present, so that the window never closes under the caller.
         void sendFrames();
-        // True once sendFrames has answered a frame callback that the window waited for.
+        // True once sendFrames has answered a frame callback that the window waited for, or stood for a present that it or
+        // its next commit waited for.
         bool fed() const {
             return m_fed;
         }
@@ -167,6 +169,7 @@ namespace hyprmasq::wait {
         };
         void scan();
         void scanLater();
+        void presentLater();
         // Counts commits that damaged the boxes, or an unknown part of the window without any.
         void count(uint64_t n = 1, std::vector<CBox> boxes = {});
         bool animated(const CBox& box, Time::steady_tp now) const;
@@ -178,8 +181,10 @@ namespace hyprmasq::wait {
         std::deque<SDamage>                     m_damage;         // the boxes that commits damaged in the last few seconds
         uint64_t                                m_forgotten  = 0; // the commit of the last box that left m_damage
         wl_event_source*                        m_rescan     = nullptr;
+        wl_event_source*                        m_present    = nullptr;
         Time::steady_tp                         m_lastFrames = {};
         bool                                    m_fed        = false;
+        std::vector<WP<SSurfaceState>>          m_heldBefore; // the commits that waited for a present as this began
         CHyprSignalListener                     m_pong;
         std::optional<Time::steady_tp>          m_asked; // the first ask() that the app has not answered
         std::shared_ptr<SAppQueue>              m_queue;

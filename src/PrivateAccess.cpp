@@ -16,6 +16,7 @@
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
 #include <hyprland/src/protocols/core/Seat.hpp>
+#include <hyprland/src/protocols/types/SurfaceStateQueue.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/xwayland/XWM.hpp>
 #include <hyprland/src/desktop/view/window/X11Backend.hpp>
@@ -58,6 +59,12 @@ namespace hyprmasq {
             friend constexpr type              exposed(SPointerPressed);
         };
         template struct SExpose<SPointerPressed, &CWLPointerResource::m_pressedButtons>;
+
+        struct SQueuedStates {
+            using type = std::deque<UP<SSurfaceState>> CSurfaceStateQueue::*;
+            friend constexpr type                      exposed(SQueuedStates);
+        };
+        template struct SExpose<SQueuedStates, &CSurfaceStateQueue::m_queue>;
 
         struct SKeyboardKeys {
             using type = std::vector<uint32_t> IKeyboard::*;
@@ -331,6 +338,10 @@ namespace hyprmasq {
 
     std::vector<uint32_t>& pressedOf(CWLPointerResource& pointer) {
         return pointer.*exposed(SPointerPressed{});
+    }
+
+    const std::deque<UP<SSurfaceState>>& statesOf(const CSurfaceStateQueue& queue) {
+        return queue.*exposed(SQueuedStates{});
     }
 
     std::vector<uint32_t>& keysOf(IKeyboard& keyboard) {

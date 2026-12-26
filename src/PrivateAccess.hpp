@@ -6,6 +6,7 @@
 #include <hyprland/src/helpers/time/Time.hpp>
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <string>
@@ -27,6 +28,7 @@ class CPointerConstraintState;
 class CPrimarySelectionDevice;
 class CRelativePointer;
 class CRelativePointerProtocol;
+class CSurfaceStateQueue;
 class CPrimarySelectionProtocol;
 class CDataDeviceWLRProtocol;
 class CWLDataDeviceProtocol;
@@ -50,6 +52,7 @@ class CZwpPrimarySelectionDeviceV1;
 class IDataDevice;
 class IDataSource;
 class IKeyboard;
+struct SSurfaceState;
 struct SXSelection;
 struct wl_client;
 struct wl_resource;
@@ -204,6 +207,11 @@ namespace hyprmasq {
     // CIdleNotifyProtocol::isInhibited: whether an idle inhibitor holds off the notifications that obey inhibitors, as
     // CIdleNotifyProtocol::setInhibit last set it.
     bool& inhibitedOf(CIdleNotifyProtocol& protocol);
+
+    // Surface states, src/protocols/types/SurfaceStateQueue.hpp.
+    // CSurfaceStateQueue::m_queue: the commits of a surface that are not applied yet, the oldest first, each with what it
+    // waits for in its lockMask.
+    const std::deque<UP<SSurfaceState>>& statesOf(const CSurfaceStateQueue& queue);
 
     // Relative pointers, src/protocols/RelativePointer.hpp.
     // CRelativePointerProtocol::m_relativePointers: every relative pointer, each of the Wayland client that made it.

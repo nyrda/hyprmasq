@@ -8,6 +8,8 @@
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/protocols/types/SurfaceState.hpp>
+#include <hyprland/src/protocols/types/SurfaceStateQueue.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/desktop/view/window/X11Backend.hpp>
 
@@ -73,6 +75,31 @@ namespace hyprmasq {
         visit(window->wlSurface()->resource());
         if (hl::popupHead(window))
             hl::popupHead(window)->breadthfirst([&](SP<Desktop::View::CPopup> p, void*) { visit(p->resource()); }, nullptr);
+    }
+
+    bool awaitsPresent(const SSurfaceState& commit) {
+        return (commit.lockMask & LOCK_REASON_FIFO) != LOCK_REASON_NONE;
+    }
+
+    bool awaitsPresent(const CWLSurfaceResource& surface) {
+        return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return awaitsPresent(*state); });
+    }
+
+    void present(const PHLWINDOW& window, bool all) {
+        if (rendered(window))
+            return;
+        // Listeners may change the tree, so none runs before the walk is over.
+        std::vector<SP<CWLSurfaceResource>> surfaces;
+        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { surfaces.push_back(s); });
+        for (const auto& s : surfaces) {
+            // As CFifoResource::presented(). A commit that is applied next sets it again when it has a barrier.
+            s->m_current.waitingOnPresentation = false;
+            const auto& waiting                = statesOf(s->m_stateQueue);
+            if (!all)
+                s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
+            while (all && !waiting.empty() && awaitsPresent(*waiting.front()))
+                s->m_stateQueue.unlockFirst(LOCK_REASON_FIFO);
+        }
     }
 
     std::vector<SPopupBox> popupBoxes(const PHLWINDOW& window) {
