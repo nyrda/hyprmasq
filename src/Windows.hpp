@@ -38,6 +38,8 @@ namespace hyprmasq {
     // maximized window or not the one that the monocle layout shows, while DPMS has turned its monitor off, or while the
     // session is inactive, as on another VT: it counts as hidden then. Main thread only.
     bool rendered(const PHLWINDOW& window);
+    // True while the window's workspace is on such a monitor, also when something there covers the window. Main thread only.
+    bool onScreen(const PHLWINDOW& window);
 
     // Calls fn for the window's surface, its subsurfaces and its popups with their subsurfaces.
     void forEachSurface(const PHLWINDOW& window, const std::function<void(SP<CWLSurfaceResource>)>& fn);
@@ -48,10 +50,12 @@ namespace hyprmasq {
     // commits do not change it, so there the app waits until something else on it draws. Main thread only.
     bool awaitsPresent(const SSurfaceState& commit);
     bool awaitsPresent(const CWLSurfaceResource& surface);
-    // Does for the surfaces of a window that is not rendered what a monitor's present does for those on it: applies the
+    // Does for the surfaces of a window that is not on screen what a monitor's present does for those on it: applies the
     // oldest commit of each that waits for one, or all of them up to the first whose buffer is not ready. A commit that is
     // applied runs Hyprland's listeners, which unmap the window when its buffer cannot be read, and that closes its socket.
-    // So nothing of the window or its session is safe to use afterwards without a new look at it. Main thread only.
+    // So nothing of the window or its session is safe to use afterwards without a new look at it. A covered window on a
+    // visible workspace is left alone: Hyprland makes none of its later commits wait, so an app that had one applied could
+    // go on drawing without a limit. Main thread only.
     void present(const PHLWINDOW& window, bool all);
 
     // A mapped popup of a Wayland window, as the renderer draws it: the box of its surfaces with a buffer, in window-local

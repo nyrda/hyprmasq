@@ -985,17 +985,18 @@ namespace hyprmasq::wait {
         const auto now    = Time::steadyNow();
         if (!window || !hl::mapped(window) || rendered(window) || now - m_lastFrames < milliseconds(16))
             return;
-        m_lastFrames = now;
-        bool called = false, held = false, paced = false;
+        m_lastFrames        = now;
+        const bool presents = !onScreen(window);
+        bool       called = false, held = false, paced = false;
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
             called = called || !s->m_current.callbacks.empty();
-            held   = held || awaitsPresent(*s);
-            paced  = paced || s->m_current.waitingOnPresentation;
+            held   = held || (presents && awaitsPresent(*s));
+            paced  = paced || (presents && s->m_current.waitingOnPresentation);
             s->frame(now);
         });
         // Nothing has counted the commits that waited as this watch began. The window shows those that still wait only now,
         // which a wait for a starved window takes for its redraw.
-        if (std::ranges::any_of(std::exchange(m_heldBefore, {}), [](const auto& state) { return state && awaitsPresent(*state); }))
+        if (presents && std::ranges::any_of(std::exchange(m_heldBefore, {}), [](const auto& state) { return state && awaitsPresent(*state); }))
             count();
         m_fed = m_fed || called || held || paced;
         if (held || paced)

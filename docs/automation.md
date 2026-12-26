@@ -797,9 +797,10 @@ such as mpv often ask with `wp_fifo_v1` that each frame shows only once a
 monitor has presented the one before, and a monitor whose picture does not
 change presents nothing. So with the frame callbacks, the plugin also releases
 one such frame, and a screenshot of a hidden window shows the last one that the
-app has drawn. Hyprland does not hold back a covered Vulkan app as it does one on
-a hidden workspace, so a game or a video there can go on drawing after the
-input. Another target that draws a change on its own after that, such as output
+app has drawn. It leaves the frames of a covered window on a visible workspace to
+Hyprland, which would hold back none of the later ones, so that a game could go
+on drawing without a limit. Such an app may stand still until it is shown.
+Another target that draws a change on its own after that, such as output
 that a terminal prints, then waits for the next, and `state` and screenshots say
 `outdated`. Hyprland also tells the windows of hidden
 workspaces that they are suspended, and some applications, such as Qt ones,

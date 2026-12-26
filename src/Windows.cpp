@@ -68,10 +68,14 @@ namespace hyprmasq {
         return monitor && monitor->m_enabled && monitor->m_dpmsStatus;
     }
 
+    bool onScreen(const PHLWINDOW& window) {
+        return g_pHyprRenderer->shouldRenderWindow(window) && g_pCompositor->m_sessionActive && shows(window->m_monitor.lock());
+    }
+
     // Hyprland's shouldRenderWindow(window) is true for every window of a visible workspace, and for those of any special
     // workspace while one is open, also for the ones that something covers. So this asks what its render loop does.
     bool rendered(const PHLWINDOW& window) {
-        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive || !shows(window->m_monitor.lock()))
+        if (!onScreen(window))
             return false;
         // A frame that draws nothing answers these, see IHyprRenderer::sendFrameEventsToWorkspace.
         if (window->m_workspace->visible() && window->acceptsInput() && window->alphaNonZero())
@@ -100,7 +104,7 @@ namespace hyprmasq {
     }
 
     void present(const PHLWINDOW& window, bool all) {
-        if (rendered(window))
+        if (onScreen(window))
             return;
         // Listeners may change the tree, so none runs before the walk is over.
         std::vector<SP<CWLSurfaceResource>> surfaces;

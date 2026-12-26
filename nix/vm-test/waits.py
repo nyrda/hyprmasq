@@ -452,7 +452,7 @@ with subtest("a hidden app that waits for each of its frames to be presented dra
     dispatch(f'hl.dsp.window.close({{ window = "address:{swapper}" }})')
     wait_for("hm-p-fifo closed", lambda: client("hm-p-fifo") is None)
 
-with subtest("a covered app whose frames were held back while its workspace was hidden draws while it is driven"):
+with subtest("a covered app whose frames Hyprland holds back is not let go, and draws once it is shown"):
     def swap_under_frames():
         return int(machine.succeed("grep -c ' frame ' /tmp/hyprmasq-p-fifo-under.log"))
 
@@ -474,9 +474,14 @@ with subtest("a covered app whose frames were held back while its workspace was 
     wait_for("the other tab", lambda: snapshot() == (23, swap_over) and not client("hm-p-fifo-under")["visible"])
     time.sleep(1)
     assert swap_under_frames() < 13, machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log")
-    swap_base = window_state(swap_under)["commits"]
-    reply = json.loads(hypr(f"-j hyprmasq wait {swap_under} since {swap_base} expect 1000 quiet 200 deadline 4000"))
-    assert reply["ended"] == "quiet" and swap_under_frames() == 13, (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log"))
+    # Neither a wait nor a shot applies one: Hyprland would hold back none of those after it.
+    swap_held = swap_under_frames()
+    hypr(f"-j hyprmasq wait {swap_under} since {window_state(swap_under)['commits']} expect 500 quiet 200 deadline 2000")
+    path, reply = shot(swap_under, "fifo-covered")
+    time.sleep(1)
+    assert swap_under_frames() == swap_held and not reply["starved"], (swap_held, reply, machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log"))
+    dispatch(f'hl.dsp.focus({{ window = "address:{swap_under}" }})')
+    wait_for("the rest of its frames", lambda: swap_under_frames() == 13, timeout=10)
     for address in (swap_under, swap_over):
         dispatch(f'hl.dsp.window.close({{ window = "address:{address}" }})')
     wait_for("both windows closed", lambda: all(c["address"] not in (swap_under, swap_over) for c in clients()))

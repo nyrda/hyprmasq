@@ -239,7 +239,7 @@ namespace hyprmasq {
         if (auto* session = sessionOf(window); session && session->content->fed())
             return false;
         bool waiting = false;
-        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { waiting = waiting || !s->m_current.callbacks.empty() || awaitsPresent(*s); });
+        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { waiting = waiting || !s->m_current.callbacks.empty() || (awaitsPresent(*s) && !onScreen(window)); });
         return waiting;
     }
     bool outdated(const PHLWINDOW& window) {
@@ -249,7 +249,7 @@ namespace hyprmasq {
         if (!session || !session->content->fed() || !session->content->changedSinceFrames())
             return false;
         bool waiting = false;
-        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { waiting = waiting || !s->m_current.callbacks.empty() || awaitsPresent(*s); });
+        forEachSurface(window, [&](SP<CWLSurfaceResource> s) { waiting = waiting || !s->m_current.callbacks.empty() || (awaitsPresent(*s) && !onScreen(window)); });
         return waiting;
     }
     SCapabilities capabilities(const PHLWINDOW& window) {
