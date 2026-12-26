@@ -1409,8 +1409,11 @@ namespace hyprmasq::input {
             // A smooth scroll that is alone in the FLICK_MS before its stop has no speed, so its stop comes with its time.
             // GTK 3 and 4 let the page glide on at the distance over the time from the first of them, unless that is 0: a
             // scroll whose stop comes a millisecond later would fly off. In a window that keeps the pointer, GDK 4 mostly
-            // merges the two, but not across the pointer's leave on a connection with the user's pointer.
-            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, smoothScrollAt && now - smoothScrollBefore > FLICK_MS ? smoothScrollAt : now); break;
+            // merges the two, but not across the pointer's leave on a connection with the user's pointer. Seen from the
+            // earlier time, GTK may count the scroll before it again, so that one has to be further away than the stop.
+            case EIS_EVENT_SCROLL_STOP:
+                sendScroll(p, e, now - smoothScrollBefore > FLICK_MS && smoothScrollAt - smoothScrollBefore > now - smoothScrollAt ? smoothScrollAt : now);
+                break;
             default: break;
         }
     }
