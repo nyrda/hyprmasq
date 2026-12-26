@@ -48,14 +48,17 @@ namespace hyprmasq {
     // commits do not change it, so there the app waits until something else on it draws. Main thread only.
     bool awaitsPresent(const SSurfaceState& commit);
     bool awaitsPresent(const CWLSurfaceResource& surface);
+    // True while Hyprland takes the surface for being on a monitor, whether it shows there or not, and so makes its commits
+    // wait. The surface of a covered window, such as an inactive tab, is on none when its app does not listen to the
+    // monitors. Main thread only.
+    bool waitsForMonitors(const CWLSurfaceResource& surface);
     // Does for the surfaces of a window that is not rendered what a monitor's present does for those on it: applies the
     // oldest commit of each that waits for one, or all of them up to the first whose buffer is not ready. A commit that is
     // applied runs Hyprland's listeners, which unmap the window when its buffer cannot be read, and that closes its socket.
     // So nothing of the window or its session is safe to use afterwards without a new look at it.
     //
-    // Both leave out a surface that Hyprland takes for being on no monitor, since it makes none of its next commits wait: an
-    // app that had a held one applied could go on drawing without a limit. The surface of a covered window, such as an
-    // inactive tab, is one when its app does not listen to the monitors. Main thread only.
+    // This and awaitsPresent leave out a surface that waitsForMonitors is false for: Hyprland makes none of its next commits
+    // wait, so an app that had a held one applied could go on drawing without a limit. Main thread only.
     void present(const PHLWINDOW& window, bool all);
 
     // A mapped popup of a Wayland window, as the renderer draws it: the box of its surfaces with a buffer, in window-local

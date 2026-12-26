@@ -167,6 +167,10 @@ namespace hyprmasq::wait {
             CBox            box;
             uint64_t        commit; // the value of commits at the commit that damaged it
         };
+        struct SHeld {
+            WP<CWLSurfaceResource> surface;
+            WP<SSurfaceState>      commit;
+        };
         void scan();
         void scanLater();
         void presentLater();
@@ -184,7 +188,7 @@ namespace hyprmasq::wait {
         wl_event_source*                        m_present    = nullptr;
         Time::steady_tp                         m_lastFrames = {};
         bool                                    m_fed        = false;
-        std::vector<WP<SSurfaceState>>          m_heldBefore; // the commits that waited for a present as this began
+        std::vector<SHeld>                      m_heldBefore; // the commits that waited for a present as this began
         CHyprSignalListener                     m_pong;
         std::optional<Time::steady_tp>          m_asked; // the first ask() that the app has not answered
         std::shared_ptr<SAppQueue>              m_queue;

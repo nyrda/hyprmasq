@@ -768,7 +768,7 @@ namespace hyprmasq::wait {
             m_surfaces[s.get()] = watch(s);
             for (const auto& state : statesOf(s->m_stateQueue)) {
                 if (awaitsPresent(*state) && draws(*state))
-                    m_heldBefore.emplace_back(state);
+                    m_heldBefore.emplace_back(s, state);
             }
         });
         // Hyprland pings every app too, and the signal does not tell whose ping was answered. The answer to one of
@@ -990,13 +990,16 @@ namespace hyprmasq::wait {
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) {
             called = called || !s->m_current.callbacks.empty();
             held   = held || awaitsPresent(*s);
-            paced  = paced || s->m_current.waitingOnPresentation;
+            paced  = paced || (s->m_current.waitingOnPresentation && waitsForMonitors(*s));
             s->frame(now);
         });
         // Nothing has counted the commits that waited as this watch began. The window shows those that still wait only now,
         // which a wait for a starved window takes for its redraw.
-        if (held && std::ranges::any_of(std::exchange(m_heldBefore, {}), [](const auto& state) { return state && awaitsPresent(*state); }))
+        if (std::ranges::any_of(m_heldBefore,
+                                [](const auto& before) { return before.surface && awaitsPresent(*before.surface) && before.commit && awaitsPresent(*before.commit); })) {
+            m_heldBefore.clear();
             count();
+        }
         m_fed = m_fed || called || held || paced;
         if (held || paced)
             presentLater();

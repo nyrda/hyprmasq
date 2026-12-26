@@ -95,8 +95,9 @@ namespace hyprmasq {
         return (commit.lockMask & LOCK_REASON_FIFO) != LOCK_REASON_NONE;
     }
 
-    // As CFifoResource::checkMonitors(), but for tearing: whether Hyprland makes a commit of the surface wait at all.
-    static bool waitsForMonitors(const CWLSurfaceResource& surface) {
+    // As CFifoResource::checkMonitors(), but for a monitor that tears: Hyprland makes no commit wait there either, but one that
+    // it held before would hold up a hidden app until the user's game ends.
+    bool waitsForMonitors(const CWLSurfaceResource& surface) {
         if (!surface.m_enteredOutputs.empty() || !surface.m_hlSurface)
             return std::ranges::any_of(surface.m_enteredOutputs, [](const auto& monitor) { return !monitor.expired(); });
         const auto box = surface.m_hlSurface->getSurfaceBoxGlobal();
