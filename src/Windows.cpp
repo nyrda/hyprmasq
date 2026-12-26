@@ -68,14 +68,10 @@ namespace hyprmasq {
         return monitor && monitor->m_enabled && monitor->m_dpmsStatus;
     }
 
-    bool onScreen(const PHLWINDOW& window) {
-        return g_pHyprRenderer->shouldRenderWindow(window) && g_pCompositor->m_sessionActive && shows(window->m_monitor.lock());
-    }
-
     // Hyprland's shouldRenderWindow(window) is true for every window of a visible workspace, and for those of any special
     // workspace while one is open, also for the ones that something covers. So this asks what its render loop does.
     bool rendered(const PHLWINDOW& window) {
-        if (!onScreen(window))
+        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive || !shows(window->m_monitor.lock()))
             return false;
         // A frame that draws nothing answers these, see IHyprRenderer::sendFrameEventsToWorkspace.
         if (window->m_workspace->visible() && window->acceptsInput() && window->alphaNonZero())
@@ -99,17 +95,29 @@ namespace hyprmasq {
         return (commit.lockMask & LOCK_REASON_FIFO) != LOCK_REASON_NONE;
     }
 
+    // As CFifoResource::checkMonitors(), but for tearing: whether Hyprland makes a commit of the surface wait at all.
+    static bool waitsForMonitors(const CWLSurfaceResource& surface) {
+        if (!surface.m_enteredOutputs.empty() || !surface.m_hlSurface)
+            return std::ranges::any_of(surface.m_enteredOutputs, [](const auto& monitor) { return !monitor.expired(); });
+        const auto box = surface.m_hlSurface->getSurfaceBoxGlobal();
+        return box && std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) {
+                   return monitor && monitor->m_enabled && !box->intersection({monitor->m_position, monitor->m_size}).empty();
+               });
+    }
+
     bool awaitsPresent(const CWLSurfaceResource& surface) {
-        return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return awaitsPresent(*state); });
+        return waitsForMonitors(surface) && std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return awaitsPresent(*state); });
     }
 
     void present(const PHLWINDOW& window, bool all) {
-        if (onScreen(window))
+        if (rendered(window))
             return;
         // Listeners may change the tree, so none runs before the walk is over.
         std::vector<SP<CWLSurfaceResource>> surfaces;
         forEachSurface(window, [&](SP<CWLSurfaceResource> s) { surfaces.push_back(s); });
         for (const auto& s : surfaces) {
+            if (!waitsForMonitors(*s))
+                continue;
             // As CFifoResource::presented(). A commit that is applied next sets it again when it has a barrier.
             s->m_current.waitingOnPresentation = false;
             const auto& waiting                = statesOf(s->m_stateQueue);

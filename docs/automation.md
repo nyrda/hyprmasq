@@ -316,7 +316,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `x11` | For a window of Hyprland's XWayland, `overrideRedirect` and `deleteWindow`, see below. `null` for other windows, also those of xwayland-satellite. |
 | `size`, `scale` | Logical size, and the monitor's scale. |
 | `resizing` | The window has not yet drawn a frame at the size Hyprland gave it. Screenshots show an older frame, and pointer input may not land where they show things. |
-| `starved` | The window is [hidden or covered](#input-delivery), waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`, but not for a covered window on a visible workspace. |
+| `starved` | The window is [hidden or covered](#input-delivery), waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`, but not for a covered app that does not listen to the monitors. |
 | `outdated` | The window is hidden or covered, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
@@ -797,9 +797,9 @@ such as mpv often ask with `wp_fifo_v1` that each frame shows only once a
 monitor has presented the one before, and a monitor whose picture does not
 change presents nothing. So with the frame callbacks, the plugin also releases
 one such frame, and a screenshot of a hidden window shows the last one that the
-app has drawn. It leaves the frames of a covered window on a visible workspace to
-Hyprland, which would hold back none of the later ones, so that a game could go
-on drawing without a limit. Such an app may stand still until it is shown.
+app has drawn. A covered app that does not listen to the monitors (`wl_output`)
+is left alone: Hyprland would hold back none of its later frames, so that it
+could go on drawing without a limit. It may stand still until it is shown.
 Another target that draws a change on its own after that, such as output
 that a terminal prints, then waits for the next, and `state` and screenshots say
 `outdated`. Hyprland also tells the windows of hidden
