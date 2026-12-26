@@ -388,8 +388,10 @@ with subtest("a hidden app that waits for each of its frames to be presented dra
         return int(machine.succeed("grep -c ' frame ' /tmp/hyprmasq-p-fifo.log"))
 
     def swap_shown(name):
+        # A point of the probe's 320×240 surface in its 640×480 window both where the release draws it, at the top left,
+        # and where Hyprland main does, centered.
         path, reply = shot(swapper, name)
-        return pixels(path, (100, 100))[0], reply
+        return pixels(path, (240, 180))[0], reply
 
     swap_command = "exec hyprmasq-swapchain-probe hm-p-fifo fifo > /tmp/hyprmasq-p-fifo.log 2>&1"
     swapper = alice(f"{ipc} hyprmasq-launch --workspace hm-p-fifo -- sh -c {shlex.quote(swap_command)}").strip()
