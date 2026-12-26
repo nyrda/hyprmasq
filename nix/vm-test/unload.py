@@ -150,10 +150,11 @@ with subtest("a screenshot whose pixels the GPU still reads back when the plugin
 with subtest("a plugin built for another Hyprland build refuses to load and says why, unless its list names the running build"):
     # The same plugin with another commit in the hash it was compiled against: the code is the same, so it is safe to
     # load once the list next to it names the running build.
-    commit = json.loads(hypr("-j version"))["commit"]
-    abi = re.search(r"^Version ABI string: (\S+)$", hypr("systeminfo"), re.M)
-    assert abi, hypr("systeminfo")
-    running = abi.group(1)
+    version = json.loads(hypr("-j version"))
+    commit = version["commit"]
+    # The ABI string that Hyprland checks a plugin against, from the version reply: Hyprland main's systeminfo labels it
+    # "ABI:" where 0.57.2 writes "Version ABI string:".
+    running = version["abiHash"]
     assert running.startswith(commit), (running, commit)
     other = "/tmp/hm-other/hyprmasq.so"
     refusal = f"{runtime}/hypr/{instance}/hyprmasq-refused"
