@@ -1349,7 +1349,7 @@ namespace hyprmasq::input {
             smoothScrollBefore = smoothScrollAt;
             smoothScrollAt     = frame.time;
         } else
-            smoothScrollBefore = smoothScrollAt = 0;
+            smoothScrollBefore = smoothScrollAt = type == EIS_EVENT_SCROLL_STOP ? 0 : smoothScrollAt;
         sent(1,
              type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE ? eHeldBack::MOTION :
                  type == EIS_EVENT_SCROLL_DELTA || type == EIS_EVENT_SCROLL_STOP           ? eHeldBack::SCROLL :

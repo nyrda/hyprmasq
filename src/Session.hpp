@@ -126,8 +126,8 @@ namespace hyprmasq::input {
         // The connection whose pointer is on the window while a button is held there although the user's pointer is on that
         // connection too.
         WP<CWLSeatResource> borrowedPointer;
-        // When the last smooth scroll and the one before it went out, or 0 once a stop or another pointer event has, see
-        // sendPointerEvent.
+        // When the last smooth scroll and the one before it went out, or 0 when a stop came since. After any other pointer
+        // event both are the last one, which is then no longer alone, see sendPointerEvent.
         uint64_t smoothScrollAt = 0, smoothScrollBefore = 0;
         // Why a button, or a key, that the sender has down came up in the window before its own release, while it was too
         // short to tell from a click or a chord, see cut. A literal, or null.
