@@ -59,6 +59,9 @@ namespace hyprmasq::input {
         // The longest that a click holds its button and a chord or a typed character its key, with some room, and that the
         // modifiers around a click are held, see SSession::cut.
         constexpr auto CLICK_HOLD = std::chrono::milliseconds(100), MODIFIERS_HOLD = std::chrono::milliseconds(500);
+        // The smooth scrolls that GTK takes for the speed of a flick, back from its end (SCROLL_CAPTURE_THRESHOLD_MS in
+        // gtkeventcontrollerscroll.c, 3.24 and 4.22).
+        constexpr uint64_t FLICK_MS = 150;
 
         // The pointer device's regions in window-local logical pixels: the window, then the area right of and below it,
         // as wide and as high as the window's monitor, which holds every point of that monitor wherever on it the window
@@ -1307,6 +1310,8 @@ namespace hyprmasq::input {
         }
         // Also after another plugin took the pointers off the window.
         const bool entering = enteredPointer != target || leftBehind(s->m_pointers);
+        // Also before the pointer leaves for another surface. The enter then shares its frame with what is no scroll.
+        separateScroll(frame, !entering && isScroll(e));
         if (entering) {
             if (enteredPointer)
                 leavePointer();
@@ -1321,6 +1326,7 @@ namespace hyprmasq::input {
             // A lock that the app asked for before takes hold where the pointer entered, before the first motion.
             syncLock();
             frame.locked = pointerLocked();
+            separateScroll(frame, isScroll(e));
         }
         if (!isScroll(e)) {
             if (scrollBaseline == s->client())
@@ -1339,6 +1345,11 @@ namespace hyprmasq::input {
         for (auto& p : s->m_pointers)
             if (p)
                 sendPointerEvent(frame, p, e, target, local);
+        if (type == EIS_EVENT_SCROLL_DELTA) {
+            smoothScrollBefore = smoothScrollAt;
+            smoothScrollAt     = frame.time;
+        } else
+            smoothScrollBefore = smoothScrollAt = type == EIS_EVENT_SCROLL_STOP && smoothScrollAt - smoothScrollBefore > FLICK_MS ? 0 : smoothScrollAt;
         sent(1,
              type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE ? eHeldBack::MOTION :
                  type == EIS_EVENT_SCROLL_DELTA || type == EIS_EVENT_SCROLL_STOP           ? eHeldBack::SCROLL :
@@ -1357,6 +1368,14 @@ namespace hyprmasq::input {
                 std::erase_if(pressSerials, [&](const SPress& p) { return p.button == eis_event_button_get_button(e); });
             }
         }
+    }
+
+    void SSession::separateScroll(SFrame& frame, bool scrolls) {
+        if (frame.scrolls.value_or(scrolls) != scrolls)
+            for (auto& p : frame.seat->m_pointers)
+                if (p)
+                    p->sendFrame();
+        frame.scrolls = scrolls;
     }
 
     void SSession::sendPointerEvent(const SFrame& frame, const WP<CWLPointerResource>& p, eis_event* e, const SP<CWLSurfaceResource>& target, const Vector2D& local) {
@@ -1386,8 +1405,12 @@ namespace hyprmasq::input {
                 break;
             }
             case EIS_EVENT_SCROLL_DELTA:
-            case EIS_EVENT_SCROLL_DISCRETE:
-            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, now); break;
+            case EIS_EVENT_SCROLL_DISCRETE: sendScroll(p, e, now); break;
+            // A smooth scroll without another in the FLICK_MS before it has no speed, so its stop comes with its time.
+            // GTK 3 and 4 let the page glide on at the distance over the time from the first of them, unless that is 0: a
+            // scroll whose stop comes a millisecond later would fly off. In a window that keeps the pointer, GDK 4 mostly
+            // merges the two, but not across the pointer's leave on a connection with the user's pointer.
+            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, smoothScrollAt - smoothScrollBefore > FLICK_MS ? smoothScrollAt : now); break;
             default: break;
         }
     }
