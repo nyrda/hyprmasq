@@ -29,6 +29,7 @@ with subtest("launching applications on a hidden workspace"):
     screenshot(direct["address"], "launched")
     # Once the command and every process it started have exited, no window can come, and the launch ends with the
     # command's exit status. One whose process goes on without a window runs out its timeout.
+    ended_before = {launch["token"] for launch in json.loads(hypr("-j hyprmasq launched"))["ended"]}
     for command, exit_status in [("true", 0), ("no-such-program", 127), ("sh -c '(sleep 1; true) & exit 3'", 3)]:
         began = time.monotonic()
         status, output = machine.execute("su - alice -c " + shlex.quote(f"{ipc} hyprmasq-launch -- {command} 2>&1"))
@@ -36,8 +37,9 @@ with subtest("launching applications on a hidden workspace"):
         assert time.monotonic() - began < 15, (command, output)
     status, output = machine.execute("su - alice -c " + shlex.quote(f"{ipc} hyprmasq-launch --timeout 2 -- sleep 30 2>&1"))
     assert status == 1 and "no window of the command appeared within 2s" in output, (status, output)
-    # The plugin goes on naming the launches that have ended, also after other launches, but not those that run.
-    ended = json.loads(hypr("-j hyprmasq launched"))["ended"]
+    # The plugin goes on naming the launches that have ended, also after other launches, but not those that run. In the
+    # whole test it still names one of an earlier area.
+    ended = [launch for launch in json.loads(hypr("-j hyprmasq launched"))["ended"] if launch["token"] not in ended_before]
     assert [launch["status"] for launch in ended] == [0, 127, 3], ended
     # An X11 splash screen is passed over for the window that follows it.
     past_splash = launched(alice(f"{ipc} hyprmasq-launch --workspace hm-launch -- hyprmasq-focus-probe splash hm-launch-splash 1000 1500").strip())
