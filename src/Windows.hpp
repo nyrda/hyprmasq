@@ -34,8 +34,9 @@ namespace hyprmasq {
     bool sharesConnection(const PHLWINDOW& window, const WP<CWLSurfaceResource>& focus);
 
     // True while Hyprland renders the window on a monitor that shows frames, so that its render loop sends the window frame
-    // callbacks. A window on a visible workspace gets none while DPMS has turned its monitor off, or while the session is
-    // inactive, as on another VT: Hyprland renders nothing then, so the window counts as hidden. Main thread only.
+    // callbacks. A window on a visible workspace gets none while it is an inactive tab of a group, behind a full-screen or
+    // maximized window or not the one that the monocle layout shows, while DPMS has turned its monitor off, or while the
+    // session is inactive, as on another VT: it counts as hidden then. Main thread only.
     bool rendered(const PHLWINDOW& window);
 
     // Calls fn for the window's surface, its subsurfaces and its popups with their subsurfaces.
@@ -47,6 +48,12 @@ namespace hyprmasq {
     // commits do not change it, so there the app waits until something else on it draws. Main thread only.
     bool awaitsPresent(const SSurfaceState& commit);
     bool awaitsPresent(const CWLSurfaceResource& surface);
+    // Has a commit that just came in wait for a present, where the app asks for that but Hyprland does not: a window that a
+    // tab or a full-screen window covers is on no monitor for its wp_fifo_v1. What such a window waits for from before,
+    // no monitor's present applies either, but what it commits next would be applied at once, so that an app that draws
+    // all the time would go on after the input as fast as it can. present() below releases these commits, and so does
+    // Hyprland once the window is shown. Call it while the surface emits stateCommit. Main thread only.
+    void holdCovered(const PHLWINDOW& window, CWLSurfaceResource& surface, const WP<SSurfaceState>& commit);
     // Does for the surfaces of a window that is not rendered what a monitor's present does for those on it: applies the
     // oldest commit of each that waits for one, or all of them up to the first whose buffer is not ready. A commit that is
     // applied runs Hyprland's listeners, which unmap the window when its buffer cannot be read, and that closes its socket.

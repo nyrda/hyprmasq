@@ -4,13 +4,19 @@
 #include "PrivateAccess.hpp"
 
 #include <hyprland/src/Compositor.hpp>
+#include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/protocols/core/Subcompositor.hpp>
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
 #include <hyprland/src/protocols/types/SurfaceStateQueue.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/render/WindowRenderPresentation.hpp>
+#include <hyprland/src/state/MonitorState.hpp>
+#include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/desktop/view/window/X11Backend.hpp>
 
 #include <algorithm>
@@ -59,12 +65,22 @@ namespace hyprmasq {
         return w->resource() && sharesConnection(w->resource()->client(), focus);
     }
 
-    bool rendered(const PHLWINDOW& window) {
-        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive)
-            return false;
-        // CMonitor::setDPMS clears m_dpmsStatus as its fade to black starts, and disables the output when it ends.
-        const auto monitor = window->m_monitor.lock();
+    // CMonitor::setDPMS clears m_dpmsStatus as its fade to black starts, and disables the output when it ends.
+    static bool shows(const PHLMONITOR& monitor) {
         return monitor && monitor->m_enabled && monitor->m_dpmsStatus;
+    }
+
+    // Hyprland's shouldRenderWindow(window) is true for every window of a visible workspace, and for those of any special
+    // workspace while one is open, also for the ones that something covers. So this asks what its render loop does.
+    bool rendered(const PHLWINDOW& window) {
+        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive || !shows(window->m_monitor.lock()))
+            return false;
+        // A frame that draws nothing answers these, see IHyprRenderer::sendFrameEventsToWorkspace.
+        if (window->m_workspace->visible() && window->acceptsInput() && window->alphaNonZero())
+            return true;
+        // Any other answers the windows that it draws, among them those that an animation still shows.
+        return !window->isHidden() && window->presentation().renderPresentation().alphaVisible &&
+            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && g_pHyprRenderer->shouldRenderWindow(window, monitor); });
     }
 
     void forEachSurface(const PHLWINDOW& window, const std::function<void(SP<CWLSurfaceResource>)>& fn) {
@@ -83,6 +99,22 @@ namespace hyprmasq {
 
     bool awaitsPresent(const CWLSurfaceResource& surface) {
         return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return awaitsPresent(*state); });
+    }
+
+    void holdCovered(const PHLWINDOW& window, CWLSurfaceResource& surface, const WP<SSurfaceState>& commit) {
+        // As CFifoResource does, whose checkMonitors() finds no box for a window that takes no input.
+        if (!commit->barrierSet || !commit->barrierWait || !surface.m_mapped || !surface.m_current.waitingOnPresentation || window->acceptsInput() || rendered(window))
+            return;
+        if (surface.m_role->role() == SURFACE_ROLE_SUBSURFACE) {
+            const auto subsurface = sc<CSubsurfaceRole*>(surface.m_role.get())->m_subsurface.lock();
+            if (subsurface && subsurface->m_sync)
+                return;
+        }
+        // Set to let hidden windows draw freely.
+        if (*CConfigValue<Config::INTEGER>("render:not_shown_fifo_lock") != 0)
+            return;
+        commit->updated.bits.fifo = true;
+        surface.m_stateQueue.lock(commit, LOCK_REASON_FIFO);
     }
 
     void present(const PHLWINDOW& window, bool all) {

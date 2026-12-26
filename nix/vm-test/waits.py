@@ -452,6 +452,33 @@ with subtest("a hidden app that waits for each of its frames to be presented dra
     dispatch(f'hl.dsp.window.close({{ window = "address:{swapper}" }})')
     wait_for("hm-p-fifo closed", lambda: client("hm-p-fifo") is None)
 
+with subtest("a covered app that waits for each of its frames to be presented draws while it is driven, is held back after, and goes on once it is shown"):
+    # Hyprland holds no commit of a covered window back, and applies none that it held back before.
+    def swap_under_frames():
+        return int(machine.succeed("grep -c ' frame ' /tmp/hyprmasq-p-fifo-under.log"))
+
+    focus_workspace(23)
+    spawn("hyprmasq-swapchain-probe hm-p-fifo-under fifo", "p-fifo-under")
+    wait_for("hm-p-fifo-under", lambda: client("hm-p-fifo-under") is not None)
+    machine.wait_until_succeeds("grep -q ' ready$' /tmp/hyprmasq-p-fifo-under.log", timeout=20)
+    swap_under = client("hm-p-fifo-under")["address"]
+    open_socket(swap_under)
+    swap_over = cover(swap_under, "hm-p-fifo-over", "tab")
+    swap_base = window_state(swap_under)["commits"]
+    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo-under '")
+    reply = json.loads(hypr(f"-j hyprmasq wait {swap_under} since {swap_base} expect 1000 quiet 200 deadline 4000"))
+    assert reply["ended"] == "quiet" and swap_under_frames() == 13, (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log"))
+    time.sleep(1.5)
+    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo-under '")
+    time.sleep(2)
+    assert 13 < swap_under_frames() <= 16 and window_state(swap_under)["outdated"], (window_state(swap_under), machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log"))
+    # Shown again, the window gets the presents of the monitor, and the plugin does nothing for it.
+    dispatch(f'hl.dsp.window.close({{ window = "address:{swap_over}" }})')
+    wait_for("the frames held back", lambda: swap_under_frames() == 25, timeout=10)
+    dispatch(f'hl.dsp.window.close({{ window = "address:{swap_under}" }})')
+    wait_for("hm-p-fifo-under closed", lambda: client("hm-p-fifo-under") is None)
+    focus_workspace(4)
+
 with subtest("a hidden window beside the user's focused one of its connection draws while a sender only sleeps"):
     # Such a window can hold no lease, and an act of only a pause sends it no input either.
     spawn("foot --server=/tmp/hyprmasq-p-pause.sock", "p-pause-server")
@@ -474,6 +501,62 @@ with subtest("a hidden X11 window draws while a sender only sleeps"):
     state = window_state(pause_x11)
     assert state["xwayland"] and not state["capabilities"]["lease"], state
     draws_for_sleeping_sender("hm-p-pause-x11", pause_x11)
+
+with subtest("a window that a tab or a full-screen window covers on the visible workspace draws while it is driven, and only then"):
+    for how in ("tab", "fullscreen"):
+        focus_workspace(23)
+        # focus-probe's video mode draws at every frame callback that it gets.
+        spawn(f"hyprmasq-focus-probe video hm-p-under-{how}", f"p-under-{how}")
+        wait_for(f"hm-p-under-{how}", lambda: client(f"hm-p-under-{how}") is not None)
+        under = client(f"hm-p-under-{how}")["address"]
+        under_path = open_socket(under)
+        covering = cover(under, f"hm-p-over-{how}", how)
+        under_focus = snapshot()
+        # On the workspace that the user looks at, and Hyprland sends it no frame callbacks.
+        assert client(f"hm-p-under-{how}")["workspace"]["id"] == 23 and commits_over(under, 1) <= 3, client(f"hm-p-under-{how}")
+        under_base = window_state(under)["commits"]
+        run_input_background(f"hm-p-under-{how}", under_path, "sleep", 60000)
+        wait_for(f"hm-p-under-{how} drawing for the sleeping sender", lambda: window_state(under)["commits"] >= under_base + 40, timeout=20)
+        alice("pkill hyprmasq-input")
+        time.sleep(2)
+        assert commits_over(under, 1) <= 3
+        # Input that changes the window gets its redraw, and the shot shows it.
+        under_base = window_state(under)["commits"]
+        send(under_path, "move", 300, 200, "click")
+        reply = json.loads(hypr(f"-j hyprmasq wait {under} since {under_base} expect 1000 quiet 100 deadline 4000"))
+        assert reply["redrawObserved"] and "content" in [event for _, event in probe_events(f"p-under-{how}")], reply
+        path, reply = shot(under, f"under-{how}")
+        assert near(pixels(path, (60, reply["height"] - 60))[0], (0xEE, 0xEE, 0xEE)), reply
+        assert snapshot() == under_focus, snapshot()
+        for address in (under, covering):
+            dispatch(f'hl.dsp.window.close({{ window = "address:{address}" }})')
+        wait_for("both windows closed", lambda: all(c["address"] not in (under, covering) for c in clients()))
+
+with subtest("a driven window that Hyprland draws gets no more frame callbacks than the monitor has frames"):
+    # A window over a full-screen one, which the test above would take for covered if it went by the full-screen window.
+    focus_workspace(24)
+    beneath = foot("hm-p-beneath", "sleep 600")
+    spawn("hyprmasq-focus-probe video hm-p-above", "p-above")
+    wait_for("hm-p-above", lambda: client("hm-p-above") is not None)
+    above = client("hm-p-above")["address"]
+    float_window(above, 100, 100, 300, 300)
+    for address in (beneath, above):
+        dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})')
+        if address == beneath:
+            dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })')
+    wait_for("the video over the full-screen window", lambda: client("hm-p-above")["visible"] and client("hm-p-beneath")["fullscreen"] == 2)
+    run_input_background("hm-p-above", open_socket(above), "sleep", 60000)
+    time.sleep(1)
+    started, base = time.monotonic(), window_state(above)["commits"]
+    time.sleep(3)
+    drawn = window_state(above)["commits"] - base
+    machine.log(f"a driven window over a full-screen one: {drawn} frames in {time.monotonic() - started:.2f} s")
+    assert 10 < drawn <= 75 * (time.monotonic() - started), drawn
+    alice("pkill hyprmasq-input")
+    for address in (above, beneath):
+        dispatch(f'hl.dsp.window.close({{ window = "address:{address}" }})')
+    wait_for("both windows closed", lambda: all(c["address"] not in (above, beneath) for c in clients()))
+    focus_workspace(4)
 
 with subtest("a wait does not wait for most of a window that draws without a pause, as a video does"):
     # focus-probe's video mode redraws most of its window at every frame callback, as a video or a 3D view. A box of
