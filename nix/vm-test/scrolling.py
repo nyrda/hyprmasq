@@ -306,8 +306,15 @@ with subtest("a scroll beside the user's moving pointer takes none of their moti
     scr_wander()
     send(scr_path, "move", 50, 50, "wheel", 0, 20)
     scr_made = scr_wandered()
-    wait_for("the user's motions in the probe's log", lambda: sum(e.startswith("motion hm-sc-theirs ") for _, e in probe_events("sc-both", scr_start)) >= scr_made)
-    scr_got = [e for _, e in probe_events("sc-both", scr_start)]
+    scr_got = []
+
+    def scr_logged():
+        """True once the probe has logged all of both, and the pointer's return to the user's window after them."""
+        scr_got[:] = [e for _, e in probe_events("sc-both", scr_start)]
+        count = lambda start: sum(e.startswith(start) for e in scr_got)  # noqa: E731
+        return count("motion hm-sc-theirs ") >= scr_made and count("axis hm-sc-mine 0 ") >= 20 and [e for e in scr_got if e.startswith("pointer ")][-1] == "pointer enter hm-sc-theirs"
+
+    wait_for("the motions and notches in the probe's log", scr_logged)
     assert sum(e.startswith("motion hm-sc-theirs ") for e in scr_got) == scr_made, (scr_made, scr_got)
     assert sum(e.startswith("axis hm-sc-mine 0 ") for e in scr_got) == 20 and not any(e.startswith("axis hm-sc-theirs ") for e in scr_got), scr_got
     assert [e for e in scr_got if e.startswith("pointer ")][-1] == "pointer enter hm-sc-theirs", scr_got

@@ -59,6 +59,9 @@ namespace hyprmasq::input {
         // The longest that a click holds its button and a chord or a typed character its key, with some room, and that the
         // modifiers around a click are held, see SSession::cut.
         constexpr auto CLICK_HOLD = std::chrono::milliseconds(100), MODIFIERS_HOLD = std::chrono::milliseconds(500);
+        // The smooth scrolls that GTK takes for the speed of a flick, back from its end (SCROLL_CAPTURE_THRESHOLD_MS in
+        // gtkeventcontrollerscroll.c, 3.24 and 4.22).
+        constexpr uint64_t FLICK_MS = 150;
 
         // The pointer device's regions in window-local logical pixels: the window, then the area right of and below it,
         // as wide and as high as the window's monitor, which holds every point of that monitor wherever on it the window
@@ -267,7 +270,6 @@ namespace hyprmasq::input {
             buttonCut = nullptr;
             releasePointer();
             senderButtons.clear();
-            smoothScrolls = 0;
         }
         if (d == keyboard) {
             keyCut            = nullptr;
@@ -1344,7 +1346,7 @@ namespace hyprmasq::input {
             if (p)
                 sendPointerEvent(frame, p, e, target, local);
         if (type == EIS_EVENT_SCROLL_DELTA) {
-            ++smoothScrolls;
+            smoothScrolls  = frame.time - smoothScrollAt > FLICK_MS ? 1 : smoothScrolls + 1;
             smoothScrollAt = frame.time;
         } else
             smoothScrolls = 0;
@@ -1405,7 +1407,7 @@ namespace hyprmasq::input {
             case EIS_EVENT_SCROLL_DELTA:
             case EIS_EVENT_SCROLL_DISCRETE: sendScroll(p, e, now); break;
             // A smooth scroll of one event has no speed, so its stop comes with its time. GTK 3 and 4 let the page glide on
-            // at the distance over the time from the first event to the stop, unless that is 0 (scroll_history_finish): a
+            // at the distance over the time from the first event of the last FLICK_MS to the stop, unless that is 0: a
             // scroll whose stop comes a millisecond later would fly off. In a window that keeps the pointer, GDK 4 mostly
             // merges the two, but not across the pointer's leave on a connection with the user's pointer.
             case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, smoothScrolls == 1 ? smoothScrollAt : now); break;
@@ -1656,15 +1658,9 @@ namespace hyprmasq::input {
                     if (d == pointer || d == keyboard)
                         deliver(d);
                     break;
-                case EIS_EVENT_SCROLL_CANCEL:
-                    if (d == pointer)
-                        smoothScrolls = 0;
-                    break;
                 case EIS_EVENT_DEVICE_START_EMULATING:
                     if (d == keyboard)
                         keyboardEmulating = true;
-                    if (d == pointer)
-                        smoothScrolls = 0;
                     break;
                 case EIS_EVENT_DEVICE_STOP_EMULATING:
                     if (d == pointer || d == keyboard) {
