@@ -633,6 +633,15 @@ with subtest("drawn tells the frames of an animation since a counter value from 
     assert settled["ok"] and settled["ended"] == "quiet" and settled["animated"], settled
     base = settled["commits"]
     assert feed(base, "expect 1000 quiet 100 deadline 3000")["ended"] == "no_redraw"
+    # The wait's last frame callback is still to be answered: the window draws once more, with the digit's next count, up to
+    # 0.1 s after the wait. That frame has to come before the counter is read, or it comes between the two replies below.
+
+    def rests():
+        commits = window_state(ticking)["commits"]
+        time.sleep(0.5)
+        return window_state(ticking)["commits"] == commits
+
+    wait_for("the last frame of the ticking window", rests)
     animation = drawn_since(base)
     assert animation["ok"] and animation["onlyAnimation"] and animation["commitsSince"] == animation["commits"] - base >= 3, animation
     assert animation["animated"] and all(box["x"] <= 2 and box["y"] <= 2 and box["height"] < 60 for box in animation["animated"]), animation
