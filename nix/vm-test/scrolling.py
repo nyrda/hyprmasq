@@ -209,6 +209,111 @@ with subtest("ending an X11 wheel action or smooth scroll keeps its last scroll"
     machine.succeed(scr_probes[1][4])
     wait_for("the repeated-scroll Chromium closed", lambda: client("hm-x-scroll") is None)
 
+# The user's pointer focus follows their cursor alone, and their keyboard focus stays in the foot.
+hypr("eval " + shlex.quote("hl.config({ input = { follow_mouse = 2 } })"))
+
+with subtest("a scroll reaches a GTK window whose app has the user's pointer, at rest or in motion"):
+    # The connection's pointer then enters the window for each notch and goes back. GDK hands on one thing of a wl_pointer
+    # frame: a wheel in the frame of the enter was kept, and the page stood still while hyprmasq-input told of a delivery.
+
+    def scr_wander(ms):
+        """The user's pointer in motion for ms, from now on."""
+        machine.succeed("rm -f /tmp/hyprmasq-sc-wander.log")
+        alice(f"{client_env} nohup hyprmasq-user-input wander {ms} > /tmp/hyprmasq-sc-wander.log 2>&1 &")
+        machine.wait_until_succeeds("grep -q moved /tmp/hyprmasq-sc-wander.log", timeout=10)
+
+    def scr_wandered():
+        """Waits for the end of scr_wander, and returns how many motions the user made."""
+        machine.wait_until_succeeds("grep -q moves /tmp/hyprmasq-sc-wander.log", timeout=30)
+        return int(machine.succeed("grep moves /tmp/hyprmasq-sc-wander.log").split()[1])
+
+    def scr_point_at(address):
+        """The user's pointer rests in the middle of a window on the visible workspace, which it enters by a motion."""
+        window = next(c for c in clients() if c["address"] == address)
+        dispatch(f"hl.dsp.cursor.move({{ x = {window['at'][0] + window['size'][0] // 2}, y = {window['at'][1] + window['size'][1] // 2} }})")
+        alice(f"{client_env} hyprmasq-user-input motion 1 0 200")
+        time.sleep(0.5)
+
+    def scr_moves(path, log, *scroll):
+        """How far a scroll moves the probe's page."""
+        positions = lambda: [int(e.split()[1]) for _, e in probe_events(log) if e.startswith("scroll ")]  # noqa: E731
+        before = scr_settled(positions)
+        send(path, "move", 150, 200, *scroll)
+        return scr_settled(positions) - before
+
+    # Smooth scrolls of one event each, which GTK lets glide on when their stop comes later than they do.
+    scr_wheel, scr_smooth = ["wheel", 0, 3], ["scroll", 0, 20] * 3
+
+    # In GTK 4, the user is in the app's other window.
+    focus_workspace(103)
+    spawn("env GDK_BACKEND=wayland hyprmasq-scroll-probe hm-sc-gtk4 --second hm-sc-gtk4-user", "sc-gtk4")
+    wait_for("the GTK 4 probe", lambda: client("hm-sc-gtk4") and client("hm-sc-gtk4-user"), timeout=60)
+    scr_window, scr_beside = client("hm-sc-gtk4")["address"], client("hm-sc-gtk4-user")["address"]
+    dispatch(f'hl.dsp.window.move({{ window = "address:{scr_beside}", workspace = "99", follow = false }})')
+    # It has the workspace to itself now, so its page has its height for good.
+    wait_drawn(scr_window, 500)
+    focus_workspace(99)
+    wait_drawn(scr_beside, 500)
+    dispatch(f'hl.dsp.focus({{ window = "address:{scr_user}" }})')
+    scr_point_at(scr_user)
+    assert not window_state(scr_window)["capabilities"]["shared"], window_state(scr_window)
+    scr_path = open_socket(scr_window)
+    scr_apart = [scr_moves(scr_path, "sc-gtk4", *scroll) for scroll in (scr_wheel, scr_smooth)]
+    assert min(scr_apart) > 0, scr_apart
+    scr_point_at(scr_beside)
+    assert window_state(scr_window)["capabilities"]["shared"], window_state(scr_window)
+    scr_rest = [scr_moves(scr_path, "sc-gtk4", *scroll) for scroll in (scr_wheel, scr_smooth)]
+    scr_wander(8000)
+    scr_motion = [scr_moves(scr_path, "sc-gtk4", *scroll) for scroll in (scr_wheel, scr_smooth)]
+    scr_wandered()
+    machine.log(f"notches and smooth scrolls in GTK 4: {scr_apart} px with the user's pointer in another app, {scr_rest} beside it at rest, {scr_motion} in motion")
+    # The probes log whole pixels of a position that has fractions.
+    assert all(abs(a - b) <= 3 for got in (scr_rest, scr_motion) for a, b in zip(got, scr_apart)), (scr_apart, scr_rest, scr_motion)
+    machine.succeed(f"kill {client('hm-sc-gtk4')['pid']}")
+    wait_for("the GTK 4 probe closed", lambda: client("hm-sc-gtk4") is None)
+
+    # In GTK 3, the user's pointer rests on the page itself.
+    spawn("env GDK_BACKEND=wayland hyprmasq-combo-probe --scroll hm-sc-gtk3", "sc-gtk3")
+    wait_for("the GTK 3 probe", lambda: client("hm-sc-gtk3") is not None, timeout=60)
+    scr_window = client("hm-sc-gtk3")["address"]
+    wait_drawn(scr_window, 500)
+    scr_path = open_socket(scr_window)
+    dispatch(f'hl.dsp.focus({{ window = "address:{scr_user}" }})')
+    scr_point_at(scr_user)
+    assert not window_state(scr_window)["capabilities"]["shared"], window_state(scr_window)
+    scr_apart = [scr_moves(scr_path, "sc-gtk3", *scroll) for scroll in (scr_wheel, scr_smooth)]
+    assert min(scr_apart) > 0, scr_apart
+    scr_point_at(scr_window)
+    assert window_state(scr_window)["capabilities"]["shared"], window_state(scr_window)
+    scr_rest = [scr_moves(scr_path, "sc-gtk3", *scroll) for scroll in (scr_wheel, scr_smooth)]
+    machine.log(f"notches and smooth scrolls in GTK 3: {scr_apart} px with the user's pointer in another app, {scr_rest} with it on the page")
+    assert all(abs(a - b) <= 3 for a, b in zip(scr_rest, scr_apart)), (scr_apart, scr_rest)
+    machine.succeed(f"kill {client('hm-sc-gtk3')['pid']}")
+    wait_for("the GTK 3 probe closed", lambda: client("hm-sc-gtk3") is None)
+
+with subtest("a scroll beside the user's moving pointer takes none of their motions"):
+    focus_workspace(103)
+    spawn("hyprmasq-focus-probe focus hm-sc-mine hm-sc-theirs", "sc-both")
+    wait_for("both windows", lambda: client("hm-sc-mine") and client("hm-sc-theirs"))
+    scr_window, scr_beside = client("hm-sc-mine")["address"], client("hm-sc-theirs")["address"]
+    dispatch(f'hl.dsp.window.move({{ window = "address:{scr_beside}", workspace = "99", follow = false }})')
+    focus_workspace(99)
+    dispatch(f'hl.dsp.focus({{ window = "address:{scr_user}" }})')
+    scr_point_at(scr_beside)
+    scr_path = open_socket(scr_window)
+    scr_start = len(probe_events("sc-both"))
+    scr_wander(1500)
+    send(scr_path, "move", 50, 50, "wheel", 0, 20)
+    scr_made = scr_wandered()
+    scr_got = [e for _, e in probe_events("sc-both", scr_start)]
+    assert sum(e.startswith("motion hm-sc-theirs ") for e in scr_got) == scr_made, (scr_made, scr_got)
+    assert sum(e.startswith("axis hm-sc-mine 0 ") for e in scr_got) == 20 and not any(e.startswith("axis hm-sc-theirs ") for e in scr_got), scr_got
+    assert [e for e in scr_got if e.startswith("pointer ")][-1] == "pointer enter hm-sc-theirs", scr_got
+    machine.succeed("pkill -f '[h]yprmasq-focus-probe focus hm-sc-mine'")
+    wait_for("both windows closed", lambda: client("hm-sc-mine") is None and client("hm-sc-theirs") is None)
+    assert snapshot() == (99, scr_user), snapshot()
+
+hypr("eval " + shlex.quote("hl.config({ input = { follow_mouse = 0 } })"))
 assert scr_agent.stop() == 0
 machine.succeed(f"kill {next(c['pid'] for c in clients() if c['address'] == scr_user)}")
 wait_for("hm-sc-user closed", lambda: client("hm-sc-user") is None)

@@ -126,6 +126,9 @@ namespace hyprmasq::input {
         // The connection whose pointer is on the window while a button is held there although the user's pointer is on that
         // connection too.
         WP<CWLSeatResource> borrowedPointer;
+        // The smooth scrolls since the last stop, and when the last one went out, see sendPointerEvent.
+        int      smoothScrolls  = 0;
+        uint64_t smoothScrollAt = 0;
         // Why a button, or a key, that the sender has down came up in the window before its own release, while it was too
         // short to tell from a click or a chord, see cut. A literal, or null.
         const char *buttonCut = nullptr, *keyCut = nullptr;
@@ -300,6 +303,9 @@ namespace hyprmasq::input {
             // The pointer is locked, see pointerLocked: relative motion goes out alone, as a locked pointer sends it,
             // and absolute motion is dropped, since a locked pointer does not move.
             bool locked = false;
+            // What the wl_pointer frame that is open has: scrolls, or other events. None while it is empty, see
+            // separateScroll.
+            std::optional<bool> scrolls = std::nullopt;
         };
         // The frame waits while the user holds what it would release, and is dropped with a pause if they hold
         // it longer, so that the sender learns that its input did not arrive. True if it waits or was dropped.
@@ -310,6 +316,11 @@ namespace hyprmasq::input {
         // Sends a key event of the frame, or a pointer, button or scroll event.
         void deliverKey(SFrame& frame, eis_event* e);
         void deliverPointer(SFrame& frame, eis_event* e);
+        // Ends the open wl_pointer frame before a scroll that would share it with an enter, a motion or a button, or before
+        // one of those that would share it with a scroll. GDK 3 and 4 hand on one of the two at the end of a frame, never
+        // the scroll, and keep that for a later frame (gdk_wayland_seat_flush_frame_event, 3.24 and 4.22), which on a
+        // connection with the user's pointer is in the user's window.
+        void separateScroll(SFrame& frame, bool scrolls);
         // Sends a pointer, button or scroll event of the frame to one of the connection's pointer resources, at local on
         // target.
         void sendPointerEvent(const SFrame& frame, const WP<CWLPointerResource>& p, eis_event* e, const SP<CWLSurfaceResource>& target, const Vector2D& local);

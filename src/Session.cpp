@@ -267,6 +267,7 @@ namespace hyprmasq::input {
             buttonCut = nullptr;
             releasePointer();
             senderButtons.clear();
+            smoothScrolls = 0;
         }
         if (d == keyboard) {
             keyCut            = nullptr;
@@ -1318,10 +1319,12 @@ namespace hyprmasq::input {
             sent(2);
             enteredPointer = target;
             buttons.clear();
+            frame.scrolls = false;
             // A lock that the app asked for before takes hold where the pointer entered, before the first motion.
             syncLock();
             frame.locked = pointerLocked();
         }
+        separateScroll(frame, isScroll(e));
         if (!isScroll(e)) {
             if (scrollBaseline == s->client())
                 scrollBaseline = nullptr;
@@ -1339,6 +1342,11 @@ namespace hyprmasq::input {
         for (auto& p : s->m_pointers)
             if (p)
                 sendPointerEvent(frame, p, e, target, local);
+        if (type == EIS_EVENT_SCROLL_DELTA) {
+            ++smoothScrolls;
+            smoothScrollAt = frame.time;
+        } else if (type == EIS_EVENT_SCROLL_STOP)
+            smoothScrolls = 0;
         sent(1,
              type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE ? eHeldBack::MOTION :
                  type == EIS_EVENT_SCROLL_DELTA || type == EIS_EVENT_SCROLL_STOP           ? eHeldBack::SCROLL :
@@ -1357,6 +1365,14 @@ namespace hyprmasq::input {
                 std::erase_if(pressSerials, [&](const SPress& p) { return p.button == eis_event_button_get_button(e); });
             }
         }
+    }
+
+    void SSession::separateScroll(SFrame& frame, bool scrolls) {
+        if (frame.scrolls.value_or(scrolls) != scrolls)
+            for (auto& p : frame.seat->m_pointers)
+                if (p)
+                    p->sendFrame();
+        frame.scrolls = scrolls;
     }
 
     void SSession::sendPointerEvent(const SFrame& frame, const WP<CWLPointerResource>& p, eis_event* e, const SP<CWLSurfaceResource>& target, const Vector2D& local) {
@@ -1386,8 +1402,12 @@ namespace hyprmasq::input {
                 break;
             }
             case EIS_EVENT_SCROLL_DELTA:
-            case EIS_EVENT_SCROLL_DISCRETE:
-            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, now); break;
+            case EIS_EVENT_SCROLL_DISCRETE: sendScroll(p, e, now); break;
+            // A smooth scroll of one event has no speed, so its stop comes with its time. GTK 3 and 4 let the page glide on
+            // at the distance over the time from the first event to the stop, unless that is 0 (scroll_history_finish): a
+            // scroll whose stop comes a millisecond later would fly off. In a window that keeps the pointer, GDK 4 mostly
+            // merges the two, but not across the pointer's leave on a connection with the user's pointer.
+            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, smoothScrolls == 1 ? smoothScrollAt : now); break;
             default: break;
         }
     }

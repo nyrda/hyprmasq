@@ -5,6 +5,8 @@
 // With `motion DX DY MS`, a zwlr_virtual_pointer_v1 moves by DX,DY, as the user's mouse does, prints "moved T", and
 // stays MS milliseconds before it goes: Hyprland ends the pointer lock of the user's focus when a pointer device goes
 // away, which a test of that lock waits for.
+// With `wander MS`, a zwlr_virtual_pointer_v1 moves by 3 to the right and back again, every 10 milliseconds for MS, as a
+// mouse in use does. It prints "moved T" at its first motion and "moves N", how many it made, at its end.
 // With `ime`, it is an input method that grabs the keyboard, as fcitx5 and ibus do, so Hyprland sends it the user's
 // keys instead of the window with the keyboard focus. It prints "grabbed T" once the grab has its keymap, and then
 // "key T CODE STATE" for every key it gets, until it is killed. It commits no text.
@@ -83,6 +85,33 @@ static int motion(struct wl_display* display, int dx, int dy, int ms) {
     return 0;
 }
 
+static int wander(struct wl_display* display, int ms) {
+    if (!pointers) {
+        fprintf(stderr, "no virtual pointer manager\n");
+        return 1;
+    }
+    struct zwlr_virtual_pointer_v1* pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(pointers, seat);
+    wl_display_roundtrip(display);
+    const uint64_t end   = now_ms() + ms;
+    int            moves = 0;
+    // An even number of motions ends where it began.
+    while (now_ms() < end || moves % 2) {
+        zwlr_virtual_pointer_v1_motion(pointer, (uint32_t)now_ms(), wl_fixed_from_int(moves % 2 ? -3 : 3), 0);
+        zwlr_virtual_pointer_v1_frame(pointer);
+        wl_display_roundtrip(display);
+        if (!moves++) {
+            printf("moved %llu\n", (unsigned long long)now_ms());
+            fflush(stdout);
+        }
+        sleep_ms(10);
+    }
+    printf("moves %d\n", moves);
+    fflush(stdout);
+    zwlr_virtual_pointer_v1_destroy(pointer);
+    wl_display_roundtrip(display);
+    return 0;
+}
+
 static int ime(struct wl_display* display) {
     if (!methods) {
         fprintf(stderr, "no input method manager\n");
@@ -97,13 +126,14 @@ static int ime(struct wl_display* display) {
 }
 
 static void usage(void) {
-    fprintf(stderr, "usage: hyprmasq-user-input button X Y MS | motion DX DY MS | ime\n");
+    fprintf(stderr, "usage: hyprmasq-user-input button X Y MS | motion DX DY MS | wander MS | ime\n");
     exit(2);
 }
 
 int main(int argc, char** argv) {
-    const bool is_button = argc == 5 && !strcmp(argv[1], "button"), is_motion = argc == 5 && !strcmp(argv[1], "motion"), is_ime = argc == 2 && !strcmp(argv[1], "ime");
-    if (!is_button && !is_motion && !is_ime)
+    const bool is_button = argc == 5 && !strcmp(argv[1], "button"), is_motion = argc == 5 && !strcmp(argv[1], "motion"), is_ime = argc == 2 && !strcmp(argv[1], "ime"),
+               is_wander = argc == 3 && !strcmp(argv[1], "wander");
+    if (!is_button && !is_motion && !is_ime && !is_wander)
         usage();
     int x = 0, y = 0, ms = 0;
     if (is_button) {
@@ -114,7 +144,8 @@ int main(int argc, char** argv) {
         x  = parse_int(argv[2], "DX", -1000, 1000);
         y  = parse_int(argv[3], "DY", -1000, 1000);
         ms = parse_int(argv[4], "MS", 0, INT32_MAX);
-    }
+    } else if (is_wander)
+        ms = parse_int(argv[2], "MS", 0, INT32_MAX);
     struct wl_display* display = wl_display_connect(NULL);
     if (!display) {
         fprintf(stderr, "hyprmasq-user-input: cannot connect to the compositor\n");
@@ -125,5 +156,5 @@ int main(int argc, char** argv) {
                                                {.proxy = &pointers, .interface = &zwlr_virtual_pointer_manager_v1_interface, .version = 1, .optional = true},
                                                {.proxy = &methods, .interface = &zwp_input_method_manager_v2_interface, .version = 1, .optional = true},
                                                {0}});
-    return is_button ? button(display, x, y, ms) : is_motion ? motion(display, x, y, ms) : ime(display);
+    return is_button ? button(display, x, y, ms) : is_motion ? motion(display, x, y, ms) : is_wander ? wander(display, ms) : ime(display);
 }
