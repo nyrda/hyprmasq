@@ -4,13 +4,11 @@
 #include "PrivateAccess.hpp"
 
 #include <hyprland/src/Compositor.hpp>
-#include <hyprland/src/config/ConfigValue.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
-#include <hyprland/src/protocols/core/Subcompositor.hpp>
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
 #include <hyprland/src/protocols/types/SurfaceStateQueue.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -99,22 +97,6 @@ namespace hyprmasq {
 
     bool awaitsPresent(const CWLSurfaceResource& surface) {
         return std::ranges::any_of(statesOf(surface.m_stateQueue), [](const auto& state) { return awaitsPresent(*state); });
-    }
-
-    void holdCovered(const PHLWINDOW& window, CWLSurfaceResource& surface, const WP<SSurfaceState>& commit) {
-        // As CFifoResource does, whose checkMonitors() finds no box for a window that takes no input.
-        if (!commit->barrierSet || !commit->barrierWait || !surface.m_mapped || !surface.m_current.waitingOnPresentation || window->acceptsInput() || rendered(window))
-            return;
-        if (surface.m_role->role() == SURFACE_ROLE_SUBSURFACE) {
-            const auto subsurface = sc<CSubsurfaceRole*>(surface.m_role.get())->m_subsurface.lock();
-            if (subsurface && subsurface->m_sync)
-                return;
-        }
-        // Set to let hidden windows draw freely.
-        if (*CConfigValue<Config::INTEGER>("render:not_shown_fifo_lock") != 0)
-            return;
-        commit->updated.bits.fifo = true;
-        surface.m_stateQueue.lock(commit, LOCK_REASON_FIFO);
     }
 
     void present(const PHLWINDOW& window, bool all) {

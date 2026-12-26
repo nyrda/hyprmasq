@@ -452,8 +452,7 @@ with subtest("a hidden app that waits for each of its frames to be presented dra
     dispatch(f'hl.dsp.window.close({{ window = "address:{swapper}" }})')
     wait_for("hm-p-fifo closed", lambda: client("hm-p-fifo") is None)
 
-with subtest("a covered app that waits for each of its frames to be presented draws while it is driven, is held back after, and goes on once it is shown"):
-    # Hyprland holds no commit of a covered window back, and applies none that it held back before.
+with subtest("a covered app whose frames were held back while its workspace was hidden draws while it is driven"):
     def swap_under_frames():
         return int(machine.succeed("grep -c ' frame ' /tmp/hyprmasq-p-fifo-under.log"))
 
@@ -464,19 +463,23 @@ with subtest("a covered app that waits for each of its frames to be presented dr
     swap_under = client("hm-p-fifo-under")["address"]
     open_socket(swap_under)
     swap_over = cover(swap_under, "hm-p-fifo-over", "tab")
-    swap_base = window_state(swap_under)["commits"]
+    # The probe is the tab that shows as its workspace goes, so Hyprland holds its frames back until a monitor presents.
+    dispatch(f'hl.dsp.focus({{ window = "address:{swap_under}" }})')
+    wait_for("the probe's tab", lambda: client("hm-p-fifo-under")["visible"])
+    focus_workspace(4)
     machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo-under '")
+    wait_for("the probe held back", lambda: window_state(swap_under)["starved"], timeout=10)
+    # Its workspace shows again with the other tab, and no present reaches the window under it.
+    dispatch(f'hl.dsp.focus({{ window = "address:{swap_over}" }})')
+    wait_for("the other tab", lambda: snapshot() == (23, swap_over) and not client("hm-p-fifo-under")["visible"])
+    time.sleep(1)
+    assert swap_under_frames() < 13, machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log")
+    swap_base = window_state(swap_under)["commits"]
     reply = json.loads(hypr(f"-j hyprmasq wait {swap_under} since {swap_base} expect 1000 quiet 200 deadline 4000"))
     assert reply["ended"] == "quiet" and swap_under_frames() == 13, (reply, machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log"))
-    time.sleep(1.5)
-    machine.succeed("pkill -USR1 -f '^hyprmasq-swapchain-probe hm-p-fifo-under '")
-    time.sleep(2)
-    assert 13 < swap_under_frames() <= 16 and window_state(swap_under)["outdated"], (window_state(swap_under), machine.succeed("cat /tmp/hyprmasq-p-fifo-under.log"))
-    # Shown again, the window gets the presents of the monitor, and the plugin does nothing for it.
-    dispatch(f'hl.dsp.window.close({{ window = "address:{swap_over}" }})')
-    wait_for("the frames held back", lambda: swap_under_frames() == 25, timeout=10)
-    dispatch(f'hl.dsp.window.close({{ window = "address:{swap_under}" }})')
-    wait_for("hm-p-fifo-under closed", lambda: client("hm-p-fifo-under") is None)
+    for address in (swap_under, swap_over):
+        dispatch(f'hl.dsp.window.close({{ window = "address:{address}" }})')
+    wait_for("both windows closed", lambda: all(c["address"] not in (swap_under, swap_over) for c in clients()))
     focus_workspace(4)
 
 with subtest("a hidden window beside the user's focused one of its connection draws while a sender only sleeps"):

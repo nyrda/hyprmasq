@@ -917,10 +917,7 @@ namespace hyprmasq::wait {
         auto&    listeners = watched.listeners;
         listeners.push_back(s->m_events.stateCommit.listen([this, surface = WP<CWLSurfaceResource>(s)](WP<SSurfaceState> state) {
             // The state queue owns its states through unique pointers, which cannot be locked.
-            const auto* st     = state.get();
-            const auto  window = m_window.lock();
-            if (st && surface && window)
-                holdCovered(window, *surface, state);
+            const auto* st = state.get();
             if (st && draws(*st))
                 count(1, damageBoxes(surface.lock(), *st));
         }));
