@@ -852,6 +852,12 @@ reads the clipboard of a paste after the key, and would otherwise read yours. Wh
 hold a button or key in a window of the target's connection, emulated input
 waits, and after a second it pauses with `input_paused`.
 
+The target has the pointer for the moment of each input frame only, and your
+pointer is back in the same instant, also while you move it. A scroll counts
+all the same: the plugin ends the `wl_pointer` frame of the pointer's enter
+before it sends the wheel. GTK, and Firefox with it, hands on one of the two
+when they share a frame, and would keep the wheel.
+
 ### In the window you are using
 
 The window with your keyboard or pointer focus, and any other window on its
