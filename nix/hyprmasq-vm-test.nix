@@ -231,6 +231,9 @@ let
         isNormalUser = true;
         extraGroups = [ "video" ];
       };
+      # No doc outputs of the packages: the test reads none, and Hydra does not always build them, as for Python
+      # 3.14.11's in nixpkgs of 2026-12-24, which Nix then builds and fails on.
+      documentation.doc.enable = false;
 
       environment.systemPackages = [
         pkgs.foot
