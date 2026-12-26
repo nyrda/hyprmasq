@@ -995,11 +995,8 @@ namespace hyprmasq::wait {
         });
         // Nothing has counted the commits that waited as this watch began. The window shows those that still wait only now,
         // which a wait for a starved window takes for its redraw.
-        if (std::ranges::any_of(m_heldBefore,
-                                [](const auto& before) { return before.surface && awaitsPresent(*before.surface) && before.commit && awaitsPresent(*before.commit); })) {
-            m_heldBefore.clear();
+        if (std::erase_if(m_heldBefore, [](const auto& before) { return before.surface && awaitsPresent(*before.surface) && before.commit && awaitsPresent(*before.commit); }))
             count();
-        }
         m_fed = m_fed || called || held || paced;
         if (held || paced)
             presentLater();
