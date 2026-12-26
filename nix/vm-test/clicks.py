@@ -152,6 +152,21 @@ with subtest("the shot after clicks that follow each other shows the window at r
         assert changed_pixels(clk_acted.images[0], clk_later.images[0], clk_box) == 0, clk_acted
     assert snapshot() == (89, clk_user), snapshot()
 
+with subtest("the shot after a click shows a menu that an idle GTK 4 or Qt app opens 400 ms later"):
+    # Nothing tells that an idle app has a timer running, or waits for a server or another process.
+    for clk_title, clk_window, clk_names, clk_x, _, _ in clk_probes:
+        for _ in range(3):
+            clk_start = len(probe_events(clk_title))
+            clk_acted = clk_act(clk_window, clk_at(clk_x, 35 + 40 * clk_names.index("after400")), capture="window")
+            assert "opened after400" in clk_events(clk_title, clk_start), (clk_title, clk_acted)
+            time.sleep(1)
+            clk_later = clk_agent.call("screenshot", {"window": clk_window})
+            clk_box = (0, 0, clk_later.data["shot"]["width"], clk_later.data["shot"]["height"])
+            assert changed_pixels(clk_acted.images[0], clk_later.images[0], clk_box) == 0, (clk_title, clk_acted)
+            clk_agent.call("act", {"window": clk_window, "actions": [{"action": "key", "keys": ["escape"]}]})
+            wait_for("no menu", lambda: window_state(clk_window)["popups"] == [], timeout=10)
+    assert snapshot() == (89, clk_user), snapshot()
+
 with subtest("clicks and text in a GTK 4 app whose loop is always slow come no later for it, and none is lost"):
     # An app that needs 20 or 70 ms for each answer owes one at any time. The waits held out for it until their deadline,
     # up to a second for each click. Before act asked for answers, five acts took 14.5 s and 9.3 s from the first press to
