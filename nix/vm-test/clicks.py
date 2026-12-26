@@ -272,12 +272,16 @@ with subtest("a long path or thousands of keys bring no storm of pings, and noth
 with subtest("a redraw that a busy app begins late is waited out"):
     # The button's app does nothing for 300 ms, longer than the wait's time for a redraw, and then slides a row in. With
     # software drawing, the second frame of the slide may come so late that the wait has ended after the first one, which
-    # moves nothing at the point yet.
+    # moves nothing at the point yet. The slide takes 250 ms, and 60 ms of quiet follow. The time counts from before the
+    # click, since the app is busy already when the wait starts, for longer on a slow machine.
     for _ in range(3):
+        clk_from = time.monotonic()
         clk_reply = clk_wait("expect 150 quiet 60 deadline 3000 answered 50 at 412,410", f"hyprmasq-input --socket {clk_other_path} move 480 346 click")
-        clk_slid = clk_reply["ended"] == "quiet" and clk_reply["elapsedMs"] >= 350
-        clk_began = clk_reply["ended"] == "answered" and clk_reply["redrawObserved"] and clk_reply["elapsedMs"] >= 200
-        assert clk_slid or clk_began and not nested, clk_reply
+        clk_took = round((time.monotonic() - clk_from) * 1000)
+        machine.log(f"the wait on the slide ended {clk_reply['ended']} after {clk_reply['elapsedMs']} ms, {clk_took} ms with the click")
+        clk_slid = clk_reply["ended"] == "quiet" and clk_took >= 590
+        clk_began = clk_reply["ended"] == "answered" and clk_reply["redrawObserved"] and clk_took >= 300
+        assert clk_slid or clk_began and not nested, (clk_reply, clk_took)
 
 with subtest("no wait ends early while the user's focus is on a window of the same app"):
     dispatch(f'hl.dsp.window.move({{ window = "address:{clk_two}", workspace = "97", follow = false }})')
