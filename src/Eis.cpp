@@ -6,11 +6,16 @@
 #include "UserInput.hpp"
 #include "Wait.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/PointerConstraints.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
@@ -99,7 +104,7 @@ namespace hyprmasq::input {
         // leaves the time and random number that tell running instances apart. With the hash, socket paths would outgrow
         // sun_path with an XDG_RUNTIME_DIR of more than 16 characters. hyprmasq-mcp names its directory the same way.
         std::string instanceDirectory() {
-            const auto& signature = g_pCompositor->m_instanceSignature;
+            const auto& signature = hl::compositor()->m_instanceSignature;
             const auto  separator = signature.find('_');
             return separator == std::string::npos || separator + 1 == signature.size() ? signature : signature.substr(separator + 1);
         }
@@ -135,7 +140,7 @@ namespace hyprmasq {
             session.maybeResume();
             return SEisInfo{.address = address, .path = session.path, .id = session.id, .force = force};
         }
-        auto kb = g_pSeatManager->m_keyboard.lock();
+        auto kb = hl::seat()->m_keyboard.lock();
         if (!kb || !kb->m_xkbKeymap || !kb->m_xkbKeymapFD.isValid())
             return std::unexpected(SError{eErrorCode::INTERNAL, "an active Wayland seat keyboard with a keymap is required"});
         const char* runtime = getenv("XDG_RUNTIME_DIR");
@@ -174,15 +179,15 @@ namespace hyprmasq {
         if (chmod(s->path.c_str(), 0600) != 0)
             return std::unexpected(SError{eErrorCode::INTERNAL, "cannot restrict EIS socket permissions"});
         s->fdSource = wl_event_loop_add_fd(
-            g_pCompositor->m_wlEventLoop, eis_get_fd(s->context), WL_EVENT_READABLE, [](int, uint32_t, void* data) { return static_cast<SSession*>(data)->poll(); }, s);
-        s->timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, [](void* data) { return static_cast<SSession*>(data)->tick(); }, s);
+            hl::compositor()->m_wlEventLoop, eis_get_fd(s->context), WL_EVENT_READABLE, [](int, uint32_t, void* data) { return static_cast<SSession*>(data)->poll(); }, s);
+        s->timer = wl_event_loop_add_timer(hl::compositor()->m_wlEventLoop, [](void* data) { return static_cast<SSession*>(data)->tick(); }, s);
         if (!s->fdSource || !s->timer)
             return std::unexpected(SError{eErrorCode::INTERNAL, "cannot register EIS event sources"});
         s->unmap   = w->m_events.unmap.listen([address] { closeClosedWindow(address); });
         s->destroy = w->m_events.destroy.listen([address] { closeClosedWindow(address); });
         s->resize  = w->m_events.resize.listen([s] { s->checkRegionsLater(); });
         // Hyprland sends every keyboard and pointer a leave on a change of the real focus, unless a lease kept it.
-        s->keyboardFocus = g_pSeatManager->m_events.keyboardFocusChange.listen([s] {
+        s->keyboardFocus = hl::seat()->m_events.keyboardFocusChange.listen([s] {
             // Hyprland sent the connection's keyboards a leave, and the new focus an enter.
             if (!s->keepingKeyboard) {
                 s->enteredKeyboard.reset();
@@ -196,7 +201,7 @@ namespace hyprmasq {
                 s->endLease();
             s->maybeResume();
         });
-        s->pointerFocus  = g_pSeatManager->m_events.pointerFocusChange.listen([s] {
+        s->pointerFocus  = hl::seat()->m_events.pointerFocusChange.listen([s] {
             // Hyprland sent the connection's pointers a leave, which ends a lock on them.
             if (!s->keepingPointer) {
                 s->enteredPointer.reset();
@@ -256,19 +261,18 @@ namespace hyprmasq {
         auto* session = sessionOf(window);
         // Input to a window on the connection of the real focus has it on loan: the user's own input takes it back, which
         // releases the buttons and keys that the sender holds, so it holds them only while the user leaves them alone.
-        const bool keyboardShared = sharesConnection(window, g_pSeatManager->m_state.keyboardFocus);
-        const bool pointerShared  = sharesConnection(window, g_pSeatManager->m_state.pointerFocus);
+        const bool keyboardShared = sharesConnection(window, hl::seatState().keyboardFocus);
+        const bool pointerShared  = sharesConnection(window, hl::seatState().pointerFocus);
         // While the user is in another X11 window of its X server, an X11 window gets no input at all, and with force none
         // that lasts.
         const auto blocked =
             x11FocusElsewhere(window, session ? session->xServer() : x11::server(window)) ? std::optional<std::string_view>{"x11_focus"} : user::blocksHolds(window);
         const bool isX11  = x11Window(window, session);
         const bool active = window == Desktop::focusState()->window();
-        return {.lease = !isX11 && !keyboardShared,
-                .hold  = !blocked,
-                .dnd   = active,
-                .privateDnd =
-                    !isX11 && !blocked && !sharesConnection(window, g_pSeatManager->m_state.touchFocus) && window->resource() && drag::hasDevice(window->resource()->client()),
+        return {.lease       = !isX11 && !keyboardShared,
+                .hold        = !blocked,
+                .dnd         = active,
+                .privateDnd  = !isX11 && !blocked && !sharesConnection(window, hl::seatState().touchFocus) && window->resource() && drag::hasDevice(window->resource()->client()),
                 .shared      = keyboardShared || pointerShared,
                 .holdBlocked = std::string{blocked.value_or("")},
                 .paste       = selection::pastesInto(window),
@@ -284,7 +288,7 @@ namespace hyprmasq {
             return std::unexpected(SError{eErrorCode::NO_SOCKET, "no open socket for " + windowAddress(window)});
         if (x11Window(window, session))
             return std::unexpected(SError{eErrorCode::UNSUPPORTED, "an X11 window cannot hold a lease: holding X focus would take the user's typing in their X11 apps"});
-        if (sharesConnection(window, g_pSeatManager->m_state.keyboardFocus))
+        if (sharesConnection(window, hl::seatState().keyboardFocus))
             return std::unexpected(SError{eErrorCode::UNSUPPORTED, "the window shares its Wayland connection with the window that has the keyboard focus"});
         // A lease is input in use, which keeps the emulated focus through the hooks.
         if (auto refused = session->claimHooks())

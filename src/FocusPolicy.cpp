@@ -7,10 +7,15 @@
 #include "Session.hpp"
 #include "UserInput.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
@@ -260,7 +265,7 @@ namespace hyprmasq::input {
         }
         void setPointerFocus(CSeatManager* self, SP<CWLSurfaceResource> surface, const Vector2D& local) {
             // Hyprland also calls this for the surface that has the focus already, as when a popup opens.
-            if (surface && self->m_state.pointerFocus != surface)
+            if (surface && hl::seatState(*self).pointerFocus != surface)
                 drag::cancelClient(surface->client(), "user_input");
             CKeptFocus<CWLPointerResource> kept(surface, &SSession::enteredPointer, &CWLSeatResource::m_pointers, &SSession::keepingPointer);
             originalPointerFocus(self, surface, local);
@@ -303,11 +308,11 @@ namespace hyprmasq::input {
                         session->userPointsBesideKeys(input == user::eInput::MOTION);
         }
         void sendKeyboardKey(CSeatManager* self, uint32_t timeMs, uint32_t key, wl_keyboard_key_state state) {
-            returnKeyboards(self->m_state.keyboardFocusResource);
+            returnKeyboards(hl::seatState(*self).keyboardFocusResource);
             originalKeyboardKey(self, timeMs, key, state);
         }
         void sendKeyboardMods(CSeatManager* self, uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group) {
-            returnKeyboards(self->m_state.keyboardFocusResource);
+            returnKeyboards(hl::seatState(*self).keyboardFocusResource);
             originalKeyboardMods(self, depressed, latched, locked, group);
         }
         void sendTouchDown(CSeatManager* self, SP<CWLSurfaceResource> surface, uint32_t timeMs, int32_t id, const Vector2D& local) {
@@ -322,13 +327,13 @@ namespace hyprmasq::input {
         // or closes. While a button of emulated input holds the connection's pointer, that would pull its drag there. The
         // user's own motion has ended the hold by now, see userInput.
         void sendPointerMotion(CSeatManager* self, uint32_t timeMs, const Vector2D& local) {
-            const auto seat = self->m_state.pointerFocusResource.lock();
+            const auto seat = hl::seatState(*self).pointerFocusResource.lock();
             if (seat && std::ranges::any_of(sessions, [&](const auto& entry) { return entry.second->borrowedPointer == seat; }))
                 return;
             originalPointerMotion(self, timeMs, local);
         }
         void sendPointerButton(CSeatManager* self, uint32_t timeMs, uint32_t button, wl_pointer_button_state state) {
-            returnKeyboards(self->m_state.pointerFocusResource);
+            returnKeyboards(hl::seatState(*self).pointerFocusResource);
             originalPointerButton(self, timeMs, button, state);
         }
     }
@@ -359,6 +364,28 @@ namespace hyprmasq::input {
         hooks::launch.add(activateHook);
         input.add(defineHook<UpdateDecorations, &updateDecos>(handle, "_ZN7Desktop4View19CWindowPresentation17updateDecorationsEv",
                                                               "Desktop::View::CWindowPresentation::updateDecorations()", originalUpdateDecos));
+#if HYPRMASQ_HYPRLAND >= 58
+        input.add(defineHook<KeyboardFocus, &setKeyboardFocus>(handle, "_ZN4Seat12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE",
+                                                               "Seat::CSeatManager::setKeyboardFocus(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>)",
+                                                               originalKeyboardFocus));
+        input.add(defineHook<PointerFocus, &setPointerFocus>(
+            handle, "_ZN4Seat12CSeatManager15setPointerFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEERKNS1_4Math8Vector2DE",
+            "Seat::CSeatManager::setPointerFocus(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>, Hyprutils::Math::Vector2D const&)", originalPointerFocus));
+        input.add(defineHook<KeyboardKey, &sendKeyboardKey>(handle, "_ZN4Seat12CSeatManager15sendKeyboardKeyEjj21wl_keyboard_key_state",
+                                                            "Seat::CSeatManager::sendKeyboardKey(unsigned int, unsigned int, wl_keyboard_key_state)", originalKeyboardKey));
+        input.add(defineHook<PointerMotion, &sendPointerMotion>(handle, "_ZN4Seat12CSeatManager17sendPointerMotionEjRKN9Hyprutils4Math8Vector2DE",
+                                                                "Seat::CSeatManager::sendPointerMotion(unsigned int, Hyprutils::Math::Vector2D const&)", originalPointerMotion));
+        input.add(defineHook<KeyboardMods, &sendKeyboardMods>(handle, "_ZN4Seat12CSeatManager16sendKeyboardModsEjjjj",
+                                                              "Seat::CSeatManager::sendKeyboardMods(unsigned int, unsigned int, unsigned int, unsigned int)",
+                                                              originalKeyboardMods));
+        input.add(defineHook<PointerButton, &sendPointerButton>(handle, "_ZN4Seat12CSeatManager17sendPointerButtonEjj23wl_pointer_button_state",
+                                                                "Seat::CSeatManager::sendPointerButton(unsigned int, unsigned int, wl_pointer_button_state)",
+                                                                originalPointerButton));
+        // Also while an app's own copy is the agent clipboard, see Selection.cpp.
+        auto& touchHook = defineHook<TouchDown, &sendTouchDown>(
+            handle, "_ZN4Seat12CSeatManager13sendTouchDownEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEEjiRKNS1_4Math8Vector2DE",
+            "Seat::CSeatManager::sendTouchDown(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>, unsigned int, int, Hyprutils::Math::Vector2D const&)", originalTouchDown);
+#else
         input.add(defineHook<KeyboardFocus, &setKeyboardFocus>(handle, "_ZN12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE",
                                                                "CSeatManager::setKeyboardFocus(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>)", originalKeyboardFocus));
         input.add(defineHook<PointerFocus, &setPointerFocus>(
@@ -376,6 +403,7 @@ namespace hyprmasq::input {
         auto& touchHook = defineHook<TouchDown, &sendTouchDown>(
             handle, "_ZN12CSeatManager13sendTouchDownEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEEjiRKNS0_4Math8Vector2DE",
             "CSeatManager::sendTouchDown(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>, unsigned int, int, Hyprutils::Math::Vector2D const&)", originalTouchDown);
+#endif
         input.add(touchHook);
         hooks::clipboard.add(touchHook);
         auto& x11 = hooks::x11Input;
@@ -402,10 +430,13 @@ template struct hyprmasq::SPinned<hyprmasq::input::ActivationRequest, &Desktop::
 template struct hyprmasq::SPinned<hyprmasq::input::WindowFocus, &Desktop::CFocusState::rawWindowFocus>;
 template struct hyprmasq::SPinned<hyprmasq::input::Activate, &Desktop::View::CWindow::activate>;
 template struct hyprmasq::SPinned<hyprmasq::input::UpdateDecorations, &Desktop::View::CWindowPresentation::updateDecorations>;
-template struct hyprmasq::SPinned<hyprmasq::input::KeyboardFocus, &CSeatManager::setKeyboardFocus>;
-template struct hyprmasq::SPinned<hyprmasq::input::PointerFocus, &CSeatManager::setPointerFocus>;
-template struct hyprmasq::SPinned<hyprmasq::input::KeyboardKey, &CSeatManager::sendKeyboardKey>;
-template struct hyprmasq::SPinned<hyprmasq::input::KeyboardMods, &CSeatManager::sendKeyboardMods>;
-template struct hyprmasq::SPinned<hyprmasq::input::PointerMotion, &CSeatManager::sendPointerMotion>;
-template struct hyprmasq::SPinned<hyprmasq::input::PointerButton, &CSeatManager::sendPointerButton>;
-template struct hyprmasq::SPinned<hyprmasq::input::TouchDown, &CSeatManager::sendTouchDown>;
+namespace hyprmasq {
+    // In the plugin's namespace, which names Hyprland main's Seat::CSeatManager as the release does, see Hyprland.hpp.
+    template struct SPinned<input::KeyboardFocus, &CSeatManager::setKeyboardFocus>;
+    template struct SPinned<input::PointerFocus, &CSeatManager::setPointerFocus>;
+    template struct SPinned<input::KeyboardKey, &CSeatManager::sendKeyboardKey>;
+    template struct SPinned<input::KeyboardMods, &CSeatManager::sendKeyboardMods>;
+    template struct SPinned<input::PointerMotion, &CSeatManager::sendPointerMotion>;
+    template struct SPinned<input::PointerButton, &CSeatManager::sendPointerButton>;
+    template struct SPinned<input::TouchDown, &CSeatManager::sendTouchDown>;
+}

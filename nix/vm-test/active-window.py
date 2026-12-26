@@ -270,8 +270,8 @@ with subtest("a drag-and-drop that a stroke starts in the active window runs pri
         assert window_state(dnd)["capabilities"]["privateDnd"]
         pointer = cursor()
         start = len(probe_events("hm-aw-dnd"))
-        run_input_background("hm-aw-drag", dnd_path, "move", 50, 100, "down", "left", "move", 90, 100, "move", 150, 100, "move", 250, 100, "move", 300, 100,
-                             "sleep", 1500, "move", 310, 100, "up", "left")
+        run_input_background("hm-aw-drag", dnd_path, *dnd_steps(dnd, "move", 50, 100, "down", "left", "move", 90, 100, "move", 150, 100, "move", 250, 100,
+                                                                "move", 300, 100, "sleep", 1500, "move", 310, 100, "up", "left"))
         wait_for("the drag", lambda: "drag enter sub" in " ".join(aw_events("hm-aw-dnd", start)), timeout=20)
         if take:
             aw_user("move 7 0")

@@ -6,6 +6,7 @@
 #include "Wine.hpp"
 #include "X11.hpp"
 #include "Hyprland.hpp"
+#include "SeatState.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
@@ -14,7 +15,11 @@
 #include <hyprland/src/devices/IPointer.hpp>
 #include <hyprland/src/devices/ITouch.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/DataDeviceWlr.hpp>
 #include <hyprland/src/protocols/ExtDataDevice.hpp>
 #include <hyprland/src/protocols/PrimarySelection.hpp>
@@ -34,6 +39,10 @@
 #include <vector>
 
 namespace hyprmasq::selection {
+#if HYPRMASQ_HYPRLAND >= 58
+    using XWayland::HYPRATOMS;
+#endif
+
     namespace {
         enum eKind : uint8_t {
             CLIPBOARD,
@@ -132,12 +141,12 @@ namespace hyprmasq::selection {
         // Whether the window manager may become, or is, the owner of the X CLIPBOARD that owner has, without ending a copy
         // of the user's: an X app that loses the selection drops its copy, and nothing gives it back.
         bool lendable(xcb_window_t owner) {
-            return owner == XCB_WINDOW_NONE || owner == clipboardOf(*g_pXWayland->m_wm).window || owner == keptOwners[CLIPBOARD];
+            return owner == XCB_WINDOW_NONE || owner == clipboardOf(*hl::xwayland()->m_wm).window || owner == keptOwners[CLIPBOARD];
         }
 
         // Makes the window manager the owner of the X CLIPBOARD, also again, which X apps hear of.
         bool takeClipboard() {
-            auto& sel = clipboardOf(*g_pXWayland->m_wm);
+            auto& sel = clipboardOf(*hl::xwayland()->m_wm);
             // Wine asks for the types of the new owner's selection at once and keeps the answer, and Hyprland answers none
             // while no X window has the real keyboard focus. So it tells the apps once more when one gets it, as it does
             // after each change of the user's clipboard, or the user could not paste in Wine until they copy again.
@@ -151,10 +160,10 @@ namespace hyprmasq::selection {
         // Tells X apps that the X CLIPBOARD has changed, as it has for the app of the loan when the agent's text takes the
         // place of the user's clipboard or the other way round: GTK remembers the types of a selection until then.
         void announceLoan() {
-            if (!g_pXWayland || !g_pXWayland->m_wm)
+            if (!hl::xwayland() || !hl::xwayland()->m_wm)
                 return;
             const auto atom   = HYPRATOMS["CLIPBOARD"];
-            const auto window = clipboardOf(*g_pXWayland->m_wm).window;
+            const auto window = clipboardOf(*hl::xwayland()->m_wm).window;
             // Not once an X app has taken it, which the window manager may not have heard of yet.
             if (x11::selectionOwner(atom) == window)
                 takeClipboard();
@@ -252,7 +261,7 @@ namespace hyprmasq::selection {
 
         // Whether the user's clipboard is a copy that the client made through data-control.
         bool madeUserCopy(wl_client* client) {
-            const auto source = g_pSeatManager->m_selection.currentSelection.lock();
+            const auto source = hl::seat()->m_selection.currentSelection.lock();
             if (const auto* wlr = dynamic_cast<const CWLRDataSource*>(source.get()))
                 return wlr->m_device && wlr->m_device->client() == client;
             if (const auto* ext = dynamic_cast<const CExtDataSource*>(source.get()))
@@ -280,13 +289,13 @@ namespace hyprmasq::selection {
         eView wanted(const SClient& c, eKind kind, bool keyboard, bool pointer) {
             auto* client = c.client;
             if (c.keeper) {
-                const auto focused = g_pSeatManager->m_state.keyboardFocus.lock();
+                const auto focused = hl::seatState().keyboardFocus.lock();
                 const bool agents  = keyboard || inApp(c, emulatedKeyboardOn) || !focused || !sameApp(focused->client(), client);
                 return kind == CLIPBOARD && agents && !madeUserCopy(client) ? eView::AGENT : eView::USER;
             }
             keyboard |= emulatedKeyboardOn(client);
             pointer |= emulatedPointerOn(client);
-            const bool realKeyboard = sharesConnection(client, g_pSeatManager->m_state.keyboardFocus), realPointer = sharesConnection(client, g_pSeatManager->m_state.pointerFocus);
+            const bool realKeyboard = sharesConnection(client, hl::seatState().keyboardFocus), realPointer = sharesConnection(client, hl::seatState().pointerFocus);
             if (kind == CLIPBOARD)
                 return keyboard || !realKeyboard ? eView::AGENT : eView::USER;
             if (pointer)
@@ -297,7 +306,7 @@ namespace hyprmasq::selection {
         }
 
         bool userSelection(const SP<IDataSource>& source) {
-            return source && (source == g_pSeatManager->m_selection.currentSelection.lock() || source == g_pSeatManager->m_selection.currentPrimarySelection.lock());
+            return source && (source == hl::seat()->m_selection.currentSelection.lock() || source == hl::seat()->m_selection.currentPrimarySelection.lock());
         }
 
         // Sends the client's devices of the kind this selection, or none, through Hyprland's own offers, which pass a
@@ -341,7 +350,7 @@ namespace hyprmasq::selection {
                 if (renew ? view == c.views[kind] && (view == eView::USER || fresh) : view != eView::USER || c.views[kind] == eView::USER)
                     continue;
                 c.views[kind]      = view;
-                const auto& seat   = g_pSeatManager->m_selection;
+                const auto& seat   = hl::seat()->m_selection;
                 const auto  source = view == eView::AGENT ? slots[kind].source.lock() :
                      view == eView::USER                  ? (kind == CLIPBOARD ? seat.currentSelection : seat.currentPrimarySelection).lock() :
                                                             nullptr;
@@ -364,7 +373,7 @@ namespace hyprmasq::selection {
             if (refresher)
                 return;
             refresher = wl_event_loop_add_idle(
-                g_pCompositor->m_wlEventLoop,
+                hl::compositor()->m_wlEventLoop,
                 [](void*) {
                     refresher = nullptr; // libwayland removes it after this call
                     refresh();
@@ -392,7 +401,7 @@ namespace hyprmasq::selection {
             const auto* c = find(owner);
             if (!c || c->keeper || c->views[kind] != eView::USER || wanted(*c, kind, false, false) != eView::USER)
                 return;
-            const auto& seat = g_pSeatManager->m_selection;
+            const auto& seat = hl::seat()->m_selection;
             send(owner, kind, (kind == CLIPBOARD ? seat.currentSelection : seat.currentPrimarySelection).lock());
         }
 
@@ -566,12 +575,12 @@ namespace hyprmasq::selection {
             const bool result = originalSelectionOwner(self, e);
             if (agent) {
                 sel.notifyOnFocus   = true;
-                const auto& current = *kind == CLIPBOARD ? g_pSeatManager->m_selection.currentSelection : g_pSeatManager->m_selection.currentPrimarySelection;
+                const auto& current = *kind == CLIPBOARD ? hl::seat()->m_selection.currentSelection : hl::seat()->m_selection.currentPrimarySelection;
                 if (current && current->type() == DATA_SOURCE_TYPE_X11) {
                     if (*kind == CLIPBOARD)
-                        g_pSeatManager->setCurrentSelection(nullptr);
+                        hl::seat()->setCurrentSelection(nullptr);
                     else
-                        g_pSeatManager->setCurrentPrimarySelection(nullptr);
+                        hl::seat()->setCurrentPrimarySelection(nullptr);
                 }
                 hl::log(Log::DEBUG, "keeping the X {} of window {:x} from Wayland", *kind == CLIPBOARD ? "clipboard" : "primary selection", e->owner);
             }
@@ -638,20 +647,33 @@ namespace hyprmasq::selection {
 
     void init(void* handle) {
         // The agent's X11 input can make X selections, which then stay the agent's for as long as their owners keep them.
+#if HYPRMASQ_HYPRLAND >= 58
+        for (auto* hook :
+             {&defineHook<SetClipboard, &setClipboardToWayland>(handle, "_ZN8XWayland4CXWM21setClipboardToWaylandERNS_11SXSelectionE",
+                                                                "XWayland::CXWM::setClipboardToWayland(XWayland::SXSelection&)", originalSetClipboard),
+              &defineHook<SelectionOwner, &selectionOwner>(handle, "_ZN8XWayland4CXWM27handleSelectionXFixesNotifyEP35xcb_xfixes_selection_notify_event_t",
+                                                           "XWayland::CXWM::handleSelectionXFixesNotify(xcb_xfixes_selection_notify_event_t*)", originalSelectionOwner)}) {
+#else
         for (auto* hook : {&defineHook<SetClipboard, &setClipboardToWayland>(handle, "_ZN4CXWM21setClipboardToWaylandER11SXSelection", "CXWM::setClipboardToWayland(SXSelection&)",
                                                                              originalSetClipboard),
                            &defineHook<SelectionOwner, &selectionOwner>(handle, "_ZN4CXWM27handleSelectionXFixesNotifyEP35xcb_xfixes_selection_notify_event_t",
                                                                         "CXWM::handleSelectionXFixesNotify(xcb_xfixes_selection_notify_event_t*)", originalSelectionOwner)}) {
+#endif
             hooks::x11Input.add(*hook);
             hooks::x11Selection.add(*hook);
             hooks::x11Paste.add(*hook);
         }
+#if HYPRMASQ_HYPRLAND >= 58
+        hooks::x11Paste.add(defineHook<SelectionRequest, &selectionRequest>(handle, "_ZN8XWayland4CXWM22handleSelectionRequestEP29xcb_selection_request_event_t",
+                                                                            "XWayland::CXWM::handleSelectionRequest(xcb_selection_request_event_t*)", originalSelectionRequest));
+#else
         hooks::x11Paste.add(defineHook<SelectionRequest, &selectionRequest>(handle, "_ZN4CXWM22handleSelectionRequestEP29xcb_selection_request_event_t",
                                                                             "CXWM::handleSelectionRequest(xcb_selection_request_event_t*)", originalSelectionRequest));
-        auto& events  = g_pSeatManager->m_events;
+#endif
+        auto& events  = hl::seat()->m_events;
         seatListeners = {events.keyboardFocusChange.listen([] {
                              // As the hook on CSeatManager::setKeyboardFocus does while hooks::input is installed.
-                             if (const auto focused = g_pSeatManager->m_state.keyboardFocus.lock())
+                             if (const auto focused = hl::seatState().keyboardFocus.lock())
                                  userInput(focused->client());
                              changed();
                          }),
@@ -661,17 +683,17 @@ namespace hyprmasq::selection {
         // only once Hyprland has handled it, which is in time while hooks::clipboard is installed, see touchHooksFollow().
         auto& input = Event::bus()->m_events.input;
         userButton  = input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) {
-            if (const auto focused = g_pSeatManager->m_state.pointerFocus.lock())
+            if (const auto focused = hl::seatState().pointerFocus.lock())
                 userInput(focused->client());
         });
         userTouch   = input.touch.down.listen([](const ITouch::SDownEvent&, Event::SCallbackInfo&) {
             if (touched)
                 return;
             touched = wl_event_loop_add_idle(
-                g_pCompositor->m_wlEventLoop,
+                hl::compositor()->m_wlEventLoop,
                 [](void*) {
                     touched = nullptr; // libwayland removes it after this call
-                    if (const auto focused = g_pSeatManager->m_state.touchFocus.lock())
+                    if (const auto focused = hl::seatState().touchFocus.lock())
                         userInput(focused->client());
                 },
                 nullptr);
@@ -731,7 +753,7 @@ namespace hyprmasq::selection {
 
     bool pastesInto(const PHLWINDOW& window) {
         if (hl::isX11(window))
-            return g_pXWayland && g_pXWayland->m_wm && lendable(clipboardOf(*g_pXWayland->m_wm).owner);
+            return hl::xwayland() && hl::xwayland()->m_wm && lendable(clipboardOf(*hl::xwayland()->m_wm).owner);
         const auto surface = window->resource();
         return !surface || std::ranges::none_of(keepers(surface->client()), madeUserCopy);
     }
@@ -743,7 +765,7 @@ namespace hyprmasq::selection {
                 return std::unexpected(SError{eErrorCode::INVALID_ARGUMENTS, std::format("a text for an X11 window has at most {} bytes", x11::MAX_SELECTION_TEXT)});
             if (!socketState(window))
                 return std::unexpected(SError{eErrorCode::NO_SOCKET, "no open socket for " + windowAddress(window)});
-            const auto owner = g_pXWayland && g_pXWayland->m_wm ? x11::selectionOwner(HYPRATOMS["CLIPBOARD"]) : std::nullopt;
+            const auto owner = hl::xwayland() && hl::xwayland()->m_wm ? x11::selectionOwner(HYPRATOMS["CLIPBOARD"]) : std::nullopt;
             if (!owner)
                 return std::unexpected(SError{eErrorCode::INTERNAL, "the X server did not answer in time"});
             if (!lendable(*owner))
@@ -811,10 +833,10 @@ namespace hyprmasq::selection {
     }
 
     void socketClosed() {
-        if (attributionCheck || (!attributingHooks && !loan) || !g_pCompositor)
+        if (attributionCheck || (!attributingHooks && !loan) || !hl::compositor())
             return;
         attributionCheck = wl_event_loop_add_idle(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void*) {
                 attributionCheck = nullptr; // libwayland removes it after this call
                 attributionFollow();
@@ -856,7 +878,7 @@ namespace hyprmasq::selection {
             offer(*c, false);
             // Hyprland gives the other apps the user's clipboard with the focus, but these only when it changes.
             if (c->keeper && c->views[CLIPBOARD] != eView::USER)
-                send(client, CLIPBOARD, g_pSeatManager->m_selection.currentSelection.lock());
+                send(client, CLIPBOARD, hl::seat()->m_selection.currentSelection.lock());
             wl_list_remove(&c->destroyed.link);
         }
         clients.clear();
@@ -866,9 +888,9 @@ namespace hyprmasq::selection {
         heldtext::shutdown();
         // An X selection that stayed the agent's goes back to the window manager, with the user's Wayland selection of
         // that kind if there is one: once the hooks are gone, its owner's exit would clear the user's selection.
-        if (g_pXWayland && g_pXWayland->m_wm) {
+        if (hl::xwayland() && hl::xwayland()->m_wm) {
             for (auto kind : {CLIPBOARD, PRIMARY}) {
-                auto& sel = kind == CLIPBOARD ? clipboardOf(*g_pXWayland->m_wm) : primaryOf(*g_pXWayland->m_wm);
+                auto& sel = kind == CLIPBOARD ? clipboardOf(*hl::xwayland()->m_wm) : primaryOf(*hl::xwayland()->m_wm);
                 if (keptOwners[kind] && sel.owner == keptOwners[kind])
                     sel.onSelection();
             }
@@ -887,6 +909,9 @@ namespace hyprmasq::selection {
     }
 }
 
-template struct hyprmasq::SPinned<hyprmasq::selection::SetClipboard, &CXWM::setClipboardToWayland>;
-template struct hyprmasq::SPinned<hyprmasq::selection::SelectionOwner, &CXWM::handleSelectionXFixesNotify>;
-template struct hyprmasq::SPinned<hyprmasq::selection::SelectionRequest, &CXWM::handleSelectionRequest>;
+namespace hyprmasq {
+    // In the plugin's namespace, which names Hyprland main's XWayland::CXWM as the releases do, see PrivateAccess.hpp.
+    template struct SPinned<selection::SetClipboard, &CXWM::setClipboardToWayland>;
+    template struct SPinned<selection::SelectionOwner, &CXWM::handleSelectionXFixesNotify>;
+    template struct SPinned<selection::SelectionRequest, &CXWM::handleSelectionRequest>;
+}

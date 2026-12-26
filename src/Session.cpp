@@ -7,13 +7,19 @@
 #include "UserInput.hpp"
 #include "Wait.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/PointerConstraints.hpp>
 #include <hyprland/src/protocols/RelativePointer.hpp>
@@ -81,16 +87,35 @@ namespace hyprmasq::input {
             return regions;
         }
 
-        // The popup at a window-local point. Hyprland places popups at the window's animated position when it tests for
-        // them, so the point is given there too, and a window that moves finds its popups where shots show them. Shots
-        // show a window's popups where the renderer draws them: less the window's geometry offset, which Hyprland's popup
-        // hit testing leaves out. Points are looked up in the frame of the shots, so that input reaches what they show
-        // there. The offset of the window's own surface is 0 in both.
-        SP<Desktop::View::CPopup> popupAt(const PHLWINDOW& w, const Vector2D& point) {
+        // The surface of a window's popups at a window-local point, as Hyprland's pointer finds it, and the point in that
+        // surface's coordinates. Hyprland places popups at the window's animated position when it tests for them, so the
+        // point is given there too, and a window that moves finds its popups where shots show them. Shots show a window's
+        // popups where the renderer draws them: less the window's geometry offset, which Hyprland's popup hit testing
+        // leaves out. Points are looked up in the frame of the shots, so that input reaches what they show there. The
+        // offset of the window's own surface is 0 in both.
+        SP<CWLSurfaceResource> popupSurfaceAt(const PHLWINDOW& w, const Vector2D& point, Vector2D& local) {
             if (hl::isX11(w) || !hl::popupHead(w) || hl::popupTreeSize(w) == 0)
                 return nullptr;
-            const auto popup = hl::popupHead(w)->at(w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) + geometryOffset(w) + point);
-            return popup && popup->wlSurface() && popup->wlSurface()->resource() ? popup : nullptr;
+            const auto global = w->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) + geometryOffset(w) + point;
+#if HYPRMASQ_HYPRLAND >= 58
+            // Hyprland main tests each popup's surface tree as a window's, so that a popup's subsurfaces take input
+            // too, also where the popup's own input region is empty.
+            const auto [surface, at] = hl::popupHead(w)->surfaceAt(global);
+            local                    = at;
+            return surface;
+#else
+            const auto popup = hl::popupHead(w)->at(global);
+            if (!popup || !popup->wlSurface() || !popup->wlSurface()->resource())
+                return nullptr;
+            local = geometryOffset(w) + point - popup->coordsRelativeToParent();
+            return popup->wlSurface()->resource();
+#endif
+        }
+
+        // Whether a window's popups take input at a window-local point.
+        bool overPopup(const PHLWINDOW& w, const Vector2D& point) {
+            Vector2D local;
+            return popupSurfaceAt(w, point, local) != nullptr;
         }
 
         // The last coordinate of a window's extent that still arrives inside it. Wayland sends pointer positions in
@@ -101,21 +126,34 @@ namespace hyprmasq::input {
 
         // The surface at a window-local point, and the point in that surface's coordinates.
         SP<CWLSurfaceResource> surfaceAt(const PHLWINDOW& w, const Vector2D& point, Vector2D& local) {
+            // Where Hyprland draws the window's own surface, which only Hyprland main moves (see drawnOffset).
+            const auto drawn = drawnOffset(w);
             // Like Hyprland, address X11 windows through their one surface, in XWayland's scale.
             if (hl::isX11(w)) {
-                local = point * hl::x11SurfaceScale(w);
+                local = (point - drawn) * hl::x11SurfaceScale(w);
                 return w->resource();
             }
-            if (const auto popup = popupAt(w, point)) {
-                local = geometryOffset(w) + point - popup->coordsRelativeToParent();
-                return popup->wlSurface()->resource();
-            }
+            if (const auto popup = popupSurfaceAt(w, point, local))
+                return popup;
             const auto surface = w->resource();
             if (!surface)
                 return nullptr;
-            const auto [found, at] = surface->at(point, true);
-            local                  = at;
-            return found;
+            if (drawn == Vector2D{}) {
+                const auto [found, at] = surface->at(point, true);
+                local                  = at;
+                return found;
+            }
+            // As CWLSurfaceResource::at with input finds it, with the window's own surface where Hyprland draws it and
+            // its subsurfaces where they are. Hyprland's own pointer still finds the surface at 0.
+            std::vector<std::pair<SP<CWLSurfaceResource>, Vector2D>> surfaces;
+            surface->breadthfirst([&](SP<CWLSurfaceResource> s, const Vector2D& offset, void*) { surfaces.emplace_back(s, s == surface ? offset + drawn : offset); }, nullptr);
+            for (const auto& [s, at] : surfaces | std::views::reverse) {
+                if (s->m_current.effectiveInputRegion().translate(at).containsPoint(point)) {
+                    local = point - at;
+                    return s;
+                }
+            }
+            return nullptr;
         }
 
         // The modifiers of the user's keyboards as the window with the user's keyboard focus has them: those of
@@ -124,13 +162,13 @@ namespace hyprmasq::input {
             uint32_t depressed = 0, latched = 0, locked = 0, group = 0;
         };
         std::optional<SModifiers> userModifiers() {
-            auto kb = g_pSeatManager->m_keyboard.lock();
+            auto kb = hl::seat()->m_keyboard.lock();
             if (!kb)
                 return std::nullopt;
             const auto& state = kb->m_modifiersState;
             SModifiers  m{.depressed = state.depressed, .latched = state.latched, .locked = state.locked, .group = state.group};
-            for (const auto& other : g_pInputManager->m_keyboards) {
-                if (!other->m_enabled || !other->shareStates() || (other->isVirtual() && g_pInputManager->shouldIgnoreVirtualKeyboard(other)))
+            for (const auto& other : hl::input()->m_keyboards) {
+                if (!other->m_enabled || !other->shareStates() || (other->isVirtual() && hl::input()->shouldIgnoreVirtualKeyboard(other)))
                     continue;
                 m.depressed |= other->m_modifiersState.depressed;
                 m.latched |= other->m_modifiersState.latched;
@@ -210,9 +248,12 @@ namespace hyprmasq::input {
 
     SP<CPointerConstraint> constraintOf(const PHLWINDOW& window) {
         SP<CPointerConstraint> found;
-        // Hyprland's input manager lists the constraints that have not ended.
-        if (g_pInputManager->m_constraints.empty())
+#if HYPRMASQ_HYPRLAND < 58
+        // Hyprland's input manager lists the constraints that have not ended. Hyprland main dropped that list, and the
+        // surfaces below are asked instead.
+        if (hl::input()->m_constraints.empty())
             return found;
+#endif
         forEachSurface(window, [&](SP<CWLSurfaceResource> surface) {
             if (found && found->isLocked())
                 return;
@@ -337,7 +378,7 @@ namespace hyprmasq::input {
     SP<CWLSeatResource> SSession::wlSeat() {
         auto w = window.lock();
         auto s = w ? w->resource() : nullptr;
-        return s ? g_pSeatManager->seatResourceForClient(s->client()) : nullptr;
+        return s ? hl::seat()->seatResourceForClient(s->client()) : nullptr;
     }
 
     void SSession::releaseX() {
@@ -389,7 +430,7 @@ namespace hyprmasq::input {
     void SSession::yieldPointer() {
         // The window may be gone, and the user's still there.
         auto       s    = wlSeat() ? wlSeat() : borrowedPointer.lock();
-        const auto real = g_pSeatManager->m_state.pointerFocus.lock();
+        const auto real = hl::seatState().pointerFocus.lock();
         if (s && real && real->client() == s->client() && (enteredPointer || !buttons.empty() || borrowedPointer))
             restorePointer(s, real);
         else
@@ -518,7 +559,7 @@ namespace hyprmasq::input {
         // The user's input to the connection would reach the drag's client in the middle of it: their keys, their
         // pointer, or a finger they hold down. A button that is held there all the same is let go before that input, and
         // the drag ends with it, see userTakesPointer.
-        if (((sharesKeyboardFocus() || sharesPointerFocus()) && buttons.empty()) || sharesConnection(w, g_pSeatManager->m_state.touchFocus))
+        if (((sharesKeyboardFocus() || sharesPointerFocus()) && buttons.empty()) || sharesConnection(w, hl::seatState().touchFocus))
             return "shared_focus";
         if (PROTO::data->dndActive())
             return "user_drag";
@@ -568,7 +609,7 @@ namespace hyprmasq::input {
         const auto             size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
         SP<CWLSurfaceResource> target;
         Vector2D               local;
-        if (popupAt(w, pointerAt) || (pointerAt.x >= 0 && pointerAt.y >= 0 && pointerAt.x < size.x && pointerAt.y < size.y))
+        if (overPopup(w, pointerAt) || (pointerAt.x >= 0 && pointerAt.y >= 0 && pointerAt.x < size.x && pointerAt.y < size.y))
             target = surfaceAt(w, pointerAt, local);
         d->motion(target, local);
     }
@@ -634,12 +675,12 @@ namespace hyprmasq::input {
 
     bool SSession::sharesKeyboardFocus() {
         auto w = window.lock();
-        return w && sharesConnection(w, g_pSeatManager->m_state.keyboardFocus);
+        return w && sharesConnection(w, hl::seatState().keyboardFocus);
     }
 
     bool SSession::sharesPointerFocus() {
         auto w = window.lock();
-        return w && sharesConnection(w, g_pSeatManager->m_state.pointerFocus);
+        return w && sharesConnection(w, hl::seatState().pointerFocus);
     }
 
     void SSession::syncLock() {
@@ -670,7 +711,7 @@ namespace hyprmasq::input {
         lock.reset();
         if (!held || !held->isActive())
             return;
-        if (nativeOf(g_pInputManager->pointerConstraints()).lock() == held)
+        if (nativeOf(hl::input()->pointerConstraints()).lock() == held)
             return;
         held->deactivate();
     }
@@ -707,7 +748,7 @@ namespace hyprmasq::input {
         if (regionCheck)
             return;
         regionCheck = wl_event_loop_add_idle(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void* data) {
                 auto* self        = static_cast<SSession*>(data);
                 self->regionCheck = nullptr; // libwayland removes it after this call
@@ -718,7 +759,7 @@ namespace hyprmasq::input {
                     // The pointer stays as near to its place as the new size lets it, as a motion would leave it: a
                     // locked pointer gets no motion that could bring it back onto the window, and a release has to
                     // find its surface.
-                    if (!popupAt(w, self->position)) {
+                    if (!overPopup(w, self->position)) {
                         const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
                         self->position  = {std::clamp(self->position.x, 0.0, lastInside(size.x)), std::clamp(self->position.y, 0.0, lastInside(size.y))};
                     }
@@ -746,7 +787,7 @@ namespace hyprmasq::input {
     }
 
     void SSession::makeKeyboard() {
-        auto kb = g_pSeatManager->m_keyboard.lock();
+        auto kb = hl::seat()->m_keyboard.lock();
         if (keyboard || !seat || !kb || !kb->m_xkbKeymap)
             return;
         keyboard = eis_seat_new_device(seat);
@@ -782,7 +823,7 @@ namespace hyprmasq::input {
             return false;
         if (active && active->resource() && active->resource()->client() == x)
             return true;
-        auto focused = g_pSeatManager->m_state.keyboardFocus.lock();
+        auto focused = hl::seatState().keyboardFocus.lock();
         return focused && focused->client() == x;
     }
 
@@ -858,7 +899,7 @@ namespace hyprmasq::input {
         } else if (restoreDue) {
             restoreDue = false;
             auto s     = wlSeat();
-            auto real  = g_pSeatManager->m_state.keyboardFocus.lock();
+            auto real  = hl::seatState().keyboardFocus.lock();
             if (s && enteredKeyboard && real && real->client() == s->client())
                 restoreKeyboard(s, real);
         }
@@ -916,7 +957,7 @@ namespace hyprmasq::input {
         if (!std::exchange(keyboardKept, false))
             return;
         const auto s    = keptSeat.lock();
-        const auto real = g_pSeatManager->m_state.keyboardFocus.lock();
+        const auto real = hl::seatState().keyboardFocus.lock();
         keptSeat.reset();
         // Only input to another window of the connection takes the keyboard from the window, not the user's own input
         // to it while it kept the keyboard for its keys to settle.
@@ -931,7 +972,7 @@ namespace hyprmasq::input {
     }
 
     void SSession::restoreKeyboard(const SP<CWLSeatResource>& s, const SP<CWLSurfaceResource>& real) {
-        auto     pressed = g_pInputManager->getKeysFromAllKBs();
+        auto     pressed = hl::input()->getKeysFromAllKBs();
         wl_array arr;
         wl_array_init(&arr);
         if (!pressed.empty()) {
@@ -1003,14 +1044,14 @@ namespace hyprmasq::input {
     const char* SSession::userHolds(eis_device* device, const SP<CWLSeatResource>& s) {
         if (device == keyboard) {
             // A keyboard that the window already has sends the user's window nothing.
-            const auto real = g_pSeatManager->m_state.keyboardFocus.lock();
+            const auto real = hl::seatState().keyboardFocus.lock();
             if (enteredKeyboard || !real || real->client() != s->client() ||
-                std::ranges::none_of(g_pInputManager->m_keyboards, [](const SP<IKeyboard>& k) { return k && k->m_enabled && k->m_allowed && !keysOf(*k).empty(); }))
+                std::ranges::none_of(hl::input()->m_keyboards, [](const SP<IKeyboard>& k) { return k && k->m_enabled && k->m_allowed && !keysOf(*k).empty(); }))
                 return nullptr;
             return "user_key";
         }
         // The button that is down on a borrowed pointer is the sender's.
-        const auto real = g_pSeatManager->m_state.pointerFocus.lock();
+        const auto real = hl::seatState().pointerFocus.lock();
         if (borrowedPointer || !real || real->client() != s->client())
             return nullptr;
         for (auto& p : s->m_pointers)
@@ -1076,7 +1117,7 @@ namespace hyprmasq::input {
             pause("x11_unresponsive");
             return;
         }
-        auto       real    = (isKeyboard ? g_pSeatManager->m_state.keyboardFocus : g_pSeatManager->m_state.pointerFocus).lock();
+        auto       real    = (isKeyboard ? hl::seatState().keyboardFocus : hl::seatState().pointerFocus).lock();
         const bool restore = real && real->client() == s->client();
         // xwayland-satellite moves X focus once it has handled the whole batch of Wayland events that entered the
         // window, but forwards keys at once. Keys and the return of focus to the user's window each wait for a
@@ -1097,7 +1138,7 @@ namespace hyprmasq::input {
         // activation token, see Placement.hpp: not those of the focus that another window of the connection gave back,
         // nor of the modifiers lent to the user's window. Events go out only from the main thread, so no real input
         // comes between.
-        const uint32_t sentBefore = wl_display_get_serial(g_pCompositor->m_wlDisplay);
+        const uint32_t sentBefore = wl_display_get_serial(hl::compositor()->m_wlDisplay);
         if (!isKeyboard) {
             syncLock();
             frame.locked = pointerLocked();
@@ -1115,7 +1156,7 @@ namespace hyprmasq::input {
             for (auto& p : s->m_pointers)
                 if (p)
                     p->sendFrame();
-        const uint32_t sentLast = wl_display_get_serial(g_pCompositor->m_wlDisplay);
+        const uint32_t sentLast = wl_display_get_serial(hl::compositor()->m_wlDisplay);
         if (restore) {
             // Queued frames go to the target first, and the focus goes back once they run out.
             if (isKeyboard && satellite)
@@ -1155,7 +1196,7 @@ namespace hyprmasq::input {
             hold();
         // X focus goes back at once when the user's keyboard is on the same Wayland client, otherwise once input
         // pauses.
-        auto realKeyboard = g_pSeatManager->m_state.keyboardFocus.lock();
+        auto realKeyboard = hl::seatState().keyboardFocus.lock();
         if (takesFocus && realKeyboard && realKeyboard->client() == s->client())
             x11::release(w);
         lastInput          = Time::steadyNow();
@@ -1255,7 +1296,7 @@ namespace hyprmasq::input {
             // other point is clamped to the window, keeping the fractions of its last pixel.
             const auto size = w->size(Desktop::View::IGeometric::GEOMETRIC_GOAL);
             const auto from = position;
-            position        = popupAt(w, {x, y}) ? Vector2D{x, y} : Vector2D{std::clamp(x, 0.0, lastInside(size.x)), std::clamp(y, 0.0, lastInside(size.y))};
+            position        = overPopup(w, {x, y}) ? Vector2D{x, y} : Vector2D{std::clamp(x, 0.0, lastInside(size.x)), std::clamp(y, 0.0, lastInside(size.y))};
             pointerAt       = {x, y};
             // Relative motion that would take the pointer off the window's surfaces, as past the edge of a surface
             // that is smaller than its window, leaves it where it is: the app still gets the relative motion there.
@@ -1375,13 +1416,13 @@ namespace hyprmasq::input {
             case EIS_EVENT_BUTTON_BUTTON: {
                 auto       button = eis_event_button_get_button(e);
                 bool       down   = eis_event_button_get_is_press(e);
-                const auto last   = wl_display_get_serial(g_pCompositor->m_wlDisplay);
+                const auto last   = wl_display_get_serial(hl::compositor()->m_wlDisplay);
                 p->sendButton(now, button, down ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
                 if (down) {
                     // The press's serial, which Hyprland takes as the next one when it sends the press.
-                    if (const auto serial = wl_display_get_serial(g_pCompositor->m_wlDisplay); serial != last)
+                    if (const auto serial = wl_display_get_serial(hl::compositor()->m_wlDisplay); serial != last)
                         rememberPress(serial, button);
-                    g_pSeatManager->clearPointerButtonSerials(s, target, button);
+                    hl::seat()->clearPointerButtonSerials(s, target, button);
                 }
                 break;
             }
@@ -1397,7 +1438,7 @@ namespace hyprmasq::input {
         auto       box     = surf ? surf->getSurfaceBoxGlobal() : std::nullopt;
         auto       realWin = surf ? Desktop::View::CWindow::fromView(surf->view()) : nullptr;
         const auto scale   = realWin && hl::isX11(realWin) ? hl::x11SurfaceScale(realWin) : 1.0;
-        const auto local   = (g_pInputManager->getMouseCoordsInternal() - (box ? box->pos() : Vector2D{})) * scale;
+        const auto local   = (hl::input()->getMouseCoordsInternal() - (box ? box->pos() : Vector2D{})) * scale;
         leavePointer();
         for (auto& p : s->m_pointers)
             if (p) {

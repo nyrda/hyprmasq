@@ -1,12 +1,19 @@
 #include "UserInput.hpp"
+#include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
 #include "Windows.hpp"
+#include "SeatState.hpp"
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/DataDevice.hpp>
@@ -28,7 +35,7 @@ namespace hyprmasq::user {
 
         void pointed(eInput input) {
             lastPoint = Time::steadyNow();
-            if (const auto focused = g_pSeatManager->m_state.pointerFocus.lock())
+            if (const auto focused = hl::seatState().pointerFocus.lock())
                 handle(focused->client(), input);
         }
     }
@@ -41,17 +48,17 @@ namespace hyprmasq::user {
             throw std::runtime_error("hyprmasq: cannot register config values");
         handle  = handler;
         lastKey = lastPoint = lastTouch = Time::steadyNow();
-        lastPosition                    = g_pInputManager->getMouseCoordsInternal().floor();
+        lastPosition                    = hl::input()->getMouseCoordsInternal().floor();
         auto& input                     = Event::bus()->m_events.input;
         listeners.push_back(input.keyboard.key.listen([](const IKeyboard::SKeyEvent&, Event::SCallbackInfo&) {
             lastKey = Time::steadyNow();
-            if (const auto seat = g_pSeatManager->m_state.keyboardFocusResource.lock())
+            if (const auto seat = hl::seatState().keyboardFocusResource.lock())
                 handle(seat->client(), eInput::KEY);
         }));
         // Hyprland also emits this without a motion of the user's, as when a window or a popup opens or closes, to find what
         // is under the pointer now, and with the point of a touch, which leaves the pointer where it is.
         listeners.push_back(input.mouse.move.listen([](Vector2D, Event::SCallbackInfo&) {
-            const auto position = g_pInputManager->getMouseCoordsInternal().floor();
+            const auto position = hl::input()->getMouseCoordsInternal().floor();
             if (position == lastPosition)
                 return;
             lastPosition = position;
@@ -79,17 +86,17 @@ namespace hyprmasq::user {
     }
 
     std::optional<std::string_view> blocksHolds(const PHLWINDOW& window) {
-        const bool keyboard = sharesConnection(window, g_pSeatManager->m_state.keyboardFocus), pointer = sharesConnection(window, g_pSeatManager->m_state.pointerFocus);
+        const bool keyboard = sharesConnection(window, hl::seatState().keyboardFocus), pointer = sharesConnection(window, hl::seatState().pointerFocus);
         if (!keyboard && !pointer)
             return std::nullopt;
-        const bool touch = sharesConnection(window, g_pSeatManager->m_state.touchFocus);
+        const bool touch = sharesConnection(window, hl::seatState().touchFocus);
         const auto idle  = idleMs->value();
         if (idle < 0)
             return "disabled";
         // Also in the user's own drag-and-drop, which has no pointer focus.
-        if ((pointer && g_pInputManager->hasHeldButtons()) || (PROTO::data && PROTO::data->dndActive()))
+        if ((pointer && hl::input()->hasHeldButtons()) || (PROTO::data && PROTO::data->dndActive()))
             return "user_button";
-        if (keyboard && std::ranges::any_of(g_pInputManager->m_keyboards, [](const SP<IKeyboard>& k) { return k && k->m_enabled && k->m_allowed && !keysOf(*k).empty(); }))
+        if (keyboard && std::ranges::any_of(hl::input()->m_keyboards, [](const SP<IKeyboard>& k) { return k && k->m_enabled && k->m_allowed && !keysOf(*k).empty(); }))
             return "user_key";
         const auto since = Time::steadyNow() - std::chrono::milliseconds(idle);
         if ((keyboard && lastKey > since) || (pointer && lastPoint > since) || (touch && lastTouch > since))

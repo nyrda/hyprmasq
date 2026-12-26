@@ -22,11 +22,20 @@
 #include "HookChain.hpp"
 #endif
 
+// Hyprland main moved its managers out of src/managers and into namespaces, with getters in place of globals: the seat
+// manager into Seat, the X window manager into XWayland, the logger behind Log::logger().
+#if __has_include(<hyprland/src/seat/SeatManager.hpp>)
+#define HOOK_TAKER_NAMESPACED 1
+#endif
+
 #include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/plugins/HookSystem.hpp>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 
-#if defined(HOOK_TAKER_SEAT)
+#if defined(HOOK_TAKER_SEAT) && defined(HOOK_TAKER_NAMESPACED)
+#include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#elif defined(HOOK_TAKER_SEAT)
 #include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #elif defined(HOOK_TAKER_XWM)
@@ -72,10 +81,16 @@ namespace {
 #endif
 
 #if defined(HOOK_TAKER_SEAT)
-    constexpr const char*      NAME      = "hyprmasq-hook-taker-seat" HOOK_TAKER_SUFFIX;
+    constexpr const char* NAME = "hyprmasq-hook-taker-seat" HOOK_TAKER_SUFFIX;
+#if defined(HOOK_TAKER_NAMESPACED)
+    using Seat::CSeatManager;
+    constexpr const char*      SYMBOL    = "_ZN4Seat12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE";
+    constexpr std::string_view SIGNATURE = "Seat::CSeatManager::setKeyboardFocus(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>)";
+#else
     constexpr const char*      SYMBOL    = "_ZN12CSeatManager16setKeyboardFocusEN9Hyprutils6Memory14CSharedPointerI18CWLSurfaceResourceEE";
     constexpr std::string_view SIGNATURE = "CSeatManager::setKeyboardFocus(Hyprutils::Memory::CSharedPointer<CWLSurfaceResource>)";
-    using Function                       = void (CSeatManager::*)(SP<CWLSurfaceResource>);
+#endif
+    using Function = void (CSeatManager::*)(SP<CWLSurfaceResource>);
     template struct SPinned<Function, &CSeatManager::setKeyboardFocus>;
     using Original = void (*)(CSeatManager*, SP<CWLSurfaceResource>);
     void passThrough(CSeatManager* self, SP<CWLSurfaceResource> surface) {
@@ -83,10 +98,17 @@ namespace {
         reinterpret_cast<Original>(held->m_original)(self, surface);
     }
 #elif defined(HOOK_TAKER_XWM)
-    constexpr const char*      NAME      = "hyprmasq-hook-taker-xwm" HOOK_TAKER_SUFFIX;
+    constexpr const char* NAME = "hyprmasq-hook-taker-xwm" HOOK_TAKER_SUFFIX;
+#if defined(HOOK_TAKER_NAMESPACED)
+    using XWayland::CXWaylandSurface;
+    using XWayland::CXWM;
+    constexpr const char*      SYMBOL    = "_ZN8XWayland4CXWM15activateSurfaceEN9Hyprutils6Memory14CSharedPointerINS_16CXWaylandSurfaceEEEb";
+    constexpr std::string_view SIGNATURE = "XWayland::CXWM::activateSurface(Hyprutils::Memory::CSharedPointer<XWayland::CXWaylandSurface>, bool)";
+#else
     constexpr const char*      SYMBOL    = "_ZN4CXWM15activateSurfaceEN9Hyprutils6Memory14CSharedPointerI16CXWaylandSurfaceEEb";
     constexpr std::string_view SIGNATURE = "CXWM::activateSurface(Hyprutils::Memory::CSharedPointer<CXWaylandSurface>, bool)";
-    using Function                       = void (CXWM::*)(SP<CXWaylandSurface>, bool);
+#endif
+    using Function = void (CXWM::*)(SP<CXWaylandSurface>, bool);
     template struct SPinned<Function, &CXWM::activateSurface>;
     using Original = void (*)(CXWM*, SP<CXWaylandSurface>, bool);
     void passThrough(CXWM* self, SP<CXWaylandSurface> surface, bool activate) {
@@ -169,7 +191,11 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
         throw std::runtime_error(std::string{NAME} + ": cannot hook " + std::string{SIGNATURE} + ", which another plugin may hold");
     }
     HyprlandAPI::registerHyprCtlCommand(handle, IPC::Socket1::SCommand{.name = COMMAND, .match = IPC::Socket1::COMMAND_MATCH_PREFIX, .handler = report});
+#if defined(HOOK_TAKER_NAMESPACED)
+    Log::logger()->log(Log::INFO, NAME, "holds {}", SIGNATURE);
+#else
     Log::logger->log(Log::INFO, NAME, "holds {}", SIGNATURE);
+#endif
     return {NAME, "Test-only: holds a function that hyprmasq hooks", "hyprmasq", "1"};
 }
 

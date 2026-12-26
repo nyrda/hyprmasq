@@ -15,6 +15,19 @@
 
 namespace hookchain {
     namespace {
+        // Hyprland's hook system. Hyprland main moved it into the Plugins namespace, behind a getter, in the series of
+        // commits that moved its managers out of src/managers, among them the seat manager.
+#if __has_include(<hyprland/src/seat/SeatManager.hpp>)
+        using CHookSystem = Plugins::CHookSystem;
+        UP<CHookSystem>& hookSystem() {
+            return Plugins::hookSystem();
+        }
+#else
+        UP<CHookSystem>& hookSystem() {
+            return g_pFunctionHookSystem;
+        }
+#endif
+
         // Reaches private members of Hyprland's hook system: an explicit instantiation may name them. Each stops
         // compiling once Hyprland gives the member another type.
         template <typename Tag, typename Tag::type Member>
@@ -174,7 +187,7 @@ namespace hookchain {
         }
 
         std::expected<SChain, std::string> read(void* source) {
-            auto& system = *g_pFunctionHookSystem;
+            auto& system = *hookSystem();
             if (!activeHooksOf(system).contains(reinterpret_cast<uint64_t>(source)))
                 return std::unexpected("no plugin hooks it");
             SChain chain;
@@ -234,7 +247,7 @@ namespace hookchain {
             }
             std::memcpy(source, original.data(), original.size());
             mprotect(reinterpret_cast<void*>(first), length, PROT_READ | PROT_EXEC);
-            activeHooksOf(*g_pFunctionHookSystem).erase(reinterpret_cast<uint64_t>(source));
+            activeHooksOf(*hookSystem()).erase(reinterpret_cast<uint64_t>(source));
         }
 
         // Takes a hook out of the hooks of a function that an unhook() has put back. Those still name each other, from
@@ -244,7 +257,7 @@ namespace hookchain {
             void* at = launchOf(hook);
             if (!at || !hook.m_original)
                 return;
-            const auto& hooks = hooksOf(*g_pFunctionHookSystem);
+            const auto& hooks = hooksOf(*hookSystem());
             for (size_t step = 0; step <= hooks.size(); ++step) {
                 if (!isThunk(at))
                     return;
@@ -277,7 +290,7 @@ namespace hookchain {
     }
 
     bool hooked(void* source) {
-        return g_pFunctionHookSystem && activeHooksOf(*g_pFunctionHookSystem).contains(reinterpret_cast<uint64_t>(source));
+        return hookSystem() && activeHooksOf(*hookSystem()).contains(reinterpret_cast<uint64_t>(source));
     }
 
     std::optional<std::string> refusal(void* source) {
@@ -294,7 +307,7 @@ namespace hookchain {
             return chain.error();
         // Also a hook that an unhook() dropped and that did not leave since: the function's hooks are told apart by the
         // code that they call.
-        if (std::ranges::any_of(hooksOf(*g_pFunctionHookSystem), [&](const auto& other) {
+        if (std::ranges::any_of(hooksOf(*hookSystem()), [&](const auto& other) {
                 return other && other.get() != &hook && activeOf(*other) && sourceOf(*other) == sourceOf(hook) && launchOf(*other) == chain->slot &&
                     destinationOf(*other) == destinationOf(hook);
             }))

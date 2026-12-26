@@ -6,6 +6,7 @@
 #include "PrivateAccess.hpp"
 #include "Process.hpp"
 #include "X11.hpp"
+#include "SeatState.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/config/values/types/BoolValue.hpp>
@@ -13,9 +14,15 @@
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/event/EventBus.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/input/TextInput.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
 #include <hyprland/src/managers/input/InputManager.hpp>
 #include <hyprland/src/managers/input/TextInput.hpp>
+#endif
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/protocols/InputMethodV2.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
@@ -251,10 +258,10 @@ namespace hyprmasq::placement {
             if (afterRefocus)
                 return;
             afterRefocus = wl_event_loop_add_idle(
-                g_pCompositor->m_wlEventLoop,
+                hl::compositor()->m_wlEventLoop,
                 [](void*) {
                     afterRefocus = nullptr; // libwayland removes it after this call
-                    realInput(g_pSeatManager->m_state.keyboardFocus.lock(), true);
+                    realInput(hl::seatState().keyboardFocus.lock(), true);
                 },
                 nullptr);
         }
@@ -288,14 +295,14 @@ namespace hyprmasq::placement {
         // Hyprland emits the key, or else of the seat's keyboard.
         bool numLock(uint32_t keycode) {
             SP<IKeyboard> keyboard;
-            for (const auto& k : g_pInputManager->m_keyboards) {
+            for (const auto& k : hl::input()->m_keyboards) {
                 if (k && k->getPressed(keycode)) {
                     keyboard = k;
                     break;
                 }
             }
             if (!keyboard)
-                keyboard = g_pSeatManager->m_keyboard.lock();
+                keyboard = hl::seat()->m_keyboard.lock();
             return keyboard && keyboard->m_xkbState && xkb_state_led_name_is_active(keyboard->m_xkbState, XKB_LED_NAME_NUM) > 0;
         }
 
@@ -310,8 +317,8 @@ namespace hyprmasq::placement {
         // and keeps the keys it forwarded until then, but not one that a keybind or input capture took. Through an input
         // method's grab, keys reach the app by the input method.
         bool delivered(uint32_t keycode) {
-            const auto inputMethod = g_pInputManager->m_relay.m_inputMethod.lock();
-            return (inputMethod && inputMethod->hasGrab()) || std::ranges::contains(g_pInputManager->getKeysFromAllKBs(), keycode);
+            const auto inputMethod = hl::input()->m_relay.m_inputMethod.lock();
+            return (inputMethod && inputMethod->hasGrab()) || std::ranges::contains(hl::input()->getKeysFromAllKBs(), keycode);
         }
 
         // A real key that can open a window: see triggers. Enter types a line break instead in a text field, which the app
@@ -320,7 +327,7 @@ namespace hyprmasq::placement {
         // line breaks, and so does a key that typed nothing since Hyprland kept it from the app.
         bool realKeyTriggers(const IKeyboard::SKeyEvent& event) {
             const auto now     = Time::steadyNow();
-            const auto surface = g_pSeatManager->m_state.keyboardFocus.lock();
+            const auto surface = hl::seatState().keyboardFocus.lock();
             if (event.state != WL_KEYBOARD_KEY_STATE_PRESSED) {
                 // The app repeats a held key until it is let go, so the typing goes on until then. A key that the app did
                 // not get typed nothing.
@@ -332,9 +339,9 @@ namespace hyprmasq::placement {
                 }
                 return false;
             }
-            const bool shortcut = sc<bool>(g_pInputManager->getModsFromAllKBs() & (Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT | Input::HL_MODIFIER_META));
+            const bool shortcut = sc<bool>(hl::input()->getModsFromAllKBs() & (Input::HL_MODIFIER_CTRL | Input::HL_MODIFIER_ALT | Input::HL_MODIFIER_META));
             if (!shortcut && (event.keycode == KEY_ENTER || event.keycode == KEY_KPENTER)) {
-                auto* const field = g_pInputManager->m_relay.getFocusedTextInput();
+                auto* const field = hl::input()->m_relay.getFocusedTextInput();
                 if ((field && field->isEnabled()) || (surface && typedInto == surface && now - typedAt < LINE))
                     return false;
             }
@@ -600,9 +607,8 @@ namespace hyprmasq::placement {
         activation::onToken(tokenSent);
         activation::onPresent(tokenPresented);
         auto& input = Event::bus()->m_events.input;
-        key         = input.keyboard.key.listen(
-            [](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) { realInput(g_pSeatManager->m_state.keyboardFocus.lock(), realKeyTriggers(event)); });
-        button = input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { realInput(g_pSeatManager->m_state.pointerFocus.lock(), true); });
+        key = input.keyboard.key.listen([](const IKeyboard::SKeyEvent& event, Event::SCallbackInfo&) { realInput(hl::seatState().keyboardFocus.lock(), realKeyTriggers(event)); });
+        button = input.mouse.button.listen([](const IPointer::SButtonEvent&, Event::SCallbackInfo&) { realInput(hl::seatState().pointerFocus.lock(), true); });
         touch  = input.touch.down.listen([](const ITouch::SDownEvent&, Event::SCallbackInfo&) { realInputAfterRefocus(); });
         tip    = input.tablet.tip.listen([](const CTablet::STipEvent&, Event::SCallbackInfo&) { realInputAfterRefocus(); });
         // A window that emulated input opened can map any time after the input, so the hook stays for the plugin's

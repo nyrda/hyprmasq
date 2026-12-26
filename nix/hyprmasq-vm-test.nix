@@ -10,6 +10,9 @@
   container ? false,
   # Hyprland's package set at the commit locked in flake.lock.
   pkgs ? import ./pkgs.nix { inherit system; },
+  # pkgs is Hyprland's package set at the commit of its main branch that flake.lock locks as hyprland-main, whose
+  # version is the one HYPRLAND_MAIN_VERSION names.
+  hyprlandMain ? false,
   # The nixpkgs whose Go builds hyprmasq-mcp: the flake's nixpkgs input, read from flake.lock.
   goPkgs ?
     let
@@ -23,7 +26,9 @@
 }:
 let
   # Hyprland's flake versions its package "<release>+date=<date>_<commit>".
-  targetVersions = pkgs.lib.splitString "\n" (pkgs.lib.fileContents ../HYPRLAND_VERSION);
+  targetVersions = pkgs.lib.splitString "\n" (
+    pkgs.lib.fileContents (if hyprlandMain then ../HYPRLAND_MAIN_VERSION else ../HYPRLAND_VERSION)
+  );
   pinnedVersion = builtins.head (pkgs.lib.splitString "+" pkgs.hyprland.version);
 
   # Bumping a pin is a port: the pinned Hyprland has to be a release that the plugin targets.
@@ -31,10 +36,13 @@ let
     if builtins.elem pinnedVersion targetVersions then
       pkgs.hyprland
     else
-      throw "hyprmasq targets Hyprland ${toString targetVersions} (HYPRLAND_VERSION), the test pins ${pkgs.hyprland.version}";
+      throw "hyprmasq targets Hyprland ${toString targetVersions} (${
+        if hyprlandMain then "HYPRLAND_MAIN_VERSION" else "HYPRLAND_VERSION"
+      }), the test pins ${pkgs.hyprland.version}";
 
-  # The release in the test's name, such as 0.57.
-  release = pkgs.lib.versions.majorMinor pinnedVersion;
+  # The release in the test's name, such as 0.57, or main, which the areas read as hyprland_release where Hyprland itself
+  # behaves differently.
+  release = if hyprlandMain then "main" else pkgs.lib.versions.majorMinor pinnedVersion;
 
   # Same compiler as Hyprland, so the plugin shares its C++ runtime.
   plugin = pkgs.callPackage ./package.nix {
@@ -99,6 +107,18 @@ let
   python = pkgs.python3.withPackages (ps: [ ps.pillow ]);
   inherit (pkgs) lib;
 
+  # In the container, libseat takes its builtin backend, which forks the compositor for a seat server of its own. In
+  # seatd 0.9.3 that child leaves through exit(), which runs Hyprland's static destructors in it, and one of them takes
+  # Hyprland's event socket out of the epoll that both share. Aquamarine drops its session when nested without DRM, since
+  # Hyprland main 6d6e935, so the child then exits while Hyprland runs, and no client gets Hyprland's events again.
+  # seatd fixed it after 0.9.3 (737d3ca, _exit in the child). Until nixpkgs has a seatd release with the fix, the nested
+  # Hyprland loads a libseat of the same seatd with that patch.
+  nestedLibraryPath = lib.optionalString (container && lib.versionOlder pkgs.seatd.version "0.9.4") "${
+    (pkgs.seatd.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./seatd-exit-in-child.patch ];
+    })).out
+  }/lib";
+
   # The test script: common.py, then the code of each area inside a try block, in the order of areas.json.
   allAreas = builtins.fromJSON (builtins.readFile ./vm-test/areas.json);
   areaNames = map (area: area.name) allAreas;
@@ -140,6 +160,8 @@ let
       "# Areas: ${toString (map (area: area.name) selected)}, checked by ${areasChecked}"
       "expected_version = ${builtins.toJSON plugin.version}"
       "nested = ${if container then "True" else "False"}"
+      "hyprland_env = ${builtins.toJSON (lib.optionalString (nestedLibraryPath != "") "LD_LIBRARY_PATH=${nestedLibraryPath} ")}"
+      "hyprland_release = ${builtins.toJSON release}"
       (builtins.readFile ./vm-test/common.py)
       "try:"
       "    wait_for_hyprland()"
@@ -209,6 +231,9 @@ let
         isNormalUser = true;
         extraGroups = [ "video" ];
       };
+      # No doc outputs of the packages: the test reads none, and Hydra does not always build them, as for Python
+      # 3.14.11's in nixpkgs of 2026-12-24, which Nix then builds and fails on.
+      documentation.doc.enable = false;
 
       environment.systemPackages = [
         pkgs.foot

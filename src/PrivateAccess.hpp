@@ -1,5 +1,7 @@
 #pragma once
 
+#include "HyprlandVersion.hpp"
+
 #include <hyprland/src/desktop/DesktopTypes.hpp>
 #include <hyprland/src/helpers/math/Math.hpp>
 #include <hyprland/src/helpers/memory/Memory.hpp>
@@ -20,7 +22,6 @@ class CExtDataControlDeviceV1;
 class CExtDataDevice;
 class CExtDataDeviceProtocol;
 class CFunctionHook;
-class CHookSystem;
 class CIdleNotifyProtocol;
 class CPointerConstraint;
 class CPointerConstraintController;
@@ -42,8 +43,6 @@ class CXCursorManager;
 class CXDGActivationProtocol;
 class CXDGActivationToken;
 class CXDGToplevelResource;
-class CXWM;
-class CXWaylandSurface;
 class CXdgActivationTokenV1;
 class CXdgActivationV1;
 class CXdgToplevel;
@@ -53,9 +52,23 @@ class IDataDevice;
 class IDataSource;
 class IKeyboard;
 struct SSurfaceState;
-struct SXSelection;
 struct wl_client;
 struct wl_resource;
+#if HYPRMASQ_HYPRLAND >= 58
+namespace Plugins {
+    class CHookSystem;
+}
+namespace XWayland {
+    class CXWM;
+    class CXWaylandSurface;
+    struct SXSelection;
+}
+#else
+class CHookSystem;
+class CXWM;
+class CXWaylandSurface;
+struct SXSelection;
+#endif
 namespace Desktop::Rule {
     class CWindowRuleApplicator;
 }
@@ -82,6 +95,14 @@ namespace Render::GL {
 // includes, and names the type of each, so that the build fails once one changes. When the pin moves, check that each
 // still means what the Hyprland source named with it says. Main thread only.
 namespace hyprmasq {
+#if HYPRMASQ_HYPRLAND >= 58
+    // The classes that Hyprland main moved into namespaces, by the names that the release gives them.
+    using Plugins::CHookSystem;
+    using XWayland::CXWM;
+    using XWayland::CXWaylandSurface;
+    using XWayland::SXSelection;
+#endif
+
     // Seat, src/protocols/core/Seat.hpp.
     // CWLKeyboardResource::m_currentSurface and CWLPointerResource::m_currentSurface: the surface that a keyboard or
     // pointer resource sends its events to.

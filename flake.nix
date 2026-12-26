@@ -6,6 +6,10 @@
   # that changes the derivation, and nothing has it prebuilt.
   inputs.hyprland.url = "github:hyprwm/Hyprland/11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947";
 
+  # Hyprland's own flake at a commit of its main branch, the next release, which the plugin also builds against and
+  # which hyprland.cachix.org has prebuilt, see "Hyprland main" in docs/development.md.
+  inputs.hyprland-main.url = "github:hyprwm/Hyprland/27833b41fc76b837337a961d79a34126ba19267d";
+
   # Only for Go: hyprmasq-mcp talks to Hyprland through its socket, so it does not have to share Hyprland's
   # package set, and mcp/go.mod needs a newer Go than some Hyprland tags pin.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/39ad350a0602fa0a58a544344e3e9187526ea45c";
@@ -14,6 +18,7 @@
     {
       self,
       hyprland,
+      hyprland-main,
       nixpkgs,
     }:
     let
@@ -21,6 +26,16 @@
       pkgs = import ./nix/pkgs.nix { inherit system hyprland; };
       goPkgs = nixpkgs.legacyPackages.${system};
       vmTest = import ./nix/hyprmasq-vm-test.nix { inherit system pkgs goPkgs; };
+      # The plugin and its test on Hyprland main, from Hyprland's package set at that commit.
+      pkgsMain = import ./nix/pkgs.nix {
+        inherit system;
+        hyprland = hyprland-main;
+      };
+      vmTestMain = import ./nix/hyprmasq-vm-test.nix {
+        inherit system goPkgs;
+        pkgs = pkgsMain;
+        hyprlandMain = true;
+      };
     in
     {
       # Built against the pinned Hyprland. To build against your own compositor package:
@@ -30,6 +45,9 @@
         # Also installed as $out/bin/hyprmasq-mcp by the hyprmasq package.
         hyprmasq-mcp = self.packages.${system}.hyprmasq.mcp;
         default = self.packages.${system}.hyprmasq;
+        # The plugin for Hyprland main, and that Hyprland. The MCP server is the same for both.
+        hyprmasq-hyprland-main = vmTestMain.plugin;
+        hyprland-hyprland-main = pkgsMain.hyprland;
         # The exact Hyprland the plugin above is built and VM-tested against. Running these guarantees a match.
         inherit (pkgs) hyprland xdg-desktop-portal-hyprland;
       };
@@ -44,6 +62,13 @@
         vm-test = vmTest;
         # The same test in containers at once, which needs a GPU and the Nix settings of docs/vm-test.md.
         container-test = import ./nix/container-test.nix { inherit system pkgs goPkgs; };
+        # Both on Hyprland main.
+        vm-test-hyprland-main = vmTestMain;
+        container-test-hyprland-main = import ./nix/container-test.nix {
+          inherit system goPkgs;
+          pkgs = pkgsMain;
+          hyprlandMain = true;
+        };
         module-compatibility = import ./nix/module-test.nix { inherit self pkgs; };
         # The subtest tables of docs/vm-test.md against the VM test's areas, without a VM.
         vm-test-docs = pkgs.runCommand "hyprmasq-vm-test-docs" { nativeBuildInputs = [ pkgs.python3 ]; } ''
@@ -65,6 +90,15 @@
             goPkgs.clang-tools
             # The Go tests of recordings make videos.
             pkgs.ffmpeg-headless
+          ];
+        };
+        # The same against Hyprland main: nix develop .#hyprland-main -c make
+        hyprland-main = pkgsMain.mkShell.override { inherit (pkgsMain.hyprland) stdenv; } {
+          inputsFrom = [ self.packages.${system}.hyprmasq-hyprland-main ];
+          packages = [
+            goPkgs.go
+            goPkgs.clang-tools
+            pkgsMain.ffmpeg-headless
           ];
         };
       };
