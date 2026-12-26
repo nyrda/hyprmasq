@@ -481,9 +481,9 @@ with subtest("act draws a stroke in the active window, waits for the user to pau
     for _ in range(20):
         sendkey("x")
         time.sleep(0.2)
-    busy = painter.result(call)
-    refused(busy, "unsupported")
-    assert busy.data["hint"].startswith("The user is using this window, or another window of its app"), busy
+    refused_act = painter.result(call)
+    refused(refused_act, "unsupported")
+    assert refused_act.data["hint"].startswith("The user is using this window, or another window of its app"), refused_act
     sendkey("x")
     assert "in use by the user" in listed(painter, aw)[1], listed(painter, aw)
     clicked = painter.call("act", {"window": aw, "shot": aw_shot, "actions": [[30, 30]], "wait": aw_still})
