@@ -316,7 +316,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `x11` | For a window of Hyprland's XWayland, `overrideRedirect` and `deleteWindow`, see below. `null` for other windows, also those of xwayland-satellite. |
 | `size`, `scale` | Logical size, and the monitor's scale. |
 | `resizing` | The window has not yet drawn a frame at the size Hyprland gave it. Screenshots show an older frame, and pointer input may not land where they show things. |
-| `starved` | The window is [hidden or covered](#input-delivery), waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`. |
+| `starved` | The window is [hidden or covered](#input-delivery), waits for a frame callback, and has got none from hyprmasq. It may show an older frame. A connected sender and `wait … since` send frame callbacks. A frame held back until a monitor presents the one before it counts like a frame callback, here and in `outdated`, but not for a covered window on a visible workspace. |
 | `outdated` | The window is hidden or covered, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
