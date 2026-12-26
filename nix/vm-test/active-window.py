@@ -90,8 +90,8 @@ with subtest("text and shortcuts in the active window come without a leave or en
     start = len(probe_events("hm-aw"))
     status, result = input_json(aw_path, "text", "aBc", "keys", "ctrl+a", "sleep", 500, "text", "d")
     assert status == 0 and result["delivery"] == "complete", result
-    typed = [letter_codes["a"], 42, letter_codes["b"], letter_codes["c"], 29, letter_codes["a"], letter_codes["d"]]
-    wait_for("the agent's keys", lambda: keys_of(probe_events("hm-aw", start), "hm-aw") == typed, timeout=10)
+    typed_keys = [letter_codes["a"], 42, letter_codes["b"], letter_codes["c"], 29, letter_codes["a"], letter_codes["d"]]
+    wait_for("the agent's keys", lambda: keys_of(probe_events("hm-aw", start), "hm-aw") == typed_keys, timeout=10)
     # The user's key right after reaches the window without the agent's modifiers.
     sendkey("x")
     wait_for("the user's key", lambda: "key hm-aw 45 0" in aw_events("hm-aw", start), timeout=10)
@@ -99,7 +99,7 @@ with subtest("text and shortcuts in the active window come without a leave or en
     events = aw_events("hm-aw", start)
     assert not any(e.startswith("keyboard ") for e in events), events
     assert [e for e in events[: events.index("key hm-aw 45 1")] if e.startswith("modifiers ")][-1] == "modifiers hm-aw 0", events
-    assert keys_of(probe_events("hm-aw", start), "hm-aw") == [*typed, 45], events
+    assert keys_of(probe_events("hm-aw", start), "hm-aw") == [*typed_keys, 45], events
 
 with subtest("the user's motion, click, scroll or key in the middle of a stroke ends it first and arrives whole"):
     # What the user does reaches the window after the release of the agent's button, and the sender learns that its
