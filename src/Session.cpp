@@ -1346,10 +1346,10 @@ namespace hyprmasq::input {
             if (p)
                 sendPointerEvent(frame, p, e, target, local);
         if (type == EIS_EVENT_SCROLL_DELTA) {
-            smoothScrolls  = frame.time - smoothScrollAt > FLICK_MS ? 1 : smoothScrolls + 1;
-            smoothScrollAt = frame.time;
+            smoothScrollBefore = smoothScrollAt;
+            smoothScrollAt     = frame.time;
         } else
-            smoothScrolls = 0;
+            smoothScrollBefore = smoothScrollAt = 0;
         sent(1,
              type == EIS_EVENT_POINTER_MOTION || type == EIS_EVENT_POINTER_MOTION_ABSOLUTE ? eHeldBack::MOTION :
                  type == EIS_EVENT_SCROLL_DELTA || type == EIS_EVENT_SCROLL_STOP           ? eHeldBack::SCROLL :
@@ -1406,11 +1406,11 @@ namespace hyprmasq::input {
             }
             case EIS_EVENT_SCROLL_DELTA:
             case EIS_EVENT_SCROLL_DISCRETE: sendScroll(p, e, now); break;
-            // A smooth scroll of one event has no speed, so its stop comes with its time. GTK 3 and 4 let the page glide on
-            // at the distance over the time from the first event of the last FLICK_MS to the stop, unless that is 0: a
+            // A smooth scroll that is alone in the FLICK_MS before its stop has no speed, so its stop comes with its time.
+            // GTK 3 and 4 let the page glide on at the distance over the time from the first of them, unless that is 0: a
             // scroll whose stop comes a millisecond later would fly off. In a window that keeps the pointer, GDK 4 mostly
             // merges the two, but not across the pointer's leave on a connection with the user's pointer.
-            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, smoothScrolls == 1 ? smoothScrollAt : now); break;
+            case EIS_EVENT_SCROLL_STOP: sendScroll(p, e, smoothScrollAt && now - smoothScrollBefore > FLICK_MS ? smoothScrollAt : now); break;
             default: break;
         }
     }
