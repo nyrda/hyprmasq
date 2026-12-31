@@ -28,5 +28,11 @@
  },
  "exclusions": "A run whose host_load.max_load1 is above 5, or that the infrastructure or a provider's limit stopped, runs again together with the two other builds of its unit, whatever their results, and all are listed. A run that the agent failed counts.",
  "publication": "Published whatever the results. No round is added after the results are known.",
- "outside": "12 smoke runs of 31 December 2026 on the file manager and the Qt form with dropdowns, one a build and agent with Fable 5.2 as a third agent, came before these rules and do not count. Fable 5.2 was then left out for its cost."
+ "outside": "12 smoke runs of 31 December 2026 on the file manager and the Qt form with dropdowns, one a build and agent with Fable 5.2 as a third agent, came before these rules and do not count. Fable 5.2 was then left out for its cost.",
+ "amendments": [
+  {
+   "date": "2026-12-31",
+   "what": "After all runs: a revoked login (401, token_revoked) had stopped v0.5.1-control's form:25 with claude-opus-5-6, repetition 1. As the exclusions say, that repetition ran again on all three builds before the analysis that is published. The stopped run and its two partners, v0.5.1 and main, which had both passed, are left out. All three new runs passed. No run went above the load limit: the highest max_load1 was 3.82."
+  }
+ ]
 }
