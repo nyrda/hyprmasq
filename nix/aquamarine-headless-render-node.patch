@@ -1,0 +1,20 @@
+Lets the headless backend allocate on the render node that AQ_HEADLESS_RENDER_NODE names, so that Hyprland starts
+without a DRM session and without a parent compositor. Without the variable nothing changes.
+
+--- a/src/backend/Headless.cpp
++++ b/src/backend/Headless.cpp
+@@ -131,11 +131,12 @@
+ }
+ 
+ int Aquamarine::CHeadlessBackend::drmFD() {
+-    return -1;
++    return drmRenderNodeFD();
+ }
+ 
+ int Aquamarine::CHeadlessBackend::drmRenderNodeFD() {
+-    return -1;
++    static const int fd = getenv("AQ_HEADLESS_RENDER_NODE") ? open(getenv("AQ_HEADLESS_RENDER_NODE"), O_RDWR | O_CLOEXEC) : -1;
++    return fd;
+ }
+ 
+ bool Aquamarine::CHeadlessBackend::dispatchEvents() {

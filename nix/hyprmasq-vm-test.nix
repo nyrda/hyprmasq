@@ -5,7 +5,7 @@
   areas ? null,
   # Ends the test's name when it runs only some areas, which tells builds that run at once apart in their logs.
   label ? "areas",
-  # Runs the machine as a systemd-nspawn container instead of a VM, with Hyprland nested in labwc on the host's GPU.
+  # Runs the machine as a systemd-nspawn container instead of a VM, with Hyprland headless on the host's GPU.
   # The build needs the uid-range and gpu system features, see docs/vm-test.md.
   container ? false,
   # Hyprland's package set at the commit locked in flake.lock.
@@ -73,14 +73,12 @@ let
     exec ${goPkgs.hyprland-qtutils}/bin/hyprland-dialog "$@"
   '';
   userInput = pkgs.callPackage ./user-input.nix { inherit hyprland; };
-  # The keyboard and pointer of labwc's seat, in the container.
+  # The user's keyboard and pointer, in the container.
   parentSeat = pkgs.callPackage ./parent-seat.nix { inherit hyprland; };
-  # labwc, the container's parent compositor, without its own XWayland, which would take the first free X display that
-  # the test gives Hyprland's X11 windows.
-  labwc = pkgs.labwc.overrideAttrs (old: {
-    mesonFlags = map (
-      flag: if flag == lib.mesonEnable "xwayland" true then lib.mesonEnable "xwayland" false else flag
-    ) old.mesonFlags;
+  # Aquamarine whose headless backend allocates on a render node, which the container's Hyprland loads in place of its
+  # own. Only the library differs, so Hyprland and the plugin are the builds that the VM runs.
+  headlessAquamarine = pkgs.aquamarine.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./aquamarine-headless-render-node.patch ];
   });
   hyprctlCaller = pkgs.callPackage ./hyprctl-caller.nix {
     inherit plugin;
@@ -139,7 +137,8 @@ let
     [
       "# Areas: ${toString (map (area: area.name) selected)}, checked by ${areasChecked}"
       "expected_version = ${builtins.toJSON plugin.version}"
-      "nested = ${if container then "True" else "False"}"
+      "in_container = ${if container then "True" else "False"}"
+      "headless_library_path = ${builtins.toJSON (lib.optionalString container "${lib.getLib headlessAquamarine}/lib")}"
       (builtins.readFile ./vm-test/common.py)
       "try:"
       "    wait_for_hyprland()"
@@ -300,14 +299,11 @@ pkgs.testers.runNixOSTest (
       {
         containers.machine = {
           imports = [ machine ];
-          # Mesa for labwc and Hyprland, which render on the host's render node. The sandbox has it when the build
+          # Mesa for Hyprland, which renders on the host's render node. The sandbox has it when the build
           # requires the gpu feature, through nix-required-mounts on the host.
           hardware.graphics.enable = true;
           virtualisation.systemd-nspawn.options = [ "--bind=/dev/dri" ];
-          environment.systemPackages = [
-            labwc
-            parentSeat
-          ];
+          environment.systemPackages = [ parentSeat ];
         };
         requiredFeatures.gpu = true;
       }

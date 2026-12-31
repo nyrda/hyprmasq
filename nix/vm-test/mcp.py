@@ -470,11 +470,9 @@ with subtest("hyprmasq-mcp sends nothing for a batch it refuses"):
     # On a German layout ^ is a dead key and Space, so 40 of them are 80 keys. The server counts a key for each
     # character, which deadline_ms 3200 fits, but hyprmasq-input knows the keys and refuses the batch before it
     # sends any.
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "de" } })'))
-    wait_for("German keymap", lambda: keymap("German"))
+    set_layout("de", "German")
     carets = mcp.call("act", {"window": shell, "actions": [{"action": "type", "text": "^" * 40}], "deadline_ms": 3200})
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "us" } })'))
-    wait_for("US keymap", lambda: keymap("English"))
+    set_layout("us", "English")
     refused(carets, "invalid_arguments")
     assert carets.data["error"]["message"] == (
         "the batch takes at least 1190 ms to send with the active keymap, about 1309 ms with round trips; deadline_ms 3200 leaves 950 ms for it, "

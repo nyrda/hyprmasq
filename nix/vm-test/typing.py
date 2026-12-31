@@ -1,6 +1,5 @@
 with subtest("typing tags and characters with the active keymap"):
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "de" } })'))
-    wait_for("German keymap", lambda: keymap("German"))
+    set_layout("de", "German")
     # Started after the switch, so the shell reads the German keymap from the start.
     focus_workspace(18)
     target = foot("hm-typed", "env LC_ALL=C.UTF-8 bash --noprofile --norc -i")
@@ -42,14 +41,12 @@ with subtest("typing tags and characters with the active keymap"):
     machine.succeed("! ls /tmp/typed-partial*")
     assert snapshot() == before_focus
     assert hypr(f"hyprmasq eis close {target}") == "ok"
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "us" } })'))
-    wait_for("US keymap", lambda: keymap("English"))
+    set_layout("us", "English")
 
 with subtest("typing through the Compose table of the target's locale"):
     # On a German layout, ć is only the dead acute and c, which the Compose table of pt_BR.UTF-8 makes a ç. ç is also
     # the dead cedilla and c. foot applies the table of its own locale, and the shells run in UTF-8 either way.
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "de" } })'))
-    wait_for("German keymap", lambda: keymap("German"))
+    set_layout("de", "German")
     focus_workspace(22)
     compose_shell = "env LC_ALL=en_US.UTF-8 bash --noprofile --norc -i"
     pt_target = foot("hm-compose-pt", compose_shell, executable="env LC_ALL=pt_BR.UTF-8 foot")
@@ -97,5 +94,4 @@ with subtest("typing through the Compose table of the target's locale"):
     assert snapshot() == before_focus
     for target in (pt_target, en_target):
         assert hypr(f"hyprmasq eis close {target}") == "ok"
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "us" } })'))
-    wait_for("US keymap", lambda: keymap("English"))
+    set_layout("us", "English")

@@ -6,7 +6,7 @@ text_words = "Moss Hill ballet needs coffee Books Letter success 4422 vacuum Yel
 text_windows = {}
 # Browsers and Writer draw a frame for each block. Without a GPU, as in the VM, that is most of the time that their text
 # takes, so it has no limit there, nor does that of an app that is slow with each key by itself.
-text_draws_fast = nested
+text_draws_fast = in_container
 text_agent = Mcp("text")
 text_agent.initialize()
 
@@ -95,7 +95,7 @@ with subtest("long text arrives whole and fast in GTK 3, GTK 4, Qt, Chromium and
         assert (text_took < 8000 or not text_limited) and text_missing == 0, (text_title, text_took, text_missing)
 
 with subtest("long text with characters of AltGr and Compose arrives as it is under a German keymap"):
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "de" } })'))
+    set_layout("de", "German")
     # Qt puts a composed character before plain ones that wait in its queue, which made café a céaf in fast text.
     text_line = "Größe [x] {y} z\\y ~a |b 5€ Yacht @home über Zeit und Jazz, vier Kisten Quark dazu ALLES am 24. im café "
     text_line = " ".join([text_line, text_line.replace("café", "Büro"), text_line]) + "Ende"
@@ -103,7 +103,7 @@ with subtest("long text with characters of AltGr and Compose arrives as it is un
         text_took, text_missing = text_typed(text_title, len(text_line), given=text_line)
         text_limited = text_draws_fast or text_title in ("hm-t-gtk3", "hm-t-qt")
         assert (text_took < len(text_line) * 15 or not text_limited) and text_missing == 0, (text_title, text_took, text_missing)
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "us" } })'))
+    set_layout("us", "English")
 
 with subtest("long text arrives whole and fast in LibreOffice Writer"):
     alice("mkdir -p ~/.config/libreoffice/4/user && cp /etc/hyprmasq-libreoffice.xcu ~/.config/libreoffice/4/user/registrymodifications.xcu && "

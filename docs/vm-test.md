@@ -151,19 +151,21 @@ give builds a range of user ids and the builds that ask for it the render node:
 }
 ```
 
-Aquamarine's headless backend has no allocator, so Hyprland cannot run on it
-alone, and a container has no display of its own. So `common.py` starts labwc
-on its headless backend, rendering on the host's render node, and Hyprland as
-its Wayland client. The test's monitor is the same headless output as in the VM.
-Three things stand in for what the VM has:
+Hyprland runs in the container on Aquamarine's headless backend alone, without a
+parent compositor, and the test's monitor is the same headless output as in the
+VM. Two things stand in for what the VM has:
 
-- labwc is built without XWayland, which would take the X display of Hyprland's.
-- `hyprmasq-parent-seat` holds a virtual keyboard and pointer on labwc's seat,
-  which Hyprland's Wayland backend then has as its own. It also sends the user's
-  keys, as QEMU's `sendkey` does: the areas call `sendkey`, `send_key` and
-  `send_chars` of `common.py`, and they reach Hyprland as a real keyboard's.
-- Hyprland's output in labwc mirrors the test's monitor. labwc sends keys to its
-  window, and as a mirror it stays out of Hyprland's layout and list of monitors.
+- The headless backend has no allocator of its own. In the VM, it uses that of
+  the virtual GPU. In the container, Hyprland loads an Aquamarine with
+  `nix/aquamarine-headless-render-node.patch`, whose headless backend allocates
+  on the render node that `AQ_HEADLESS_RENDER_NODE` names. Hyprland and the
+  plugin are the same builds as in the VM.
+- `hyprmasq-parent-seat` holds a virtual keyboard and pointer, without which
+  Hyprland's seat has neither. It also sends the user's keys, as QEMU's
+  `sendkey` does: the areas call `sendkey`, `send_key` and `send_chars` of
+  `common.py`. A virtual keyboard keeps the keymap it brings, whatever
+  `input.kb_layout` says, so areas change the layout with `set_layout`, which
+  changes both.
 
 Timing differs from the VM's, as rendering runs on a GPU and programs start
 faster, so the two can find different races. A subtest that fails in one of them

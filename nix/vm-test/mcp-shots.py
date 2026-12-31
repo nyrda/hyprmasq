@@ -412,8 +412,7 @@ with subtest("hyprmasq-mcp enlarges a small zoom, and takes coordinates between 
 with subtest("hyprmasq-mcp types through the Compose table of the window's locale"):
     # The server runs in pt_BR.UTF-8, whose Compose table has no ć on a German layout, and the windows in
     # en_US.UTF-8 and in a locale without a table, for which foot uses that of C.UTF-8, the table of en_US.UTF-8.
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "de" } })'))
-    wait_for("German keymap", lambda: keymap("German"))
+    set_layout("de", "German")
     focus_workspace(51)
     shell_command = "env LC_ALL=en_US.UTF-8 bash --noprofile --norc -i"
     en_window = foot("hm-m-compose-en", shell_command, executable="env LC_ALL=en_US.UTF-8 foot")
@@ -438,8 +437,7 @@ with subtest("hyprmasq-mcp types through the Compose table of the window's local
         "locale xx_XX.UTF-8. The application may compose them differently, so look at the shot to check that they arrived as typed."
     )
     assert pt_server.stop() == 0
-    hypr("eval " + shlex.quote('hl.config({ input = { kb_layout = "us" } })'))
-    wait_for("US keymap", lambda: keymap("English"))
+    set_layout("us", "English")
 
 with subtest("hyprmasq-mcp gives a window time to catch up with a resize, and takes no coordinates from an older frame"):
     # focus-probe's resize mode, as in the resizing subtest: from one SIGUSR1 to the next it holds back configures
