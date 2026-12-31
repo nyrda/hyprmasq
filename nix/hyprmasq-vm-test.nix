@@ -158,8 +158,16 @@ let
       "# Areas: ${toString (map (area: area.name) selected)}, checked by ${areasChecked}"
       "expected_version = ${builtins.toJSON plugin.version}"
       "in_container = ${if container then "True" else "False"}"
-      "headless_library_path = ${builtins.toJSON (lib.optionalString container "${lib.getLib headlessAquamarine}/lib")}"
-      "seat_library_path = ${builtins.toJSON seatLibraryPath}"
+      # The headless Aquamarine, and the patched libseat while it is needed.
+      "headless_library_path = ${
+        builtins.toJSON (
+          lib.optionalString container (
+            lib.concatStringsSep ":" (
+              [ "${lib.getLib headlessAquamarine}/lib" ] ++ lib.optional (seatLibraryPath != "") seatLibraryPath
+            )
+          )
+        )
+      }"
       "hyprland_release = ${builtins.toJSON release}"
       (builtins.readFile ./vm-test/common.py)
       "try:"
