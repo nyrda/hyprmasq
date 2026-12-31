@@ -119,6 +119,29 @@ class Page(unittest.TestCase):
             self.assertIn(text, svg)
         main("--check", self.page)
 
+    def test_upgrade_gives_the_change_per_task_unit_beside_the_control(self):
+        # Board takes half the time and calc as long: the geometric mean over the two is -29 %, whatever their lengths.
+        def build(name, board):
+            runs = [dict(run("gpt-6.1-sol", rep, True, wall, wall / 2), task=task)
+                    for task, wall in (("board", board), ("calc", 1000)) for rep in (1, 2, 3)]
+            with open(os.path.join(self.dir.name, "benchmarks", "data", name + ".json"), "w") as f:
+                json.dump({"sources": [], "runs": [dict(r, browser="firefox") for r in runs]}, f)
+
+        build("b-1.0", 80)
+        build("b-1.0-control", 80)
+        build("b-1.1", 40)
+        with open(self.page, "w") as f:
+            f.write("<!-- render b-1.0,b-1.0-control,b-1.1 upgrade -->\n<!-- /render -->\n\n"
+                    "<!-- render b-1.0,b-1.0-control,b-1.1 upgrade-table -->\n<!-- /render -->\n")
+        main(self.page)
+        page = self.read("benchmarks.md")
+        self.assertIn("| gpt-6.1-sol | Whole tasks | 18 min 00 s | 17 min 20 s | −29 % | −29 to −29 % | 0 to 0 % |", page)
+        self.assertIn("|  | Cost | $0.10 | $0.10 | 0 % | 0 to 0 % | 0 to 0 % |", page)
+        svg = self.read("benchmarks", "upgrade.svg")
+        for text in ("Time to finish all 2 tasks: 1.0 and 1.1", ">18 min 00 s</text>", ">17 min 20 s</text>"):
+            self.assertIn(text, svg)
+        self.assertEqual(overlaps(svg), [])
+        main("--check", self.page)
 
     def test_compare_keeps_a_stalled_run_off_the_scale(self):
         # One run of twenty times the others, as one whose agent stalled, stands past the scale's edge, which fits the

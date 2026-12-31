@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="307" viewBox="0 0 880 307" role="img" aria-label="Time to finish all 16 tasks. gpt-6.3-astra: 12 min 50 s with 0.5.1, 11 min 52 s with 0.6.0. In hyprmasq&#x27;s tools: 4 min 04 s, then 3 min 12 s. Opus 5.6: 11 min 08 s with 0.5.1, 9 min 49 s with 0.6.0. In hyprmasq&#x27;s tools: 4 min 53 s, then 3 min 15 s.">
+<title>Time to finish all 16 tasks. gpt-6.3-astra: 12 min 50 s with 0.5.1, 11 min 52 s with 0.6.0. In hyprmasq&#x27;s tools: 4 min 04 s, then 3 min 12 s. Opus 5.6: 11 min 08 s with 0.5.1, 9 min 49 s with 0.6.0. In hyprmasq&#x27;s tools: 4 min 53 s, then 3 min 15 s.</title>
+<style>text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;font-variant-numeric:tabular-nums}.t{fill:#1f2328}.t2{fill:#59636e}.m{fill:#818b98}.bg{fill:#ffffff;stroke:#d1d9e0}.grid{stroke:#eff2f5;stroke-width:1}.axis{stroke:#d1d9e0;stroke-width:1}.tools{fill:#2a78d6}.out{fill:#c8d1da}.dot{fill:#424a53;stroke:#ffffff;stroke-width:1.5}.miss{fill:#ffffff;stroke:#d1242f;stroke-width:1.75}.pass{fill:#1a7f37}.fail{fill:#ffffff;stroke:#d1242f;stroke-width:1.75}.cut{stroke:#ffffff;stroke-width:2}.onbar{fill:#ffffff}.s0{fill:#2a78d6}.s1{fill:#eb6834}.s2{fill:#1baf7a}.s3{fill:#eda100}.s4{fill:#e87ba4}.s5{fill:#008300}.s6{fill:#6250d6}.s7{fill:#e34948}</style>
+<rect x="0.5" y="0.5" width="879" height="306" rx="6" class="bg"/>
+<text x="24" y="34" class="t" font-size="15" font-weight="600">Time to finish all 16 tasks: 0.5.1 and 0.6.0</text>
+<text x="24" y="53" class="t2" font-size="12.5">Each task&#x27;s median time, added up. Shorter is better.</text>
+<rect x="24" y="70" width="12" height="10" class="tools" rx="2"/>
+<text x="42" y="79" class="t2" font-size="12">in hyprmasq&#x27;s tools</text>
+<rect x="166.3" y="70" width="12" height="10" class="out" rx="2"/>
+<text x="184.3" y="79" class="t2" font-size="12">the rest, mostly the model</text>
+<text x="24" y="113" class="t" font-size="14" font-weight="600">gpt-6.3-astra</text>
+<text x="74" y="143" class="t2" font-size="13" text-anchor="end">0.5.1</text>
+<rect x="86" y="125" width="208.9" height="26" class="tools"/>
+<path d="M296.9 125H743Q746 125 746 128V148Q746 151 743 151H296.9Z" class="out"/>
+<text x="96" y="143" class="onbar" font-size="12.5" font-weight="600">4 min 04 s</text>
+<text x="756" y="143" class="t2" font-size="14">12 min 50 s</text>
+<text x="74" y="175" class="t" font-size="13" text-anchor="end" font-weight="600">0.6.0</text>
+<rect x="86" y="157" width="164.3" height="26" class="tools"/>
+<path d="M252.3 157H693.2Q696.2 157 696.2 160V180Q696.2 183 693.2 183H252.3Z" class="out"/>
+<text x="96" y="175" class="onbar" font-size="12.5" font-weight="600">3 min 12 s</text>
+<text x="706.2" y="175" class="t" font-size="14" font-weight="600">11 min 52 s</text>
+<text x="24" y="215" class="t" font-size="14" font-weight="600">Opus 5.6</text>
+<text x="74" y="245" class="t2" font-size="13" text-anchor="end">0.5.1</text>
+<rect x="86" y="227" width="251.2" height="26" class="tools"/>
+<path d="M339.2 227H655.5Q658.5 227 658.5 230V250Q658.5 253 655.5 253H339.2Z" class="out"/>
+<text x="96" y="245" class="onbar" font-size="12.5" font-weight="600">4 min 53 s</text>
+<text x="668.5" y="245" class="t2" font-size="14">11 min 08 s</text>
+<text x="74" y="277" class="t" font-size="13" text-anchor="end" font-weight="600">0.6.0</text>
+<rect x="86" y="259" width="167.2" height="26" class="tools"/>
+<path d="M255.2 259H587.4Q590.4 259 590.4 262V282Q590.4 285 587.4 285H255.2Z" class="out"/>
+<text x="96" y="277" class="onbar" font-size="12.5" font-weight="600">3 min 15 s</text>
+<text x="600.4" y="277" class="t" font-size="14" font-weight="600">9 min 49 s</text>
+</svg>

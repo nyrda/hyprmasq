@@ -1,0 +1,38 @@
+{
+ "about": "The rules of the comparison of hyprmasq 0.5.1 with main before the release of 0.6.0, December 2026: whether upgrading makes agents faster. Task units, prompt, desktop, effort, pinned harnesses and exclusions are those of the v4 series (comparison-series-v4.json), so that the results read beside it, but no run is pooled with it.",
+ "fixed": "Committed 31 December 2026 before the first run that counts.",
+ "builds": {
+  "v0.5.1": "cdf8bc9b, the tag v0.5.1: the baseline",
+  "v0.5.1-control": "the same commit a second time: how far two results of one build differ by chance",
+  "main": "d27d2217, main at #233, which 0.6.0 releases with only VERSION and docs changed. A later change to the plugin, the tools or the MCP server before the release is named beside the results."
+ },
+ "agents": ["claude:claude-opus-5-6@medium", "codex:gpt-6.3-astra@medium"],
+ "harnesses": {"claude": "2.1.354 (Claude Code)", "codex": "codex-cli 0.179.0"},
+ "prompt": "comparison",
+ "desktop": "omarchy",
+ "display": "1920x1080@1",
+ "agent_timeout_seconds": 1800,
+ "reps": 3,
+ "runs": 288,
+ "sets": {
+  "apps": {"browser": "firefox", "user_reply_tasks": ["forgejo:reacting"], "tasks": ["form:25", "form:25-no-dropdowns", "form:qt-25", "form:qt-25-no-dropdowns", "files", "inkscape", "thunderbird", "forgejo:reacting"]},
+  "firefox": {"browser": "firefox", "tasks": ["board:dnd", "board:pointer", "trace:river", "calc"]},
+  "chromium": {"browser": "chromium", "tasks": ["board:dnd", "board:pointer", "trace:river", "calc"]}
+ },
+ "machine": "machine-d-containers of comparison-series-v4.json: Ryzen 5 5600X, Intel Arc A310, 4 rootless GPU containers, at most 2 runs of each agent at once. One slot runs a unit's three builds one after the other, in dispatch.py's balanced order.",
+ "analysis": {
+  "primary": "For each agent, the geometric mean over the 16 task units of main's median over v0.5.1's, for the time in tools and for the wall time, over passed runs, with a 95 % bootstrap interval that resamples the runs within each task unit and build.",
+  "noise": "The same ratio of v0.5.1-control over v0.5.1. A difference of main counts as an improvement only where its interval excludes 1 and the ratio lies outside the control's interval.",
+  "also": "Runs passed, calls and cost, over all runs. compare.py's paired differences with --control are given beside them.",
+  "task_units": "Single task units are shown as medians without a claim, as 3 runs a build say little about one."
+ },
+ "exclusions": "A run whose host_load.max_load1 is above 5, or that the infrastructure or a provider's limit stopped, runs again together with the two other builds of its unit, whatever their results, and all are listed. A run that the agent failed counts.",
+ "publication": "Published whatever the results. No round is added after the results are known.",
+ "outside": "12 smoke runs of 31 December 2026 on the file manager and the Qt form with dropdowns, one a build and agent with Fable 5.2 as a third agent, came before these rules and do not count. Fable 5.2 was then left out for its cost.",
+ "amendments": [
+  {
+   "date": "2026-12-31",
+   "what": "After all runs: a revoked login (401, token_revoked) had stopped v0.5.1-control's form:25 with claude-opus-5-6, repetition 1. As the exclusions say, that repetition ran again on all three builds before the analysis that is published. The stopped run and its two partners, v0.5.1 and main, which had both passed, are left out. All three new runs passed. No run went above the load limit: the highest max_load1 was 3.82."
+  }
+ ]
+}

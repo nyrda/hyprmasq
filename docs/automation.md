@@ -76,7 +76,7 @@ hyprctl hyprmasq eis close "$addr"
 | `clipboard read <copy> <max-bytes>` | the text | Ask the app of the copy with that serial for its text, as a paste does, in the best text type it offers, and reply with at most `max-bytes` of it, up to 1048576, once the app has written them, closed the pipe or taken a second. Fails with `invalid_arguments` when the agent's clipboard is no longer that copy and with `unsupported` when it offers no text. Only in requests to hyprctl's socket. See [Clipboard and selections](#clipboard-and-selections). |
 | `hooks` | `group mode, state` lines | The plugin's groups of function hooks, whether each is installed, and why its last install was refused. See [Other plugins](#other-plugins). |
 | `hooks check` | `group state` lines | Install each group that is not installed and remove it again at once: `installs`, `installed` for one in use, or `refused` with why, as when another plugin holds a hook that cannot be shared or this Hyprland's code cannot be hooked. Whether the running Hyprland takes every hook. |
-| `version` | `hyprmasq 0.5.1 interface 6` | Plugin version and command interface version. |
+| `version` | `hyprmasq 0.6.0 interface 6` | Plugin version and command interface version. |
 | `help` | usage | The command summary. |
 
 All commands are `hyprctl hyprmasq …`. Keywords such as `since`, `max` and
@@ -110,7 +110,7 @@ errors are JSON too, with `hyprctl` exiting 0, so check `ok`:
 | `clipboard stage` | `{"ok":true,"staged":16000}` |
 | `clipboard` | `{"ok":true,"serial":3,"held":true,"asked":1,"ended":1,"complete":1,"copy":{"serial":2,"held":false,"pid":0,"types":[]}}` |
 | `clipboard read` | `{"ok":true,"serial":2,"type":"text/plain;charset=utf-8","hex":"6167656e74","bytes":5,"truncated":true,"complete":false}` |
-| `version` | `{"ok":true,"version":"0.5.1","interface":6}` |
+| `version` | `{"ok":true,"version":"0.6.0","interface":6}` |
 | `hooks` | `{"ok":true,"groups":[{"name":"input","onDemand":true,"installed":false,"shared":false,"claims":0,"installs":3,"functions":["CSeatManager::setKeyboardFocus(…)"],"calls":[12],"chain":[0],"refused":null}]}` |
 | `hooks check` | `{"ok":true,"all":true,"groups":[{"name":"input","state":"installs","refused":null}]}` |
 | an error | `{"ok":false,"error":"no mapped window 0x1234","code":"window_gone"}` |

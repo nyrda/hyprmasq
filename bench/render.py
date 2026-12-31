@@ -66,6 +66,12 @@ has that name: then the last of the datasets names it too. Views:
   review_failures.py, and each tool's typical time for its passed runs.
 - attribution: each tool's failed runs as counts of model mistake, tool problem and unclear, from the verdicts of
   review_failures.py. attribution-table: the same per task, with the reasons for unclear.
+- upgrade: how long each agent takes for all tasks with the build before and the new one: the sum of the tasks' median
+  wall times, with the time in tools inside it. The block names the datasets of the build before, of its control and of
+  the new one, in this order, each called after its release, such as upgrade-0.5.1. A dataset whose name ends in
+  -control holds a second result of the build before.
+- upgrade-table: the same sums and the cost, with the change per task, the geometric mean over task units of the
+  medians' ratios, its 95 % bootstrap interval, and that interval for the control, which chance alone moves.
 - toolkits: the form task's wall time per run and its medians in hyprmasq's tools and outside them, a panel per
   toolkit, which the run's variant names.
 - toolkits-table: a table of the form task's medians, a row per toolkit and agent, with the act calls' settle wait.
@@ -87,6 +93,7 @@ import html
 import json
 import math
 import os
+import random
 import re
 import statistics
 import sys
@@ -2337,9 +2344,99 @@ def probe_table(data):
     return comparison_table(dict(data, runs=matched(data["runs"])))
 
 
+def release_of(name):
+    """The release that a dataset of the upgrade views holds, by the end of its name: 0.5.1 of upgrade-0.5.1-control."""
+    return name.removesuffix("-chromium").removesuffix("-control").rpartition("-")[2]
+
+
+def upgrade_builds(data):
+    """The runs of the build before, of the one after, and of the control, a second result of the build before, or None."""
+    builds = {}
+    for r in data["runs"]:
+        builds.setdefault(r["dataset"].removesuffix("-chromium"), []).append(r)
+    control = next((runs for name, runs in builds.items() if name.endswith("-control")), None)
+    others = [(release_of(name), runs) for name, runs in builds.items() if not name.endswith("-control")]
+    if len(others) != 2:
+        raise SystemExit(f"render.py: upgrade compares two builds, not {', '.join(name for name, _ in others)}")
+    return others[0], others[1], control
+
+
+def upgrade_units(runs, agent, key):
+    """An agent's values per task unit: a cost of every run, and a time of the passed ones."""
+    found = {}
+    for r in runs:
+        if (r["harness"], r["model"]) == agent and (r["passed"] or key == "cost_usd"):
+            found.setdefault(tuple(str(part) for part in unit_of(r)), []).append(r[key])
+    return dict(sorted(found.items()))
+
+
+def upgrade_total(units):
+    return sum(statistics.median(values) for values in units.values())
+
+
+def minutes(seconds):
+    return f"{round(seconds) // 60} min {round(seconds) % 60:02d} s"
+
+
+def upgrade_figure(data):
+    """How long each agent takes for all tasks, one after the other, with the build before and the one after."""
+    before, after, _ = upgrade_builds(data)
+    names, agents = agent_names(data["runs"]), agent_order(data["runs"])
+    count = len(upgrade_units(before[1], agents[0], "wall_s"))
+    svg = Svg()
+    top = header(svg, f"Time to finish all {count} tasks: {before[0]} and {after[0]}",
+                 ["Each task's median time, added up. Shorter is better."],
+                 [("swatch", "tools", "in hyprmasq's tools"), ("swatch", "out", "the rest, mostly the model")])
+    totals = {(agent, name): [upgrade_total(upgrade_units(runs, agent, key)) for key in ("wall_s", "tools_s")]
+              for agent in agents for name, runs in (before, after)}
+    x0 = PAD + 62
+    scale = (WIDTH - PAD - 110 - x0) / max(wall for wall, _ in totals.values())
+    y = top + 14
+    for agent in agents:
+        svg.text(PAD, y + 4, names[agent], size=14, weight="600")
+        y += 16
+        for name, _ in (before, after):
+            wall, tools = totals[agent, name]
+            new = name == after[0]
+            svg.text(x0 - 12, y + 18, name, cls="t" if new else "t2", size=13, anchor="end", weight="600" if new else None)
+            svg.bar(x0, y, tools * scale, 26, "tools", round_end=False)
+            svg.bar(x0 + tools * scale + 2, y, (wall - tools) * scale - 2, 26, "out")
+            svg.text(x0 + 10, y + 18, minutes(tools), cls="onbar", size=12.5, weight="600")
+            svg.text(x0 + wall * scale + 10, y + 18, minutes(wall), cls="t" if new else "t2", size=14,
+                     weight="600" if new else None)
+            y += 32
+        y += 22
+    svg.height = y - 6
+    alt = f"Time to finish all {count} tasks. " + " ".join(
+        f"{names[agent]}: {minutes(totals[agent, before[0]][0])} with {before[0]}, {minutes(totals[agent, after[0]][0])} "
+        f"with {after[0]}. In hyprmasq's tools: {minutes(totals[agent, before[0]][1])}, then "
+        f"{minutes(totals[agent, after[0]][1])}." for agent in agents)
+    return svg, alt
+
+
+def upgrade_ratio(before, after):
+    """The geometric mean over task units of the median after over the median before."""
+    return math.exp(statistics.fmean(math.log(statistics.median(after[u]) / statistics.median(before[u])) for u in before))
+
+
+def upgrade_change(before, after):
+    """The change between two builds' values per task unit, and its 95 % interval as text. The interval resamples the
+    runs within each task unit and build, with a fixed seed so that a page renders the same every time."""
+    if before.keys() != after.keys():
+        raise SystemExit("render.py: upgrade: the builds do not hold the same task units")
+    rng = random.Random(1)
+    resample = lambda values: {u: rng.choices(v, k=len(v)) for u, v in values.items()}
+    ratios = sorted(upgrade_ratio(resample(before), resample(after)) for _ in range(4000))
+    percent = lambda ratio: f"{100 * (ratio - 1):+.0f}".replace("-", "−").replace("+0", "0").replace("−0", "0")
+    return f"{percent(upgrade_ratio(before, after))} %", f"{percent(ratios[100])} to {percent(ratios[3899])} %"
+
+
 def compare_figure(data, before):
     """Each task's wall time per run before a change and after it, the medians over all agents."""
-    builds = [("before", before["runs"]), ("after", data["runs"])]
+    # Datasets of the upgrade views are called after their release, which says more than before and after.
+    label = lambda runs, other: release_of(runs[0]["dataset"]) if runs[0].get("dataset", "").startswith("upgrade-") else other
+    builds = [(label(before["runs"], "before"), before["runs"]), (label(data["runs"], "after"), data["runs"])]
+    named = builds[0][0] != "before"
     ts = tasks(data)
     for t in ts:
         if not any(r["task"] == t for r in before["runs"]):
@@ -2357,7 +2454,7 @@ def compare_figure(data, before):
     off_scale = any(r["wall_s"] > longest for rs in groups for r in rs)
     svg = Svg()
     top = header(
-        svg, "Wall time per run, before the change and after it",
+        svg, f"Time per task: {builds[0][0]} and {builds[1][0]}" if named else "Wall time per run, before the change and after it",
         ["Each bar is the median wall time of a task's runs over all agents, written at the right with the runs",
          "passed. Its blue part is the median time in hyprmasq's MCP tools. Each dot is one run."]
         + (["Runs over 2.5 times their row's median stand past the scale's right edge."] if off_scale else []),
@@ -2416,7 +2513,7 @@ def compare_figure(data, before):
 
 
 FIGURES = {"scoreboard": scoreboard, "time": time_figure, "kinds": kinds_figure, "act": act_figure,
-           "compare": compare_figure, "glance": glance,
+           "compare": compare_figure, "upgrade": upgrade_figure, "glance": glance,
            "overview": lambda data: time_figure(data, counts=True), "comparison": comparison_figure, "comparison-time": comparison_time_figure,
            "comparison-pooled": lambda data: comparison_figure(data, pooled="agents"),
            "probe": probe_figure, "probe-tasks": probe_tasks_figure, "attribution": attribution_figure,
@@ -2564,7 +2661,23 @@ def toolkits_table(data):
     return split_table(columns, rows, 3 if efforts else 2)
 
 
+def upgrade_table(data):
+    before, after, control = upgrade_builds(data)
+    names = agent_names(data["runs"])
+    rows = []
+    for agent in agent_order(data["runs"]):
+        for i, (title, key, text) in enumerate((("Whole tasks", "wall_s", minutes), ("In the tools", "tools_s", minutes),
+                                                ("Cost", "cost_usd", lambda v: f"${v:.2f}"))):
+            old, new = (upgrade_units(runs, agent, key) for _, runs in (before, after))
+            rows.append([names[agent] if i == 0 else "", title, text(upgrade_total(old)), text(upgrade_total(new)),
+                         *upgrade_change(old, new)]
+                        + ([upgrade_change(old, upgrade_units(control, agent, key))[1]] if control else []))
+    return markdown_table(["Agent", "All tasks", before[0], after[0], "Change per task", "95 % interval"]
+                          + ([f"{before[0]} against itself"] if control else []), rows)
+
+
 TABLES = {"costs": costs_table, "table": task_table, "kinds-table": kinds_table, "compare-table": compare_table,
+          "upgrade-table": upgrade_table,
           "comparison-table": comparison_table, "toolkits-table": toolkits_table, "probe-table": probe_table,
           "headline": headline_table, "headline-time": headline_time_table, "machine": machine_table,
           "vm-overhead": vm_overhead_table, "toolsearch-table": toolsearch_table, "user": user_table,
@@ -2609,7 +2722,7 @@ def render_block(markdown_path, dataset, view, arg, files):
     svg, alt = FIGURES[view](data, *args)
     # A figure of several datasets is named after its view alone, unless an earlier block of the page took that name:
     # then after its last dataset too, so that no block draws over another's figure.
-    stem = "-".join(([dataset] if "," not in dataset else []) + [view] + ([arg] if arg else []))
+    stem = "-".join(([dataset] if "," not in dataset else []) + [view] + ([arg.split(",")[0]] if arg else []))
     paths = lambda stem: [os.path.join(doc_dir, base, stem + suffix + ".svg") for suffix in ("", "-dark")]
     if "," in dataset and any(p in files for p in paths(stem)):
         stem = f"{dataset.rsplit(',', 1)[1]}-{stem}"
@@ -2650,7 +2763,7 @@ TABLE_SUMMARIES = {"headline": "Numbers: pass rates with their intervals, per ag
                    "toolsearch-table": "Numbers: Claude Opus 5.5 with eager schemas vs ToolSearch",
                    "attribution-table": "Each task's failed runs, with the reasons for unclear",
                    "costs": "Tokens and cost per agent", "kinds-table": "Numbers: seconds per question of each kind",
-                   "compare-table": "Numbers before → after", "toolkits-table": "Numbers per toolkit and agent"}
+                   "compare-table": "Numbers before → after", "upgrade-table": "How sure is this", "toolkits-table": "Numbers per toolkit and agent"}
 
 
 def page_dir(markdown_path):

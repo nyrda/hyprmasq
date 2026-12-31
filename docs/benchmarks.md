@@ -2,8 +2,47 @@
 
 Coding agents doing desktop tasks through hyprmasq's MCP tools in an offline NixOS VM, while the user works on the
 visible workspace. They probe how hyprmasq works with each model, and are no formal benchmark of the models.
-[Tasks](#tasks) says what each task asks, [Method](#method) gives each set's build and setup, and every run is in
+[0.6.0 against 0.5.1](#060-against-051) says what the last release changed, [Tasks](#tasks) what each task asks, [Method](#method) gives each set's build and setup, and every run is in
 [benchmarks/data](benchmarks/data). The [comparison](comparison.md) puts hyprmasq beside other tools.
+
+## 0.6.0 against 0.5.1
+
+**Agents finish the same tasks 7 to 11 % sooner, and spend 23 to 31 % less time in hyprmasq's tools.**
+
+<!-- render upgrade-0.5.1,upgrade-0.5.1-chromium,upgrade-0.5.1-control,upgrade-0.5.1-control-chromium,upgrade-0.6.0,upgrade-0.6.0-chromium upgrade -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/upgrade-dark.svg">
+  <img alt="Time to finish all 16 tasks. gpt-6.3-astra: 12 min 50 s with 0.5.1, 11 min 52 s with 0.6.0. In hyprmasq&#x27;s tools: 4 min 04 s, then 3 min 12 s. Opus 5.6: 11 min 08 s with 0.5.1, 9 min 49 s with 0.6.0. In hyprmasq&#x27;s tools: 4 min 53 s, then 3 min 15 s." src="benchmarks/upgrade.svg">
+</picture>
+<!-- /render -->
+
+Practically every run passed on both, 95 of 96 and 96 of 96, and none disturbed the user. Opus costs about 8 % more per run.
+
+<details><summary>Time per task</summary>
+
+<!-- render upgrade-0.6.0,upgrade-0.6.0-chromium compare upgrade-0.5.1,upgrade-0.5.1-chromium -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="benchmarks/compare-upgrade-0.5.1-dark.svg">
+  <img alt="Wall time per run of each task before the change and after it: the median over all agents, with the median time in hyprmasq&#x27;s tools inside it, a dot per run, and the runs passed." src="benchmarks/compare-upgrade-0.5.1.svg">
+</picture>
+<!-- /render -->
+
+</details>
+
+<!-- render upgrade-0.5.1,upgrade-0.5.1-chromium,upgrade-0.5.1-control,upgrade-0.5.1-control-chromium,upgrade-0.6.0,upgrade-0.6.0-chromium upgrade-table -->
+<details><summary>How sure is this</summary>
+
+| Agent | All tasks | 0.5.1 | 0.6.0 | Change per task | 95 % interval | 0.5.1 against itself |
+| --- | --- | --- | --- | --- | --- | --- |
+| gpt-6.3-astra | Whole tasks | 12 min 50 s | 11 min 52 s | −7 % | −12 to −3 % | −5 to +5 % |
+|  | In the tools | 4 min 04 s | 3 min 12 s | −23 % | −26 to −19 % | −6 to +2 % |
+|  | Cost | $2.98 | $3.13 | +4 % | −6 to +10 % | −6 to +10 % |
+| Opus 5.6 | Whole tasks | 11 min 08 s | 9 min 49 s | −11 % | −14 to −7 % | −4 to +4 % |
+|  | In the tools | 4 min 53 s | 3 min 15 s | −31 % | −32 to −28 % | −3 to +4 % |
+|  | Cost | $3.69 | $3.92 | +8 % | +5 to +14 % | −4 to +4 % |
+
+</details>
+<!-- /render -->
 
 ## Models
 
@@ -1276,6 +1315,31 @@ recovered.
   DeepSeek v4.1 Flash 1017, Qwen 3.8 Flash and GLM 5.3 Flash run through pi, DeepSeek v4.1 Flash 1214 through pi with DeepSeek's API, Qwen 4 35B through pi with OpenRouter held to Featherless, MiniMax M4 through pi with OpenRouter held to MiniMax, and Mistral 5 Flash through pi with Mistral's API. Costs are what the requests cost at the providers' API list prices, also where a subscription
   paid for them. The figures' cost is per passed run: the cost of all runs
   over those that passed.
+
+</details>
+
+<details><summary>0.6.0 against 0.5.1</summary>
+
+The [rules](../bench/comparison-release-0.6.0.json) were committed before the first run. The runs took place on
+2026-12-31, on the task units, prompt, Omarchy desktop and pinned harnesses of the [comparison](comparison.md#method),
+whose runs are not pooled with these: Claude Code 2.1.354 and Codex CLI 0.179.0 with the user's logins, both at
+`medium`, in rootless GPU containers on a Ryzen 5 5600X with an Intel Arc A310 and Hyprland 0.57.2.
+
+- **Builds:** the tag `v0.5.1`, the same commit again as the control, and main at
+  [d27d2217](https://github.com/nyrda/hyprmasq/commit/d27d2217), whose plugin, tools and MCP server are those of 0.6.0
+  but for the version they report. One slot ran an agent's repetition of a task on all three builds, one after the other
+  and in a balanced order.
+- **The sums** add up the 16 task units' medians, so long tasks weigh more in them.
+- **The changes** weigh every task the same: geometric means over the 16 task units of the new build's median over the
+  old one's, times over passed runs and cost over all runs at API list prices. The intervals are bootstrap intervals that resample the runs
+  within each unit and build. An improvement counts only where its interval excludes no change and it lies outside the
+  control's interval, as both agents' times do.
+- **Time per task** takes the median over both agents, and over Firefox and Chromium in the photo tasks and Calc.
+- **The failed run** is gpt-6.3-astra's on 0.5.1, which dropped a label on a connector beside the right one.
+- **Opus's cost:** part of it is likely the tools' descriptions, which grew by about a quarter, mostly for `act` and the
+  new `macro` tool.
+- **Run again:** a revoked login stopped one run of the control, Opus on the GTK 4 form with dropdowns. By the rules, that repetition
+  ran again on all three builds, and all three passed. No run was left out for load.
 
 </details>
 
