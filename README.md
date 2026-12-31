@@ -12,10 +12,6 @@ The plugin gives each window its own [libei](https://gitlab.freedesktop.org/libi
 input socket and captures the window offscreen, including menus and popups.
 Both happen inside Hyprland, so there's no per-app setup.
 
-The MCP tool `act` can [record a hidden window as an MP4](docs/mcp.md#recording-a-demo).
-Set `"record":"video"` to capture motion during input and waits, skipping
-gaps between calls. `"record":"stop"` saves the file and returns its path.
-
 [Install](#install) · [MCP setup](#with-an-agent) · [Shell example](#in-a-script) · [How it works](#how-it-works) · [Benchmarks](#benchmarks)
 
 ## Install
@@ -97,7 +93,8 @@ env_vars = ["XDG_RUNTIME_DIR", "HYPRLAND_INSTANCE_SIGNATURE"]
 
 [Other MCP clients](docs/installation.md#mcp-server)
 
-Try asking your agent to [record a demo](docs/mcp.md#recording-a-demo) for a pull request.
+An agent can also [record a hidden window as an MP4](docs/mcp.md#recording-a-demo),
+such as a demo for a pull request:
 
 > Run this project on a hidden workspace. Reproduce the bug from the issue,
 > then record the same steps after the fix.
@@ -155,27 +152,21 @@ focus, menus and [clipboard isolation](docs/automation.md#clipboard-and-selectio
 
 ## Benchmarks
 
-### CuaDriverBench on Omarchy
-
-In local runs with hyprmasq's virtual cursor disabled, Claude Sonnet 5.5
-and GPT-6.2 Sol each passed **60/60** standard trials. That includes all
-**25 background trials** per model, where a simulated user kept typing
-in another window without interruption.
+Four tools did the same 16 desktop tasks while a user worked in another window.
+hyprmasq passed every run and never took the focus or changed what was on screen.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/comparison-cua-driver-bench/scorecard-dark.svg">
-  <img src="docs/comparison-cua-driver-bench/scorecard.svg" alt="Standard Omarchy trials passed with Sonnet 5.5 and GPT-6.2 Sol, respectively. hyprmasq passed 60 and 60 out of 60. Cua Driver passed 45 and 48. The chart shows extended background trials separately.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/comparison/scorecard-dark.svg">
+  <img src="docs/comparison/scorecard.svg" alt="hyprmasq, Cua Driver, hypruse and computer-use-linux with GPT-6.3 Astra and Opus 5.6: runs passed, runs that left the user's view alone, and time and cost against hyprmasq. hyprmasq passed 192 of 192 runs and left the view alone in all of them.">
 </picture>
 
-[Results and setup](docs/comparison-cua-driver-bench.md) · [Reproduce the runs](bench/cua-driver-bench/README.md#reproducing-the-runs) · [Raw data](bench/cua-driver-bench/data)
+These are local runs by hyprmasq's author. [Results and setup](docs/comparison.md)
 
-### Other benchmarks
+In [CuaDriverBench on Omarchy](docs/comparison-cua-driver-bench.md), Cua's tasks in
+Scale AI's runner, hyprmasq 0.5.1 passed 60/60 standard trials with Claude Sonnet 5.5
+and with GPT-6.2 Sol. These runs were local too.
 
-| Results | What was tested |
-| --- | --- |
-| [Linux comparison](docs/comparison.md) | Success rates, time and cost across 16 desktop tasks with hyprmasq, Cua Driver, computer-use-linux and hypruse |
-| [Model benchmarks](docs/benchmarks.md) | How different models handle ten desktop tasks |
-| [macOS comparison](docs/comparison-macos.md) | OpenAI's and Claude's computer use and Cua Driver on macOS |
+More: [models and releases](docs/benchmarks.md) · [macOS](docs/comparison-macos.md)
 
 ## Development
 
