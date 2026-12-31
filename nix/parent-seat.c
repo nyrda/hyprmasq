@@ -1,18 +1,20 @@
-// Container test fixture: the keyboard and pointer of the parent compositor's seat, which Hyprland nested in it gets
-// as its own, and the user's keys on that keyboard, as QEMU's sendkey gives them to the VM.
+// Container test fixture: the user's keyboard and pointer, as virtual devices, and the user's keys on that keyboard, as
+// QEMU's sendkey gives them to the VM.
 //
 //   hyprmasq-parent-seat FIFO
 //
-// labwc's headless seat has no keyboard and no pointer, and Hyprland's Wayland backend then gives Hyprland neither,
-// where QEMU gives the VM both. It creates a zwp_virtual_keyboard_v1 with the us keymap of the test config and a
-// zwlr_virtual_pointer_v1 on the compositor that WAYLAND_DISPLAY names, prints "ready" once the compositor has both,
-// and holds them until it is killed.
+// Hyprland on Aquamarine's headless backend has no keyboard and no pointer, where QEMU gives the VM both. It creates a
+// zwp_virtual_keyboard_v1 with the us keymap of the test config and a zwlr_virtual_pointer_v1 on the compositor that
+// WAYLAND_DISPLAY names, prints "ready" once the compositor has both, and holds them until it is killed. The benchmark's
+// containers run it on labwc, their Hyprland's parent compositor, which it is named after.
 //
 // It reads lines "sendkey HOLD_MS CODE..." from FIFO, with Linux key codes, and sends them as QEMU's sendkey does
 // (ui/input.c, qmp_send_key): it presses the keys in order and releases them in reverse order, and pauses HOLD_MS after
-// each of these events, or 10 ms with 0. All lines share one queue, so a line waits for the pauses of the lines before
-// it, and the writer does not wait for its keys. As a virtual keyboard must, it sends the modifiers that its own xkb
-// state of the keymap gives after each key. It logs "key CODE 1" and "key CODE 0" with each press and release.
+// each of these events, or 10 ms with 0. A line "layout NAME" gives the keyboard the keymap of that xkb layout: a virtual
+// keyboard brings its own keymap, which Hyprland's input.kb_layout leaves alone. All lines share one queue, so a line
+// waits for the pauses of the lines before it, and the writer does not wait for its keys. As a virtual keyboard must, it
+// sends the modifiers that its own xkb state of the keymap gives after each key. It logs "key CODE 1" and "key CODE 0"
+// with each press and release, and "layout NAME" with each keymap.
 #define _GNU_SOURCE
 #include <wayland-client.h>
 #include <xkbcommon/xkbcommon.h>
@@ -26,10 +28,11 @@
 #define QUEUE_SIZE       4096
 #define MAX_KEYS         8
 
-// A press or release of code, or with code 0 a pause of ms.
+// A press or release of code, or a change to layout, which the step owns, or with neither a pause of ms.
 struct step {
     uint32_t code;
     bool     pressed;
+    char*    layout;
     uint32_t ms;
 };
 
@@ -38,7 +41,27 @@ static size_t                          head, tail; // queue[head..tail) waits, m
 static bool                            pausing;    // the timer runs for the pause at the head
 static int                             timer;
 static struct zwp_virtual_keyboard_v1* keyboard;
+static struct xkb_context*             context;
 static struct xkb_state*               state;
+
+// Gives the keyboard the keymap of an xkb layout, with no key held.
+static void set_layout(const char* layout) {
+    struct xkb_keymap* keymap = xkb_keymap_new_from_names(context, &(struct xkb_rule_names){.layout = layout}, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    CHECK(keymap);
+    xkb_state_unref(state);
+    CHECK(state = xkb_state_new(keymap));
+    char* text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
+    CHECK(text);
+    const size_t size = strlen(text) + 1;
+    const int    fd   = memfd_create("parent-seat-keymap", MFD_CLOEXEC);
+    CHECK(fd >= 0);
+    CHECK(write(fd, text, size) == (ssize_t)size);
+    zwp_virtual_keyboard_v1_keymap(keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd, size);
+    close(fd);
+    free(text);
+    xkb_keymap_unref(keymap);
+    say("layout %s", layout);
+}
 
 static void push(struct step step) {
     if ((tail + 1) % QUEUE_SIZE == head) {
@@ -65,6 +88,10 @@ static void run_queue(void) {
         if (step.code) {
             send_key(step.code, step.pressed);
             head = (head + 1) % QUEUE_SIZE;
+        } else if (step.layout) {
+            set_layout(step.layout);
+            free(step.layout);
+            head = (head + 1) % QUEUE_SIZE;
         } else {
             timer_arm_ms(timer, step.ms);
             pausing = true;
@@ -79,7 +106,7 @@ static void pause_ended(void) {
     run_queue();
 }
 
-// Queues a line "sendkey HOLD_MS CODE...".
+// Queues a line "sendkey HOLD_MS CODE..." or "layout NAME".
 static void queue_line(char* line) {
     char* words[MAX_KEYS + 2];
     int   count = 0;
@@ -90,8 +117,14 @@ static void queue_line(char* line) {
         }
         words[count++] = word;
     }
+    if (count == 2 && !strcmp(words[0], "layout")) {
+        char* layout = strdup(words[1]);
+        CHECK(layout);
+        push((struct step){.layout = layout});
+        return;
+    }
     if (count < 3 || strcmp(words[0], "sendkey")) {
-        fprintf(stderr, "%s: expected \"sendkey HOLD_MS CODE...\"\n", program_invocation_short_name);
+        fprintf(stderr, "%s: expected \"sendkey HOLD_MS CODE...\" or \"layout NAME\"\n", program_invocation_short_name);
         exit(2);
     }
     const int ms    = parse_int(words[1], "HOLD_MS", 0, 60000);
@@ -153,21 +186,10 @@ int main(int argc, char** argv) {
                                                {.proxy = &pointers, .interface = &zwlr_virtual_pointer_manager_v1_interface, .version = 1},
                                                {0}});
 
-    // The keymap that the test config gives Hyprland, so that a key code means the same key on both seats.
-    struct xkb_context* context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
     CHECK(context);
-    struct xkb_keymap* keymap = xkb_keymap_new_from_names(context, &(struct xkb_rule_names){.layout = "us"}, XKB_KEYMAP_COMPILE_NO_FLAGS);
-    CHECK(keymap);
-    CHECK(state = xkb_state_new(keymap));
-    char* text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
-    CHECK(text);
-    const size_t size = strlen(text) + 1;
-    const int    fd   = memfd_create("parent-seat-keymap", MFD_CLOEXEC);
-    CHECK(fd >= 0);
-    CHECK(write(fd, text, size) == (ssize_t)size);
-
     keyboard = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(keyboards, seat);
-    zwp_virtual_keyboard_v1_keymap(keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd, size);
+    set_layout("us");
     struct zwlr_virtual_pointer_v1* pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(pointers, seat);
     // A frame, so that the compositor has seen the pointer as a device before the test goes on.
     zwlr_virtual_pointer_v1_frame(pointer);

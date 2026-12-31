@@ -6,7 +6,8 @@ stdenv.mkDerivation {
   dontUnpack = true;
   nativeBuildInputs = [ pkg-config wayland-scanner ];
   buildInputs = [ wayland libxkbcommon ];
-  # The protocols as the pinned Hyprland ships them, which labwc implements in the same versions.
+  # The protocols as the pinned Hyprland ships them. labwc, which the benchmark's containers run it on, implements them
+  # in the same versions.
   buildPhase = ''
     cp ${./probe-common.h} probe-common.h
     for protocol in virtual-keyboard-unstable-v1 wlr-virtual-pointer-unstable-v1; do

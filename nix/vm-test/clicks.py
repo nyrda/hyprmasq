@@ -296,7 +296,7 @@ with subtest("a redraw that a busy app begins late is waited out"):
         machine.log(f"the wait on the slide ended {clk_reply['ended']} after {clk_reply['elapsedMs']} ms, {clk_took} ms with the click")
         clk_slid = clk_reply["ended"] == "quiet" and clk_took >= 590
         clk_began = clk_reply["ended"] == "answered" and clk_reply["redrawObserved"] and clk_took >= 300
-        assert clk_slid or clk_began and not nested, (clk_reply, clk_took)
+        assert clk_slid or clk_began and not in_container, (clk_reply, clk_took)
 
 with subtest("no wait ends early while the user's focus is on a window of the same app"):
     dispatch(f'hl.dsp.window.move({{ window = "address:{clk_two}", workspace = "97", follow = false }})')
