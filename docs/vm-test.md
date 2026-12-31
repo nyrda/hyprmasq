@@ -158,8 +158,9 @@ VM. Two things stand in for what the VM has:
 - The headless backend has no allocator of its own. In the VM, it uses that of
   the virtual GPU. In the container, Hyprland loads an Aquamarine with
   `nix/aquamarine-headless-render-node.patch`, whose headless backend allocates
-  on the render node that `AQ_HEADLESS_RENDER_NODE` names. Hyprland and the
-  plugin are the same builds as in the VM.
+  on the render node that `AQ_HEADLESS_RENDER_NODE` names, in formats and
+  modifiers that its GPU can draw into. Hyprland and the plugin are the same
+  builds as in the VM.
 - `hyprmasq-parent-seat` holds a virtual keyboard and pointer, without which
   Hyprland's seat has neither. It also sends the user's keys, as QEMU's
   `sendkey` does: the areas call `sendkey`, `send_key` and `send_chars` of

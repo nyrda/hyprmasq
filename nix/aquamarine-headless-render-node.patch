@@ -1,11 +1,24 @@
-Lets the headless backend allocate on the render node that AQ_HEADLESS_RENDER_NODE names, so that Hyprland starts
-without a DRM session and without a parent compositor. Without the variable nothing changes.
+Lets the headless backend allocate on the render node that AQ_HEADLESS_RENDER_NODE names, in the formats and
+modifiers that its GPU can draw into, so that Hyprland starts without a DRM session and without a parent compositor.
+Without the variable nothing changes.
 
 --- a/src/backend/Headless.cpp
 +++ b/src/backend/Headless.cpp
-@@ -131,11 +131,12 @@
+@@ -6,6 +6,7 @@
+ #include <cstring>
+ #include <unistd.h>
+ #include "Shared.hpp"
++#include "drm/Renderer.hpp"
+ 
+ using namespace Aquamarine;
+ using namespace Hyprutils::Memory;
+@@ -130,12 +131,16 @@
+     return {makeShared<SPollFD>(timers.timerfd.get(), [this]() { dispatchTimers(); })};
  }
  
++// What the GPU of the render node can draw into. NVIDIA's cannot draw into linear buffers.
++static std::vector<SDRMFormat> renderNodeFormats;
++
  int Aquamarine::CHeadlessBackend::drmFD() {
 -    return -1;
 +    return drmRenderNodeFD();
@@ -18,3 +31,36 @@ without a DRM session and without a parent compositor. Without the variable noth
  }
  
  bool Aquamarine::CHeadlessBackend::dispatchEvents() {
+@@ -151,7 +156,21 @@
+ }
+ 
+ void Aquamarine::CHeadlessBackend::onReady() {
+-    ;
++    if (drmRenderNodeFD() < 0)
++        return;
++
++    const auto RENDERER = CDRMRenderer::attempt(backend.lock(), drmRenderNodeFD());
++    if (!RENDERER)
++        return;
++
++    for (const auto& f : RENDERER->formats) {
++        if (f.external)
++            continue;
++        auto it = std::ranges::find_if(renderNodeFormats, [&f](const auto& e) { return e.drmFormat == f.drmFormat; });
++        if (it == renderNodeFormats.end())
++            it = renderNodeFormats.insert(it, SDRMFormat{.drmFormat = f.drmFormat});
++        it->modifiers.emplace_back(f.modifier);
++    }
+ }
+ 
+ std::vector<SDRMFormat> Aquamarine::CHeadlessBackend::getRenderFormats() {
+@@ -171,6 +190,9 @@
+             return formats;
+     }
+ 
++    if (!renderNodeFormats.empty())
++        return renderNodeFormats;
++
+     // formats probably supported by EGL
+     return {SDRMFormat{.drmFormat = DRM_FORMAT_XRGB8888, .modifiers = {DRM_FORMAT_INVALID}},
+             SDRMFormat{.drmFormat = DRM_FORMAT_XBGR8888, .modifiers = {DRM_FORMAT_INVALID}},
