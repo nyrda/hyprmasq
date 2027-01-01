@@ -4,7 +4,13 @@ Without the variable nothing changes.
 
 --- a/src/backend/Headless.cpp
 +++ b/src/backend/Headless.cpp
-@@ -6,6 +6,7 @@
+@@ -1,4 +1,5 @@
+ #include <aquamarine/backend/Headless.hpp>
++#include <aquamarine/allocator/GBM.hpp>
+ #include <fcntl.h>
+ #include <algorithm>
+ #include <ctime>
+@@ -6,6 +7,7 @@
  #include <cstring>
  #include <unistd.h>
  #include "Shared.hpp"
@@ -12,7 +18,7 @@ Without the variable nothing changes.
  
  using namespace Aquamarine;
  using namespace Hyprutils::Memory;
-@@ -130,12 +131,16 @@
+@@ -130,12 +132,16 @@
      return {makeShared<SPollFD>(timers.timerfd.get(), [this]() { dispatchTimers(); })};
  }
  
@@ -31,7 +37,7 @@ Without the variable nothing changes.
  }
  
  bool Aquamarine::CHeadlessBackend::dispatchEvents() {
-@@ -151,7 +156,21 @@
+@@ -151,7 +157,26 @@
  }
  
  void Aquamarine::CHeadlessBackend::onReady() {
@@ -39,12 +45,17 @@ Without the variable nothing changes.
 +    if (drmRenderNodeFD() < 0)
 +        return;
 +
-+    const auto RENDERER = CDRMRenderer::attempt(backend.lock(), drmRenderNodeFD());
-+    if (!RENDERER)
++    const auto BACKEND  = backend.lock();
++    auto       renderer = CDRMRenderer::attempt(BACKEND, drmRenderNodeFD());
++    // EGL names the GPU by its card node, which a container may not have.
++    if (!renderer && BACKEND->primaryAllocator->type() == AQ_ALLOCATOR_TYPE_GBM)
++        renderer = CDRMRenderer::attempt(BACKEND, ((CGBMAllocator*)BACKEND->primaryAllocator.get())->self.lock());
++    if (!renderer)
 +        return;
 +
-+    for (const auto& f : RENDERER->formats) {
-+        if (f.external)
++    for (const auto& f : renderer->formats) {
++        // As in the DRM backend: without a modifier, the driver picks one it can draw into.
++        if (f.external && f.modifier != DRM_FORMAT_MOD_INVALID)
 +            continue;
 +        auto it = std::ranges::find_if(renderNodeFormats, [&f](const auto& e) { return e.drmFormat == f.drmFormat; });
 +        if (it == renderNodeFormats.end())
@@ -54,7 +65,7 @@ Without the variable nothing changes.
  }
  
  std::vector<SDRMFormat> Aquamarine::CHeadlessBackend::getRenderFormats() {
-@@ -171,6 +190,9 @@
+@@ -171,6 +196,9 @@
              return formats;
      }
  
