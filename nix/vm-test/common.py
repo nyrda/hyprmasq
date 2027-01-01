@@ -770,6 +770,8 @@ def wait_for_hyprland():
         timeout=120,
     )
     if in_container:
+        # Aquamarine goes on with linear formats when it cannot ask the GPU for its own, and NVIDIA's cannot draw into those.
+        machine.succeed(f"grep -q 'aquamarine ]: EGL: Found [1-9][0-9]* formats' {runtime}/hypr/{instance}/hyprland.log")
         alice(f"mkfifo -m 600 {parent_fifo}")
         alice(f"{client_env} nohup hyprmasq-parent-seat {parent_fifo} > /tmp/hyprmasq-parent-seat.log 2>&1 &")
         machine.wait_until_succeeds("grep -q ' ready$' /tmp/hyprmasq-parent-seat.log", timeout=60)
