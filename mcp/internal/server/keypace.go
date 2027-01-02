@@ -112,9 +112,9 @@ func paceHint(batch []action, pace keyPace) string {
 	case !slow:
 		return ""
 	case pace.given:
-		return fmt.Sprintf("Each key takes at least %d ms here, since key_ms is %d.", 2*pace.keys, pace.keys)
+		return fmt.Sprintf("Since key_ms is %d, each key is held for %[1]d ms here, and the next one comes %[1]d ms later.", pace.keys)
 	}
-	return fmt.Sprintf("Each press of key takes at least %d ms here, as games need it. A smaller key_ms makes them faster.", 2*pace.keys)
+	return fmt.Sprintf("Each press of key is held for %d ms here, and a repeat comes %[1]d ms later, as games need it. A smaller key_ms makes them faster.", pace.keys)
 }
 
 // missedKeyHint tells an agent once for a window that redraws all the time, as a game does that isGame did not tell, why a

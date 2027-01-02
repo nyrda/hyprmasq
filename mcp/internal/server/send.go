@@ -62,8 +62,12 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 		return out, cur, err
 	}
 	// A call before this one may have set another pace, or made the app lock the pointer.
-	r.pace = s.paceOf(r, cur)
-	steps = pacedSteps(steps, r.batch, r.pace)
+	unpaced := steps
+	pace := func() {
+		r.pace = s.paceOf(r, cur)
+		steps = pacedSteps(unpaced, r.batch, r.pace)
+	}
+	pace()
 	inputBy, _ := sendCtx.Deadline()
 	// A locked pointer has no position, so a click presses where it is locked, whatever the window shows at its point.
 	for round := 0; sh != nil && !cur.PointerLocked(); round++ {
@@ -80,6 +84,7 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 			if cur, err = s.sendable(clientCtx, sendCtx, r, sh, st); err != nil {
 				return out, cur, err
 			}
+			pace()
 		}
 		// A window that drew after the capture that the check decided on may have moved its targets since, and is
 		// checked once more. One that keeps drawing would never hold still for it.

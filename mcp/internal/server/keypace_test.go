@@ -151,7 +151,7 @@ func TestResolvedKeysAtTheKeyPace(t *testing.T) {
 	e.window("0xa1", "1a", 320, 200)
 	t.Setenv("FAKE_INPUT_MODE", "toolong:40000")
 	res := e.act(`{"window":"0xa1","actions":[["type","^^"]],"key_ms":50}`)
-	if hint, _ := get(t, res, "hint").(string); !strings.Contains(hint, "planned with 100 ms a key") || !strings.Contains(hint, "since key_ms is 50") {
+	if hint, _ := get(t, res, "hint").(string); !strings.Contains(hint, "planned with 100 ms a key") || !strings.Contains(hint, "Since key_ms is 50") {
 		t.Errorf("hint %q", hint)
 	}
 	// Nothing was sent, so the next call goes at the usual pace.
@@ -178,12 +178,12 @@ func TestDeadlineCountsTheKeyPace(t *testing.T) {
 		game       bool
 		want       []string // parts of the refusal, or none for a batch that is sent
 	}{
-		{"200 repeats in a game", `"actions":[["key","w",200]]`, true, []string{"at least 19950 ms to send", "Each press of key takes at least 100 ms here", "smaller key_ms"}},
+		{"200 repeats in a game", `"actions":[["key","w",200]]`, true, []string{"at least 19950 ms to send", "Each press of key is held for 50 ms here", "smaller key_ms"}},
 		{"200 repeats in a game at 10 ms", `"actions":[["key","w",200]],"key_ms":10`, true, nil},
 		{"200 repeats in another app", `"actions":[["key","w",200]]`, false, nil},
 		{"2000 characters", `"actions":[["type","` + long + `"]]`, false, []string{"at least 29990 ms to send"}},
 		{"2000 characters at 1 ms", `"actions":[["type","` + long + `"]],"key_ms":1`, false, nil},
-		{"200 characters at 50 ms", `"actions":[["type","` + long[:200] + `"]],"key_ms":50`, false, []string{"at least 19950 ms to send", "Each key takes at least 100 ms here, since key_ms is 50"}},
+		{"200 characters at 50 ms", `"actions":[["type","` + long[:200] + `"]],"key_ms":50`, false, []string{"at least 19950 ms to send", "Since key_ms is 50"}},
 		{"2000 characters at 50 ms", `"actions":[["type","` + long + `"]],"key_ms":50`, false, []string{"planned with 100 ms a character, so one call types up to about 200 characters"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
