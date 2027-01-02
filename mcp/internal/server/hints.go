@@ -19,7 +19,7 @@ var firstViewHint = fmt.Sprintf("For a short scroll, notch scrolling is enough; 
 	"Typing takes up to 15 ms a key, more through Compose: one act types about %d characters, or %d with deadline_ms 30000. "+
 	"A busy app can drop keys or take them as shortcuts, which the changes show, and after drawing or placing something precise, a zoom of its hardest part shows whether it landed. "+
 	"A 3D view, such as a game's or a model viewer's, turns by [\"look\",dx,dy], in mouse counts.",
-	typedWithin(defaultDeadline), typedWithin(maxDeadline))
+	typedWithin(defaultDeadline, typeHoldMs+typeGapMs), typedWithin(maxDeadline, typeHoldMs+typeGapMs))
 
 // firstViewHintFor gives firstViewHint with the first usable full view of a window, whichever tool supplied it. Older
 // frames and regions do not invite coordinate input.

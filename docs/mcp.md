@@ -19,7 +19,7 @@ agent needs once before acting on it, so agents need no further instructions.
 | `windows` | `match`, `wait_ms` (0 to 10000) | List the windows, or those whose class or title contains `match`: address, class, title, workspace, visible or hidden, size, whether its app has the [pointer locked](#turning-a-3d-view), and the capabilities each lacks. When it lists exactly one window, it also returns a shot of it. With `wait_ms`, it first waits for a window that is not there yet. |
 | `launch` | `command` (array), `workspace` (default `hyprmasq`), `timeout_ms` (1000 to 300000, default 30000) | Start an application on a hidden workspace without a shell, wait for its first window to appear and settle, past a [splash screen](#splash-screens), and return its address with a shot. When the command exits without a window, it fails with [`exited`](#a-command-that-exits) instead of waiting on. |
 | `screenshot` | `window`, `region` | Take a shot of the window now. With `region`, zoom into part of an earlier shot. |
-| `act` | `window`, `shot`, `actions`, `next_page`, `expect`, `wait`, `capture`, `deadline_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
+| `act` | `window`, `shot`, `actions`, `next_page`, `expect`, `wait`, `capture`, `deadline_ms`, `key_ms`, `record`, `caption` | Send input, wait until the window has drawn the result, and return what changed. See [act](#act). `record` and `caption` record a demo, see [Recording a demo](#recording-a-demo). |
 | `macro` | `window`, `shot`, `events`, `detach`, `deadline_ms` | Schedule input by the clock: keys and buttons that stay down for a time, also across calls, and motion that takes a set time. See [macro](#macro). |
 | `release` | `window` | End the window's focus lease, and this session's macro on it. The window stays open. |
 | `close` | `window` | Ask the window to close, as Hyprland's close dispatcher does, and report within 2 seconds whether it closed and which windows appeared, such as a confirmation dialog. It refuses X11 menus and X11 windows that take no close request, see [X11 menus](#x11-menus). |
@@ -344,6 +344,7 @@ page.
 | `wait` | | `expect_ms` (1000, at most `deadline_ms` − 1000). It also takes `expect_change` (true) and `quiet_ms` (200, 1 to 10000), which the schema does not name, see [Expected outcomes](#expected-outcomes) and [Waiting longer](#waiting-longer). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
 | `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
+| `key_ms` | | 0 to 80. How long `key` and `type` hold each key, and wait before the next, in this window from now on. See [How long keys are held](#how-long-keys-are-held). |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
 | `caption` | unchanged | Up to 120 characters to show from this step on. An empty string clears the caption. |
 
@@ -356,7 +357,7 @@ page.
 | `scroll` | `x`, `y`, `dx`, `dy`, `unit` (`page`, a measured page, `notch`, a wheel click, or `px`, smooth scrolling). Other words that models use for a notch, such as `wheel`, `steps` or `clicks`, count as `notch`. See [A scroll at the end of a batch](#a-scroll-at-the-end-of-a-batch). |
 | `type` | `text`, typed literally with the active keymap. A line break presses Enter. At most 65536 bytes per batch, with the text of pastes. |
 | `paste` | `text`, inserted at once through the agent clipboard with Shift+Insert. Line breaks and tabs stay text. See [Pasting](#pasting). |
-| `key` | `keys`, such as `["ctrl", "l"]` or `["ctrl+l"]`, pressed together, and `repeat` (1 to 500). A single plain key presses as a typed key does; repeated plain keys have 1 ms gaps between distinct press/release frames, and chords with modifiers take 40 ms. |
+| `key` | `keys`, such as `["ctrl", "l"]` or `["ctrl+l"]`, pressed together, and `repeat` (1 to 500). A single plain key presses as a typed key does; repeated plain keys have 1 ms gaps between distinct press/release frames, and chords with modifiers take 40 ms. In games and with `key_ms`, see [How long keys are held](#how-long-keys-are-held). |
 | `hold` | `keys`, as for `key`, and `ms`, how long they stay pressed, as long as `deadline_ms` leaves time for. See [Holding keys](#holding-keys). |
 | `pause` | `ms`, as long as `deadline_ms` leaves time for: 10000 fits the default deadline, and 24000, the most, needs `deadline_ms` 30000. |
 
@@ -417,6 +418,9 @@ Everything else keeps to 15 ms a key:
 - Every call that a recording shows, and every call beside a macro.
 
 The deadline of a call is planned with 15 ms a key for all of them, since an app can fall behind at any time.
+
+With [`key_ms`](#how-long-keys-are-held), text goes at the pace that it gives in every app, and the deadline is planned
+with that.
 
 ### Expected outcomes
 
@@ -640,6 +644,36 @@ ends when the app lets the pointer go, as on Escape or when it opens a menu.
 An app whose time runs on between calls, as a game's does, does not wait for
 the agent. See [Relative motion](automation.md#relative-motion) for what the
 plugin sends.
+
+### How long keys are held
+
+Most apps take each key as it comes, so `key` and `type` press for 5 ms, and a
+repeated key for less. Many games read which keys are down once a frame, and miss
+a press and a release that both come between two frames. So `key` holds each
+press for 50 ms in a game and leaves 50 ms between repeats, which is enough down
+to about 20 frames a second. `type` keeps its pace there, since text goes into a
+field. `act` takes a window for a game's when one of these holds:
+
+- Its process has `SteamAppId` in its environment, as those that Steam, Proton and umu start.
+- Its toplevel has the tag `proton-game`, as Proton gives it on Wayland.
+- Its content type is `game`. Few apps set it, but a window rule of yours can: `content = "game"`.
+- Its app has the pointer locked, or had it locked earlier while `hyprmasq-mcp` drove the window, also in another session. A browser counts too, once a page has.
+
+Where this is wrong, or not the best for the work, the agent sets `key_ms`, which
+stays with the window for the session:
+
+```json
+{"window":"0x55d1c0a3e4b0","actions":[["type","a long text"]],"key_ms":1}
+```
+
+Each key is then held for `key_ms` and the next one comes as long after it, so
+50 takes 100 ms a key and 1 takes 2 ms. It applies to `key`, with its repeats and
+chords, and to `type`, in games as elsewhere, and 0 returns to the default. An
+app that falls behind a small one can drop keys, so the agent has to look at the
+result. `hold` and `macro` keep their own times.
+
+In a window that redraws all the time and is not taken for a game's, the first
+result of a `key` says once that the app may have missed it, and names `key_ms`.
 
 ### Holding keys
 

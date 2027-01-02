@@ -19,6 +19,7 @@ The test's own Wayland clients are in `nix/` and share `nix/probe-common.h`:
 `focus-probe.c`, whose modes it lists when run without arguments,
 `dnd-probe.c`, `clip-probe.c`, `swapchain-probe.c`, `suspend-probe.c`,
 `look-probe.c`, which asks for a pointer lock as a game or a browser does,
+`game-probe.c`, which reads its keys once a frame,
 `user-input.c` and, for the [containers](#containers), `parent-seat.c`. They log what they get to stdout, most of it stamped with
 `CLOCK_MONOTONIC` in milliseconds, and exit with status 2 on arguments they do
 not take.
@@ -217,6 +218,7 @@ the VM, such as a window or a log, is declared by hand.
 | `qt-popups` | `core` | A click after the Enter that picks an item of a Qt dropdown: it reaches the window once the list has closed, and `act` holds it back when Enter opened the list again, as it does with the platform theme of GTK. Hooks that leave the arguments Hyprland passes them as they came, so that the list's popup lives until the app closes it. Keys that follow a click at once in Qt and GTK 4 apps, also busy ones, and no longer once the app has loaded a browser engine. |
 | `clicks` | `core` | Actions that follow a click in a GTK 4 and a Qt app without waiting for its transition: a menu that the click opens, at once or later, is never closed by the next click, a click below a row that opens lands in the layout at rest, and text reaches the field that was clicked. |
 | `key-pace` | `core` | Repeated plain keys, with every press counted on Qt 6, GTK 3 and Tk sliders, and keys held for a time, which the toolkits repeat. |
+| `game-keys` | `core` | How long `act` holds keys: over a frame in games, which read their keys once a frame, natively and in Wine, and as `key_ms` says. |
 | `long-text` | `core` | Long text, which `act` types in fast blocks into apps that keep up: whole in GTK 3, GTK 4, Qt, Chromium, Firefox and LibreOffice Writer, at the usual pace where an app falls behind and in terminals, on X11 and in the user's app, and cut off by a signal. |
 | `scrolling` | `core` | `act`'s scroll at the end of a batch, which comes after the changes of the input before it or is held back, a dropdown that takes the wheel, scrolls on X11 that move by every notch, and scrolls beside the user's pointer in the same app. |
 | `paging` | `core`, `input` | Measured page scrolls, overlap, edit verification, controls that take the wheel, animations and new content before a step's input, and the shot that the point of `next_page` is read in. |
@@ -492,7 +494,7 @@ goes away.
 
 | Subtest | Checks |
 | --- | --- |
-| hyprmasq-mcp introduces itself and its tools | `hyprmasq-mcp`, driven over stdio by a JSON-RPC client in the test: the instructions start with a summary line. `tools/list` has `windows`, `launch`, `screenshot`, `act`, `release` and `close` with input schemas, `act` with compact array actions and no `anyOf` of both forms, `next_page`, and `record` with `slides`, `video` and `stop`, and `windows` with `match` and `wait_ms` up to 10000. None is read-only, and `windows`, `screenshot`, `launch` and `release` are not destructive. In every subtest, the structured content of each result carries all of its text: the error, the summary, the hint and what `act` did with a recording. `act`'s schema leaves out `wait.quiet_ms`. |
+| hyprmasq-mcp introduces itself and its tools | `hyprmasq-mcp`, driven over stdio by a JSON-RPC client in the test: the instructions start with a summary line. `tools/list` has `windows`, `launch`, `screenshot`, `act`, `release` and `close` with input schemas, `act` with compact array actions and no `anyOf` of both forms, `next_page`, `key_ms`, and `record` with `slides`, `video` and `stop`, and `windows` with `match` and `wait_ms` up to 10000. None is read-only, and `windows`, `screenshot`, `launch` and `release` are not destructive. In every subtest, the structured content of each result carries all of its text: the error, the summary, the hint and what `act` did with a recording. `act`'s schema leaves out `wait.quiet_ms`. |
 | hyprmasq-mcp refuses a runtime directory with whitespace | `hyprmasq-mcp` started with an `XDG_RUNTIME_DIR` that has a space exits with status 1 and says that the directory for screenshots contains whitespace, which a request to the plugin cannot carry. |
 | hyprmasq-mcp launches a window on a hidden workspace | `launch` starts foot on a hidden workspace and returns its shot and summary line, and `windows` lists it as launched, not resizing, with its capabilities. Its line leaves out the pid and the capabilities, which it has all of. |
 | hyprmasq-mcp launches an app whose launcher forks it away and exits | The launched shell starts `foot` in a new session from a shell that exits at once, and exits too, as `kate` without `-b` does. `launch` returns the window on its hidden workspace while the user types into a terminal, both shells have exited, and the focus and every typed line stay with the user. |
@@ -678,6 +680,18 @@ its time.
 | repeated plain keys are sent with 1 ms gaps, and each moves a Qt 6, GTK 3 and Tk slider one step | Each slider probe, alone on a hidden workspace, gets 500 Right, 500 Left and 500 Right presses in three acts, with the default deadline. Each press changes the value once, including every step back to zero; each batch's first and last presses are at least 450 ms apart, with 1 ms gaps. 500 presses of Shift+Right, at 40 ms a press, are refused before anything is sent, with a hint for a deadline of 29 s. The user's focus stays. |
 | a held key repeats in a Qt 6, GTK 3 and Tk slider until it is let go | Each slider, at 500 on its hidden workspace, gets one `act` with `["hold", "left", 1500]`. It moves one step at the press, a second one 550 to 900 ms later, after the keyboard's repeat delay of 600 ms, and on in single steps at the repeat rate, 10 to 40 steps in all, the last one 1100 to 1700 ms after the first. A second after the act, it has moved no further. The result has delivery `complete`. A hold of 6500 ms, longer than the 5000 ms a hold was once limited to, keeps the Qt slider stepping for 6000 to 6700 ms. A hold of 0 ms moves it one step. The user's focus stays. |
 | repeated plain keys remain distinct presses in Wayland and X11 Chromium, where a held key repeats | Three acts send 500 Right, Left and Right presses using compact arrays on each browser backend. The page independently counts every DOM key-down and key-up, and marks autorepeat events. All 3,000 press/release pairs must arrive, with no autorepeat events or change to the user's focus. A fourth act holds Right for 1500 ms: the page counts one more press and one more release, and 10 to 40 autorepeat key-downs between them. |
+
+### `game-keys`
+
+`nix/game-probe.c` draws at a given rate, reads which keys are down once a
+frame, and counts the presses that it saw and those that came as events. It can
+set the content type `game`, lock the pointer until Escape, or wait for frame
+callbacks. `nix/game-probe-win.c` is the same as a Windows program.
+
+| Subtest | Checks |
+| --- | --- |
+| act holds keys over a frame in games, which miss the short presses of other apps | Each probe, alone on a hidden workspace, gets 20 presses of A at different times within its frames, 20 repeats and 20 presses of Ctrl+A. All of them come as events. At 30 frames a second, a probe that nothing tells for a game sees at most 17 of each 20. One with the content type `game`, one with `SteamAppId` in its environment, one that had the pointer locked until Escape, and one in Wine on X11 with `SteamAppId` see at least 19, and so does one with the content type that draws only on frame callbacks. The user's focus stays. |
+| key_ms sets the pace of an agent's keys and text in its window until it changes it | A probe at 30 frames a second that nothing tells for a game misses letters of a text, sees at least 19 of 20 with `key_ms` 50, also of 20 repeats in the next call without it, and misses repeats again after `key_ms` 0. With `key_ms` 1, all 400 characters of a text come as events in less than 5 s, where the usual pace takes 6 s for them. |
 
 ### `long-text`
 

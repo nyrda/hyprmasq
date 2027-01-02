@@ -38,6 +38,18 @@ func TestMain(m *testing.M) {
 
 var inputArity = map[string]int{"move": 2, "click": 3, "look": 3, "wheel": 2, "scroll": 2, "keys": 2, "text": 1, "sleep": 1, "sync": 2}
 
+// paceArgument is 1 when the keys or text action at i has the optional milliseconds after its other arguments.
+func paceArgument(args []string, i int) int {
+	next := i + inputArity[args[i]] + 1
+	if args[i] != "keys" && args[i] != "text" || next >= len(args) {
+		return 0
+	}
+	if _, err := strconv.Atoi(args[next]); err != nil {
+		return 0
+	}
+	return 1
+}
+
 // fakeInput logs its arguments and prints the reply that FAKE_INPUT_MODE asks for:
 //
 //	ok                          every action confirmed
@@ -84,7 +96,7 @@ func fakeInput() int {
 			i += 1 + 2*n + 2
 		default:
 			actions = append(actions, args[i])
-			i += inputArity[args[i]]
+			i += inputArity[args[i]] + paceArgument(args, i)
 		}
 	}
 	total := len(actions)
@@ -287,7 +299,7 @@ func fakeStream(mode string, logLine func(string)) int {
 						n, _ := strconv.Atoi(words[i+1])
 						i += 1 + 2*n + 2
 					} else {
-						i += inputArity[words[i]]
+						i += inputArity[words[i]] + paceArgument(words, i)
 					}
 					continue
 				}

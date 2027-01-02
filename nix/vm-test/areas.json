@@ -25,6 +25,7 @@
   { "name": "qt-popups", "requires": ["core"] },
   { "name": "clicks", "requires": ["core"] },
   { "name": "key-pace", "requires": ["core"] },
+  { "name": "game-keys", "requires": ["core"] },
   { "name": "long-text", "requires": ["core"] },
   { "name": "scrolling", "requires": ["core"] },
   { "name": "paging", "requires": ["core", "input"] },

@@ -61,6 +61,13 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	if err != nil {
 		return out, cur, err
 	}
+	// A call before this one may have set another pace, or made the app lock the pointer.
+	unpaced := steps
+	pace := func() {
+		r.pace = s.paceOf(r, cur)
+		steps = pacedSteps(unpaced, r.batch, r.pace)
+	}
+	pace()
 	inputBy, _ := sendCtx.Deadline()
 	// A locked pointer has no position, so a click presses where it is locked, whatever the window shows at its point.
 	for round := 0; sh != nil && !cur.PointerLocked(); round++ {
@@ -77,6 +84,7 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 			if cur, err = s.sendable(clientCtx, sendCtx, r, sh, st); err != nil {
 				return out, cur, err
 			}
+			pace()
 		}
 		// A window that drew after the capture that the check decided on may have moved its targets since, and is
 		// checked once more. One that keeps drawing would never hold still for it.
@@ -106,7 +114,9 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	// From here on, a window that maps or a target that closes can be the input's doing.
 	s.startOutcome(r)
 	out, err = s.runBatch(clientCtx, sendCtx, r, steps, sh, cur, locale)
-	if out.Delivery == "none" && cur.Capabilities.Lease {
+	if out.Delivery != "none" {
+		s.rememberKeyMs(r, cur)
+	} else if cur.Capabilities.Lease {
 		s.restoreLease(clientCtx, r.window, before, read)
 	}
 	return out, cur, err
@@ -285,7 +295,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		return out, nil
 	}
 	if err == nil && reply.Delivery == "none" && reply.Error != nil && reply.Error.Code == "too_long" {
-		return out, tooLong(reply, r.deadline, left, batchTypes(r.batch[r.from:]))
+		return out, tooLong(reply, r.deadline, left, r.batch[r.from:], r.pace)
 	}
 
 	if err != nil {
@@ -540,13 +550,13 @@ func (s *Server) pauseReason(ctx context.Context, window string) string {
 
 // tooLong maps the sender's refusal of a batch whose resolved keys take longer at their pace than its budget, left,
 // the time to the end of input when it started. A batch that the deadline cannot fit is refused as fitsDeadline does;
-// otherwise waiting for other calls took the time. typed tells that the batch types text.
-func tooLong(reply senderReply, deadline, left time.Duration, typed bool) error {
+// otherwise waiting for other calls took the time.
+func tooLong(reply senderReply, deadline, left time.Duration, batch []action, pace keyPace) error {
 	if reply.PaceMs == nil {
 		return &toolError{Code: "deadline", Message: reply.Error.Message, Hint: "Retry, or give a larger deadline_ms (at most 30000)."}
 	}
 	least := time.Duration(*reply.PaceMs) * time.Millisecond
-	if err := overDeadline(least, deadline, true, typed); err != nil {
+	if err := overDeadline(least, deadline, true, batch, pace); err != nil {
 		return err
 	}
 	return &toolError{Code: "deadline",

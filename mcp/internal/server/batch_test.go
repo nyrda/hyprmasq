@@ -417,12 +417,12 @@ func TestBatchesThatTheDeadlineCannotFit(t *testing.T) {
 func TestSuggestedDeadlinesFit(t *testing.T) {
 	typing := func(n int) []inputStep { return []inputStep{{Argv: []string{"text", strings.Repeat("x", n)}}} }
 	for _, deadline := range []time.Duration{defaultDeadline, maxDeadline} {
-		if n := typedWithin(deadline); fitsDeadline(typing(n), deadline) != nil {
+		if n := typedWithin(deadline, typeHoldMs+typeGapMs); fitsDeadline(typing(n), deadline, nil, keyPace{}) != nil {
 			t.Errorf("%d characters do not fit in %v", n, deadline)
 		}
 	}
 	for _, steps := range [][]inputStep{{{Argv: []string{"keys", "a", "1"}}}, typing(1000), typing(1300), {{Argv: []string{"sleep", "5000"}}}} {
-		if enough := deadlineFor(minSendTime(steps)); fitsDeadline(steps, enough) != nil {
+		if enough := deadlineFor(minSendTime(steps)); fitsDeadline(steps, enough, nil, keyPace{}) != nil {
 			t.Errorf("%v does not fit in the deadline_ms %d suggested for it", steps[0].Argv[0], enough.Milliseconds())
 		}
 	}
