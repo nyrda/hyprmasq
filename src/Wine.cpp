@@ -71,7 +71,7 @@ namespace hyprmasq::wine {
 
         // Wine's loaders are wine, wine64 and these with -preloader, also behind a wrapper of NixOS as .wine-wrapped.
         bool loader(const std::string& name) {
-            return name.contains("wine") && !server(name);
+            return (name.starts_with("wine") || name.starts_with(".wine")) && !server(name);
         }
 
         std::optional<SProcess> find(pid_t pid) {

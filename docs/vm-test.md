@@ -23,7 +23,8 @@ The test's own Wayland clients are in `nix/` and share `nix/probe-common.h`:
 `user-input.c` and, for the [containers](#containers), `parent-seat.c`. They log what they get to stdout, most of it stamped with
 `CLOCK_MONOTONIC` in milliseconds, and exit with status 2 on arguments they do
 not take.
-`qt-probe.py`, a Qt 6 app in PySide6, logs the same way. `combo-probe.py` is a
+`wine-probe.c`, a Win32 window with the loop of a game, runs in Wine and logs the
+same way, as does `qt-probe.py`, a Qt 6 app in PySide6. `combo-probe.py` is a
 GTK 3 app on X11 with a combo box, a scrolled column or a text view, which logs alike, and
 so does `slider-probe.py`, a slider in Qt 6, GTK 3 or Tk. `text-probe.py` is a text field in
 these or in GTK 4, which can take a time for each character. `scroll-probe.py`
@@ -203,7 +204,7 @@ the VM, such as a window or a log, is declared by hand.
 | `active-window` | `core` | Emulated input in the window that the user has in front of them: whole strokes, slider drags, selections and held keys while they leave it alone, their own input in the middle of one, and what `state` and `act` say. |
 | `drag` | `core` | Popup, move, resize and drag protections, and private drag-and-drop. |
 | `selections` | `core` | The clipboard and primary selection of hidden apps and of the user, also X11's. |
-| `wine` | `core` | The clipboard of Wine apps on X11 and on Wayland, with Notepad of the flake's own nixpkgs' Wine. |
+| `wine` | `core` | The clipboard of Wine apps on X11 and on Wayland, with Notepad of the flake's own nixpkgs' Wine, and the first input to Wine windows on Wayland. |
 | `xwayland` | `core` | XWayland and xwayland-satellite windows: shots, input, the X11 focus rule and activation. |
 | `x11-menus` | `core` | The menus of X11 apps on a hidden workspace, which open in windows of their own: GTK 3's and the popup of Chromium's `<select>`, and `hyprmasq-mcp`'s `close`, which refuses X11 menus and X11 windows that take no close request. |
 | `cursor` | `core` | The virtual cursor and the click ripple. |
@@ -432,6 +433,8 @@ and the code drift apart.
 | the agent's paste pastes its text into Wine apps on X11 and on Wayland, and no clipboard manager gets it | `act` pastes into Notepad in two Wine prefixes, one on each driver, on hidden workspaces, and Notepad saves what it got. Another plugin opened the X11 window's socket, as `nix/hyprctl-caller.cpp` does: short texts in turn, after the user closed an X11 app that had their focus, which leaves `_NET_ACTIVE_WINDOW` naming a closed window, one with a line break, a tab and umlauts, and one of 1800 lines. Ctrl+V of the agent does not paste the user's clipboard. `wl-paste --watch`, a clipboard manager, sees the user's clipboard and nothing of the agent's. The user's selections and focus stay. |
 | the user's paste in a Wine app pastes the user's clipboard, also once the agent has gone | After the agent's paste on each driver, the user's Ctrl+V in Notepad pastes their clipboard, with the window's socket open and after it closed. |
 | a copy in a Wine app stays with whoever made it | On Wayland, `act` returns the agent's copy, and the user's clipboard stays. After the user's copy in Notepad, `state` reports no `paste` capability, `act` types the text of a paste, and the user's copy stays. |
+| the first key, click or look after a break reaches its Wine window on Wayland and no other of the prefix | Two windows of `nix/wine-probe.c`, each a process with 50 ms per frame, are on hidden workspaces. Esc held for 60 ms, the same as scheduled events, Esc scheduled across a motion, a click and a look go to each in turn, so that the other one is Windows' foreground window. Each arrives as messages and raw input with its press and release, Esc is down for at least 45 ms, and the other window gets none of it. With a lease on both windows, Esc sent to them in turn arrives each time in its window alone. In the window that the user is in, it arrives also after the agent was in the other one. |
+| text for a Wine window arrives whole beside the user's window of the same process | The user is in the second window of a `nix/wine-probe.c` while `text` types 20 letters into the first one on a hidden workspace. All 20 arrive there in order within 2 s, and none in the user's window. Then two senders hold Esc twice each in both windows at once, and both end without an error. A letter that the user types later arrives in their window. |
 
 ### `xwayland`
 

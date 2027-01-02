@@ -5,6 +5,7 @@
 #include "Session.hpp"
 #include "UserInput.hpp"
 #include "Wait.hpp"
+#include "Wine.hpp"
 #include "X11.hpp"
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
@@ -190,6 +191,10 @@ namespace hyprmasq {
                 s->keptSeat.reset();
                 if (!s->keys.empty())
                     s->cut(s->keyboard, "focus_change");
+            }
+            if (const auto real = g_pSeatManager->m_state.keyboardFocus.lock(); real && s->sharesPrefix(real->client())) {
+                s->foregroundLost = true;
+                wine::learnLater(); // the user's window may be newer than the last socket
             }
             // The user's keys now go to the window's connection.
             if (s->lease && s->sharesKeyboardFocus())
