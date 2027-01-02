@@ -1233,7 +1233,6 @@ namespace hyprmasq::input {
             if (!deferredSince)
                 deferredSince = now;
             if (now - *deferredSince < USER_HOLD_WAIT) {
-                wineSince.reset();
                 deferred = device;
                 wake(TICK_MS);
                 return true;
@@ -1285,7 +1284,7 @@ namespace hyprmasq::input {
     bool SSession::behindWineWait(const SP<CWLSeatResource>& s, bool takesForeground) {
         return std::ranges::any_of(sessions, [&](const auto& entry) {
             auto& other = *entry.second;
-            if (&other == this || !other.wineSince || !other.deferred)
+            if (&other == this || !other.wineSince || !other.deferred || other.deferredSince)
                 return false;
             const auto seat = other.wlSeat();
             return seat && (seat == s || (takesForeground && sharesPrefix(seat->client())));
