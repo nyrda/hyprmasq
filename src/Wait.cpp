@@ -2,12 +2,17 @@
 #include "Eis.hpp"
 #include "Hyprland.hpp"
 #include "PrivateAccess.hpp"
+#include "SeatState.hpp"
 #include "Suspension.hpp"
 
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/helpers/time/Time.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/seat/SeatManager.hpp>
+#else
 #include <hyprland/src/managers/SeatManager.hpp>
+#endif
 #include <hyprland/src/protocols/XDGShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/core/Subcompositor.hpp>
@@ -124,19 +129,20 @@ namespace hyprmasq::wait {
         std::optional<Vector2D> surfaceOrigin(const PHLWINDOW& window, const CWLSurfaceResource* target) {
             const auto              geometry = geometryOffset(window);
             std::optional<Vector2D> found;
-            auto                    find = [&](const SP<CWLSurfaceResource>& root, const Vector2D& base) {
+            auto                    find = [&](const SP<CWLSurfaceResource>& root, const Vector2D& base, const Vector2D& drawn) {
                 if (!root || found)
                     return;
                 root->breadthfirst(
                     [&](SP<CWLSurfaceResource> s, const Vector2D& offset, void*) {
                         if (!found && s.get() == target)
-                            found = base + offset;
+                            found = base + offset + (s == root ? drawn : Vector2D{});
                     },
                     nullptr);
             };
-            find(window->wlSurface() ? window->wlSurface()->resource() : nullptr, -geometry);
+            // The window's own surface where Hyprland draws it (see drawnOffset), and its subsurfaces where they are.
+            find(window->wlSurface() ? window->wlSurface()->resource() : nullptr, -geometry, drawnOffset(window));
             if (!found && hl::popupHead(window))
-                hl::popupHead(window)->breadthfirst([&](SP<Desktop::View::CPopup> p, void*) { find(p->resource(), p->coordsRelativeToParent() - geometry); }, nullptr);
+                hl::popupHead(window)->breadthfirst([&](SP<Desktop::View::CPopup> p, void*) { find(p->resource(), p->coordsRelativeToParent() - geometry, {}); }, nullptr);
             return found;
         }
 
@@ -303,7 +309,7 @@ namespace hyprmasq::wait {
                 if (nextCount)
                     return;
                 nextCount = wl_event_loop_add_idle(
-                    g_pCompositor->m_wlEventLoop,
+                    hl::compositor()->m_wlEventLoop,
                     [](void* data) {
                         auto* self      = static_cast<SChangeWaiter*>(data);
                         self->nextCount = nullptr; // libwayland removes it after this call
@@ -332,7 +338,7 @@ namespace hyprmasq::wait {
                 if (next)
                     return;
                 next = wl_event_loop_add_idle(
-                    g_pCompositor->m_wlEventLoop,
+                    hl::compositor()->m_wlEventLoop,
                     [](void* data) {
                         auto* self = static_cast<SChangeWaiter*>(data);
                         self->next = nullptr; // libwayland removes it after this call
@@ -512,7 +518,7 @@ namespace hyprmasq::wait {
             if (!waiter->awake)
                 return;
             if (!keptAwakeTimer)
-                keptAwakeTimer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, dropKeptAwake, nullptr);
+                keptAwakeTimer = wl_event_loop_add_timer(hl::compositor()->m_wlEventLoop, dropKeptAwake, nullptr);
             // Without a timer the hold ends with the wait, as before.
             if (!keptAwakeTimer)
                 return;
@@ -694,11 +700,11 @@ namespace hyprmasq::wait {
                 }
                 q->answered.emit();
             });
-            queue->keyboardFocus = g_pSeatManager->m_events.keyboardFocusChange.listen([q = queue.get()] { q->noteUser(); });
-            queue->pointerFocus  = g_pSeatManager->m_events.pointerFocusChange.listen([q = queue.get()] { q->noteUser(); });
+            queue->keyboardFocus = hl::seat()->m_events.keyboardFocusChange.listen([q = queue.get()] { q->noteUser(); });
+            queue->pointerFocus  = hl::seat()->m_events.pointerFocusChange.listen([q = queue.get()] { q->noteUser(); });
             queue->noteUser();
             queue->learnTimer = wl_event_loop_add_timer(
-                g_pCompositor->m_wlEventLoop,
+                hl::compositor()->m_wlEventLoop,
                 [](void* data) {
                     static_cast<SAppQueue*>(data)->learn();
                     return 0;
@@ -757,7 +763,7 @@ namespace hyprmasq::wait {
 
     void SAppQueue::noteUser() {
         const auto on  = [&](const WP<CWLSurfaceResource>& focus) { return focus && focus->client() == client; };
-        const bool now = on(g_pSeatManager->m_state.keyboardFocus) || on(g_pSeatManager->m_state.pointerFocus);
+        const bool now = on(hl::seatState().keyboardFocus) || on(hl::seatState().pointerFocus);
         if (now || userOn)
             userAt = Time::steadyNow();
         userOn = now;
@@ -971,7 +977,7 @@ namespace hyprmasq::wait {
         if (m_rescan)
             return;
         m_rescan = wl_event_loop_add_idle(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void* data) {
                 auto* self     = static_cast<CContentWatch*>(data);
                 self->m_rescan = nullptr; // libwayland removes it after this call
@@ -1006,7 +1012,7 @@ namespace hyprmasq::wait {
         if (m_present)
             return;
         m_present = wl_event_loop_add_idle(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void* data) {
                 auto* self        = static_cast<CContentWatch*>(data);
                 self->m_present   = nullptr; // libwayland removes it after this call
@@ -1063,7 +1069,7 @@ namespace hyprmasq::wait {
 
     std::expected<std::future<SResult>, SError> start(const PHLWINDOW& window, int quietMs, int timeoutMs) {
         auto waiter   = std::make_unique<SWaiter>(window, quietMs, timeoutMs);
-        waiter->timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, tick, waiter.get());
+        waiter->timer = wl_event_loop_add_timer(hl::compositor()->m_wlEventLoop, tick, waiter.get());
         if (!waiter->timer)
             return std::unexpected(SError{eErrorCode::INTERNAL, "cannot start a timer"});
         wl_event_source_timer_update(waiter->timer, 10);
@@ -1100,7 +1106,7 @@ namespace hyprmasq::wait {
         // Ignoring animations, the phase is over at once only when a commit after the baseline was not part of one.
         waiter->changing = options.expectMs && (options.ignoreAnimations ? socket->content->lastChangeCommit : socket->content->commits) <= options.since;
         waiter->timer    = wl_event_loop_add_timer(
-            g_pCompositor->m_wlEventLoop,
+            hl::compositor()->m_wlEventLoop,
             [](void* data) {
                 check(static_cast<SChangeWaiter*>(data));
                 return 0;

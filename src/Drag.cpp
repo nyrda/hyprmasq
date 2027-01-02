@@ -58,7 +58,7 @@ namespace hyprmasq::drag {
             if (reaper)
                 return;
             reaper = wl_event_loop_add_idle(
-                g_pCompositor->m_wlEventLoop,
+                hl::compositor()->m_wlEventLoop,
                 [](void*) {
                     reaper = nullptr; // libwayland removes it after this call
                     reap();
@@ -214,7 +214,7 @@ namespace hyprmasq::drag {
                 }
             });
         }
-        m_timer = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, [](void* data) { return static_cast<CPrivateDrag*>(data)->tick(); }, this);
+        m_timer = wl_event_loop_add_timer(hl::compositor()->m_wlEventLoop, [](void* data) { return static_cast<CPrivateDrag*>(data)->tick(); }, this);
         if (m_timer)
             wl_event_source_timer_update(m_timer, TICK_MS);
     }
@@ -260,8 +260,8 @@ namespace hyprmasq::drag {
         const auto weak   = weak_from_this();
         // A drag within the client enters without an offer: the client passes its data itself.
         if (m_sourceless) {
-            wire->sendEnterRaw(wl_display_next_serial(g_pCompositor->m_wlDisplay), surface->getResource()->resource(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y),
-                               nullptr);
+            wire->sendEnterRaw(wl_display_next_serial(hl::compositor()->m_wlDisplay), surface->getResource()->resource(), wl_fixed_from_double(local.x),
+                               wl_fixed_from_double(local.y), nullptr);
             sent();
             m_entered       = true;
             m_target        = surface;
@@ -314,7 +314,7 @@ namespace hyprmasq::drag {
         for (const auto& mime : source->mimes())
             offer->sendOffer(mime.c_str());
         offer->sendSourceActions(source->actions());
-        wire->sendEnterRaw(wl_display_next_serial(g_pCompositor->m_wlDisplay), surface->getResource()->resource(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y),
+        wire->sendEnterRaw(wl_display_next_serial(hl::compositor()->m_wlDisplay), surface->getResource()->resource(), wl_fixed_from_double(local.x), wl_fixed_from_double(local.y),
                            offer->resource());
         sent();
         m_offer   = raw;

@@ -6,7 +6,15 @@
 #include <hyprland/src/Compositor.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
+#include <hyprland/src/desktop/view/WLSurface.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/layout/LayoutManager.hpp>
+#include <hyprland/src/layout/supplementary/DragController.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/InputManager.hpp>
+#else
+#include <hyprland/src/managers/input/InputManager.hpp>
+#endif
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
@@ -49,6 +57,17 @@ namespace hyprmasq {
         return geometry ? geometry->pos() : Vector2D{};
     }
 
+    Vector2D drawnOffset(const PHLWINDOW& window) {
+        // As SurfacePassElement::draw places a window's surface: not while the user resizes any window with the mouse.
+        const auto surface = window ? window->wlSurface() : nullptr;
+        if (!surface || surface->m_fillIgnoreSmall || !surface->small())
+            return {};
+        const auto& drag = hl::layout()->dragController();
+        if (drag->target() && drag->mode() == MBIND_RESIZE)
+            return {};
+        return surface->correctSmallVec();
+    }
+
     CBox unite(const CBox& a, const CBox& b) {
         const double x = std::min(a.x, b.x), y = std::min(a.y, b.y);
         return {x, y, std::max(a.x + a.w, b.x + b.w) - x, std::max(a.y + a.h, b.y + b.h) - y};
@@ -71,14 +90,14 @@ namespace hyprmasq {
     // Hyprland's shouldRenderWindow(window) is true for every window of a visible workspace, and for those of any special
     // workspace while one is open, also for the ones that something covers. So this asks what its render loop does.
     bool rendered(const PHLWINDOW& window) {
-        if (!g_pHyprRenderer->shouldRenderWindow(window) || !g_pCompositor->m_sessionActive || !shows(window->m_monitor.lock()))
+        if (!hl::shown(window) || !hl::compositor()->m_sessionActive || !shows(window->m_monitor.lock()))
             return false;
         // A frame that draws nothing answers these, see IHyprRenderer::sendFrameEventsToWorkspace.
         if (window->m_workspace->visible() && window->acceptsInput() && window->alphaNonZero())
             return true;
         // Any other answers the windows that it draws, among them those that an animation still shows.
         return !window->isHidden() && window->presentation().renderPresentation().alphaVisible &&
-            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && g_pHyprRenderer->shouldRenderWindow(window, monitor); });
+            std::ranges::any_of(State::monitorState()->monitors(), [&](const auto& monitor) { return shows(monitor) && hl::shownOn(window, monitor); });
     }
 
     void forEachSurface(const PHLWINDOW& window, const std::function<void(SP<CWLSurfaceResource>)>& fn) {

@@ -44,6 +44,13 @@ and `src/HookChain.cpp` share a hooked function with other plugins' hooks,
 such as those of a plugin that sends input to windows the same way, and are
 the same files in every plugin that does so: a change to them goes to those
 plugins too.
+It also builds against Hyprland `main` at the commit that `flake.lock` locks as
+`hyprland-main`, whose version `HYPRLAND_MAIN_VERSION` names. Code that only
+Hyprland main needs goes behind `#if HYPRMASQ_HYPRLAND >= 58` or into a helper
+of `src/Hyprland.hpp`. Check hooked functions and private members against both
+sources. Build for Hyprland main with `./dev.sh build --hyprland main`.
+"Hyprland main" in `docs/development.md` says when a PR also passes the test
+gate on Hyprland main.
 
 ## Checks before committing
 
@@ -72,7 +79,9 @@ plugins too.
   pass. It runs the areas in containers at once, in about a sixth of the time, on a
   machine with a GPU and the Nix settings in `docs/vm-test.md`, and otherwise in a NixOS VM.
   `nix/gate.py` picks the areas, see "The test gate" in `docs/vm-test.md`. Screenshots and logs from the run land in
-  `result/`. Add a subtest for new behaviour, and update the
+  `result/`. `./dev.sh gate --hyprland main` runs all areas on Hyprland main, for a
+  PR that moves `hyprland-main` or changes code that only Hyprland main
+  builds. Add a subtest for new behaviour, and update the
   subtest table in `docs/vm-test.md`, which
   `nix build .#checks.x86_64-linux.vm-test-docs` checks against the code.
 
@@ -80,7 +89,7 @@ Nix only sees files known to Git, so `git add` new files before building.
 
 ## Pull requests
 
-CI runs `nix flake check --no-build`, then builds `hyprmasq` and `hyprmasq-mcp`
+CI runs `nix flake check --no-build`, then builds `hyprmasq`, `hyprmasq-hyprland-main` (the plugin for Hyprland main) and `hyprmasq-mcp`
 including the Go tests with `-short`, and the flake checks `mcp-tests` (all Go
 tests), `format` (clang-format and gofmt), `vm-test-docs` (the VM test's
 subtest tables) and `bench-calc` (the Calc checker). It runs the other bench

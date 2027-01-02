@@ -7,7 +7,11 @@
 #include <hyprland/src/pointer/cursor/CursorManager.hpp>
 #include <hyprland/src/protocols/DataDeviceWlr.hpp>
 #include <hyprland/src/protocols/ExtDataDevice.hpp>
+#if HYPRMASQ_HYPRLAND >= 58
+#include <hyprland/src/input/PointerConstraintController.hpp>
+#else
 #include <hyprland/src/managers/input/PointerConstraintController.hpp>
+#endif
 #include <hyprland/src/protocols/IdleNotify.hpp>
 #include <hyprland/src/protocols/PointerConstraints.hpp>
 #include <hyprland/src/protocols/PrimarySelection.hpp>

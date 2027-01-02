@@ -16,8 +16,10 @@ class CXDGToplevelResource;
 // toplevel, is installed while a hold exists, see hooks::suspension. While another plugin hooks it, holds do nothing.
 // Main thread only.
 namespace hyprmasq::suspension {
-    // Defines the hook.
+    // Defines the hook, and on Hyprland main listens for windows that move to another workspace, see resendSize.
     void init(void* handle);
+    // Ends what init started. Safe without init.
+    void shutdown();
 
     struct SHeld;
 
