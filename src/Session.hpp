@@ -82,6 +82,11 @@ namespace hyprmasq::input {
         bool                                 keyboardEmulating = false; // between the keyboard's start and stop of emulation
         Time::steady_tp                      pausedAt, holdUntil = Time::steadyNow(), lastKeys = Time::steadyNow(), lastPing;
         eis_event*                           stashed = nullptr; // taken from libeis, waiting for a hold to end
+        // How long after the sender's time of a frame it went out, once the first one waited for Wine, see awaitsWine, and
+        // the sender's time of the last frame, in microseconds.
+        uint64_t                       late = 0, lastSent = 0;
+        std::optional<Time::steady_tp> wineSince; // since when a frame waits for Wine
+        std::optional<bool>            wine;      // see inWine, looked up once
         // The device of a frame that waits for the user to let go, see userHolds, and since when it waits.
         eis_device*                    deferred = nullptr;
         std::optional<Time::steady_tp> deferredSince;
@@ -311,6 +316,14 @@ namespace hyprmasq::input {
         // The frame waits while the user holds what it would release, and is dropped with a pause if they hold
         // it longer, so that the sender learns that its input did not arrive. True if it waits or was dropped.
         bool waitsForUser(eis_device* device, const SP<CWLSeatResource>& s);
+        // Whether the window's process runs in Wine.
+        bool inWine();
+        // Gives a Wine window on Wayland the keyboard focus ahead of the first key, button or relative motion, which then
+        // waits until Wine has made the window Windows' foreground window. True if the frame waits.
+        bool awaitsWine(eis_device* device, const SP<CWLSeatResource>& s, bool restore);
+        // Whether a frame has to wait so that it keeps its distance to those before it, which waited for Wine. A tap would
+        // otherwise end the moment it began.
+        bool keepsPace(eis_event* e);
         // Another socket may address a second window on this same Wayland client. The client's keyboard and
         // pointer are on one surface at a time, so that window loses its emulated focus and its lease.
         void takeConnection(const SP<CWLSeatResource>& s);

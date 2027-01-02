@@ -62,6 +62,7 @@ let
   scrollProbe = pkgs.callPackage ./scroll-probe.nix { };
   clickProbe = pkgs.callPackage ./click-probe.nix { };
   suspendProbe = pkgs.callPackage ./suspend-probe.nix { };
+  wineProbe = goPkgs.callPackage ./wine-probe.nix { };
   lookProbe = pkgs.callPackage ./look-probe.nix { };
   gameProbe = pkgs.callPackage ./game-probe.nix { mingw = goPkgs.pkgsCross.mingwW64.stdenv.cc; };
   # hyprland-dialog, without which Hyprland does not watch for apps that stop answering its pings. This one logs each
@@ -267,6 +268,7 @@ let
       environment.etc."hyprmasq-test".source = ./vm-test/guest;
       environment.etc."hyprmasq-libreoffice.xcu".source = ../bench/tasks/calc/registrymodifications.xcu;
       environment.etc."hyprmasq-game-probe.exe".source = "${gameProbe}/share/hyprmasq-game-probe.exe";
+      environment.etc."hyprmasq-wine-probe.exe".source = "${wineProbe}/bin/hyprmasq-wine-probe.exe";
       environment.etc."hyprmasq-plugin".text = "${plugin}/lib/hyprmasq.so";
       environment.etc."hyprmasq-hyprctl-caller".text = "${hyprctlCaller}/lib/hyprmasq-hyprctl-caller.so";
       environment.etc."hyprmasq-hook-taker".text = "${hookTaker}/lib";

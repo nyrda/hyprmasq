@@ -1,6 +1,6 @@
 # The processes of a Wine prefix share one clipboard, which the prefix's desktop process reads and writes for all of them:
 # on X11 as another X client than the window's, and on Wayland through data-control, as a clipboard manager does. Each
-# prefix has Notepad open on a file, which saves what was pasted.
+# prefix has Notepad open on a file, which saves what was pasted. Then input to Wine windows on Wayland, with wine-probe.c.
 
 
 def wine(driver, command):
@@ -120,3 +120,69 @@ with subtest("a copy in a Wine app stays with whoever made it"):
     for driver in wine_windows:
         alice(f"env WINEPREFIX=/tmp/hm-wine/{driver} wineserver -k")
     wait_for("Notepad closed", lambda: all(client(f"hm-wine-{driver}.txt - Notepad") is None for driver in wine_windows))
+
+with subtest("the first key, click or look after a break reaches its Wine window on Wayland and no other of the prefix"):
+    # Wine takes the foreground for a window in the window's own loop, here once in 50 ms, after its Wayland thread has
+    # the keyboard's enter. Input that came before that went to the other window or nowhere.
+    wine_games = {}
+    for n, title in enumerate(("hm-wine-one", "hm-wine-two")):
+        focus_workspace(98 + n)
+        spawn(wine("wayland", f"/etc/hyprmasq-wine-probe.exe {title} 50"), title)
+        wait_for(title, lambda: client(title) is not None, timeout=60)
+        assert not client(title)["xwayland"], client(title)
+        wait_for(f"{title} in front", lambda: "foreground yes" in [e for _, e in probe_events(title)], timeout=20)
+        wine_games[title] = client(title)["address"]
+    focus_workspace(4)
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
+    wine_paths = {title: open_socket(address) for title, address in wine_games.items()}
+    for actions, first, last in (
+        (["hold", "esc", "60"], "raw-down 1b", "raw-up 1b"),
+        (["at", "0", "keydown", "esc", "at", "60", "keyup", "esc"], "raw-down 1b", "raw-up 1b"),
+        (["move", "100", "100", "click"], "raw-button 1", "raw-button 2"),
+        (["look", "9", "0"], "raw-motion", "raw-motion"),
+    ):
+        # Each window in turn, so that the other one has Windows' foreground.
+        for title, other in (("hm-wine-one", "hm-wine-two"), ("hm-wine-two", "hm-wine-one")):
+            starts = {t: len(probe_events(t)) for t in wine_games}
+            send(wine_paths[title], *actions)
+            wait_for(f"{last} in {title}", lambda: any(e.startswith(last) for _, e in probe_events(title, starts[title])), timeout=10)
+            time.sleep(0.3)
+            got = probe_events(title, starts[title])
+            assert any(e.startswith(first) for _, e in got), (actions, got)
+            if first == "raw-down 1b":
+                times = {e: at for at, e in got}
+                assert "down 1b" in times and times[last] - times[first] >= 45, (actions, got)
+            # A pointer that only moves over a window gives it no focus, so the move before the click is no part of this.
+            leaked = [e for _, e in probe_events(other, starts[other]) if e.startswith((first, last, "down", "button"))]
+            assert not leaked, (actions, title, leaked)
+    assert snapshot() == (4, visible)
+
+with subtest("text for a Wine window arrives whole beside the user's window of the same process"):
+    focus_workspace(100)
+    spawn(wine("wayland", "/etc/hyprmasq-wine-probe.exe hm-wine-pair 50 hm-wine-second"), "hm-wine-pair")
+    wait_for("both windows", lambda: client("hm-wine-pair") is not None and client("hm-wine-second") is not None, timeout=60)
+    wine_pair, wine_second = client("hm-wine-pair")["address"], client("hm-wine-second")["address"]
+    wine_pair_path = open_socket(wine_pair)
+    dispatch(f'hl.dsp.window.move({{ workspace = "4", window = "address:{wine_second}", follow = false }})')
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{wine_second}" }})')
+    wait_for("the user in the second window", lambda: snapshot() == (4, wine_second))
+    time.sleep(1)
+
+    def wine_typed(start):
+        """The keys that went down in the pair's first window and in its second."""
+        downs = [e.split()[1:] for _, e in probe_events("hm-wine-pair", start) if e.startswith("down ")]
+        return tuple("".join(chr(int(d[0], 16)) for d in downs if d[1:] == which) for which in ([], ["second"]))
+
+    wine_start = len(probe_events("hm-wine-pair"))
+    wine_sent = time.monotonic()
+    send(wine_pair_path, "text", "abcdefghijklmnopqrst")
+    assert time.monotonic() - wine_sent < 2, time.monotonic() - wine_sent
+    time.sleep(1)
+    assert wine_typed(wine_start) == ("ABCDEFGHIJKLMNOPQRST", ""), wine_typed(wine_start)
+    send_key("z", 0.5)
+    assert wine_typed(wine_start) == ("ABCDEFGHIJKLMNOPQRST", "Z"), wine_typed(wine_start)
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    alice("env WINEPREFIX=/tmp/hm-wine/wayland wineserver -k")
+    wait_for("the probes closed", lambda: all(client(title) is None for title in (*wine_games, "hm-wine-pair", "hm-wine-second")))
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))

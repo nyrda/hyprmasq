@@ -320,7 +320,7 @@ hyprctl hyprmasq lease "$addr" release my-script
 | `outdated` | The window is hidden or covered, has an open socket, has drawn a change on its own since hyprmasq last sent it frame callbacks, such as output that a terminal printed, and waits for another. It may have more to draw. Frames of an animation do not count. |
 | `socket`, `socketId`, `commits` | The open socket, its id and its commit counter, or `null`. |
 | `interrupted` | How often your own input to the same Wayland connection took the keyboard focus back within a quarter of a second of an emulated shortcut. See [Input delivery](#input-delivery). |
-| `lastPause` | Why the plugin last paused the socket's input: `user_button` or `user_key` while you held one, `user_input` or `focus_change` when your input or a change of the focus ended a button or key that the sender held, `hold_disabled` when `hold_after_idle` lets it hold none there, `x11_focus`, `x11_unresponsive`, or `null`. |
+| `lastPause` | Why the plugin last paused the socket's input: `user_button` or `user_key` while you held one, `user_input` or `focus_change` when your input or a change of the focus ended a button or key that the sender held, `user_input` also when your typing kept the keyboard from a [Wine window](#wine-windows-on-wayland) for a second, `hold_disabled` when `hold_after_idle` lets it hold none there, `x11_focus`, `x11_unresponsive`, or `null`. |
 | `drag` | The drag-and-drop operations of the window. See [Drag-and-drop](#drag-and-drop). |
 | `lease` | `held`, `remainingMs` and `owner`, or `null`. |
 | `capabilities` | What input can do in the window right now, see below. |
@@ -1085,6 +1085,31 @@ has asked for a lock, which is all that XWayland needs: it asks for a lock
 when an X11 app hides and confines the pointer, and forwards the relative
 motion as raw motion. Relative motion to an X11 window takes the X focus, as a
 click does. `state`'s `pointer` tells what the app has asked for.
+
+### Wine windows on Wayland
+
+Wine's Wayland driver, which Proton uses with `PROTON_ENABLE_WAYLAND=1`, tells
+the window's own thread that it has the keyboard focus, and the thread then
+makes it Windows' foreground window. A game does that once per frame. Keys and
+raw mouse input that come sooner are lost or go to the window that was in
+front before. Proton 11 takes the foreground away with every loss of the focus,
+so there it concerns the first input after each break.
+
+So the plugin gives such a window the keyboard focus and waits 100 ms before
+the first key, button press or relative motion. The input after it keeps the
+sender's timing, so a short tap stays as long as it was. There is no wait while
+the window still has the emulated focus, which a [focus lease](#focus-lease)
+keeps between inputs, and none for windows of other apps or for Wine on X11.
+Absolute motion and scrolls give no keyboard focus and do not wait. A game that
+draws fewer than about ten frames a second can still miss the first key.
+
+When you are in another window of the same Wine process, the target keeps the
+keyboard focus for a quarter of a second after each key, so that a text waits
+only once. Your own key takes the focus back first. While you go on typing
+there, the emulated keys wait, and after a second they pause with
+`input_paused`. Wine gives keys that it has not handled yet to the window in
+front, so what arrives within a frame of such a change can reach the other of
+the two windows.
 
 ### X11 windows
 
