@@ -1103,6 +1103,11 @@ keeps between inputs, and none for windows of other apps or for Wine on X11.
 Absolute motion and scrolls give no keyboard focus and do not wait. A game that
 draws fewer than about ten frames a second can still miss the first key.
 
+A Wine prefix has one foreground window. So after input to another window of
+the prefix, or your own focus there, the next key, press or relative motion
+waits again, also under a lease. Senders to two such windows wait for each
+other.
+
 When you are in another window of the same Wine process, the target keeps the
 keyboard focus for a quarter of a second after each key, so that a text waits
 only once. Your own key takes the focus back first. While you go on typing

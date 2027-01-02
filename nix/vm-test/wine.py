@@ -149,12 +149,26 @@ with subtest("the first key, click or look after a break reaches its Wine window
             time.sleep(0.3)
             got = probe_events(title, starts[title])
             assert any(e.startswith(first) for _, e in got), (actions, got)
+            times = {e: at for at, e in got}
             if first == "raw-down 1b":
-                times = {e: at for at, e in got}
-                assert "down 1b" in times and times[last] - times[first] >= 45, (actions, got)
+                assert {"down 1b", "up 1b"} <= times.keys() and times[last] - times[first] >= 45, (actions, got)
+            elif first == "raw-button 1":
+                assert {"button", "button-up"} <= times.keys(), (actions, got)
             # A pointer that only moves over a window gives it no focus, so the move before the click is no part of this.
             leaked = [e for _, e in probe_events(other, starts[other]) if e.startswith((first, last, "down", "button"))]
             assert not leaked, (actions, title, leaked)
+    # Leases keep the emulated focus on both windows, and the prefix has one foreground window.
+    for address in wine_games.values():
+        assert lease(address, 30000, "hm-wine")["ok"]
+    for title, other in (("hm-wine-one", "hm-wine-two"), ("hm-wine-two", "hm-wine-one")) * 2:
+        starts = {t: len(probe_events(t)) for t in wine_games}
+        send(wine_paths[title], "hold", "esc", "60")
+        wait_for(f"Esc in {title}", lambda: "raw-up 1b" in [e for _, e in probe_events(title, starts[title])], timeout=10)
+        got = [e for _, e in probe_events(title, starts[title])]
+        assert {"raw-down 1b", "down 1b"} <= set(got), (title, got)
+        assert not any(e.endswith("down 1b") for _, e in probe_events(other, starts[other])), (title, probe_events(other, starts[other]))
+    for address in wine_games.values():
+        lease(address, "release", "hm-wine")
     assert snapshot() == (4, visible)
 
 with subtest("text for a Wine window arrives whole beside the user's window of the same process"):
@@ -180,8 +194,20 @@ with subtest("text for a Wine window arrives whole beside the user's window of t
     assert time.monotonic() - wine_sent < 2, time.monotonic() - wine_sent
     time.sleep(1)
     assert wine_typed(wine_start) == ("ABCDEFGHIJKLMNOPQRST", ""), wine_typed(wine_start)
+    # Two senders at once, each in a window of its own, do not take the focus from each other until both are refused.
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
+    wine_second_path = open_socket(wine_second)
+    for name, path in (("hm-wine-a", wine_pair_path), ("hm-wine-b", wine_second_path)):
+        run_input_background(name, path, "hold", "esc", 60, "sleep", 100, "hold", "esc", 60)
+    for name in ("hm-wine-a", "hm-wine-b"):
+        assert input_result(name)[0] == 0, input_result(name)
+    dispatch(f'hl.dsp.focus({{ window = "address:{wine_second}" }})')
+    wait_for("the user in the second window", lambda: snapshot() == (4, wine_second))
+    time.sleep(1)
+    wine_start = len(probe_events("hm-wine-pair"))
     send_key("z", 0.5)
-    assert wine_typed(wine_start) == ("ABCDEFGHIJKLMNOPQRST", "Z"), wine_typed(wine_start)
+    assert wine_typed(wine_start) == ("", "Z"), wine_typed(wine_start)
     dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
     alice("env WINEPREFIX=/tmp/hm-wine/wayland wineserver -k")
     wait_for("the probes closed", lambda: all(client(title) is None for title in (*wine_games, "hm-wine-pair", "hm-wine-second")))
