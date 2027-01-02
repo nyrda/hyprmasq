@@ -373,9 +373,9 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 	}
 	r.pace = s.paceOf(findWindow(before, r.window), st, r.keyMs)
 	steps := pacedBatch(r.batch, sh, r.pace)
-	if err := fitsDeadline(steps, r.deadline); err != nil {
+	if err := fitsDeadline(steps, r.deadline, r.batch, r.pace); err != nil {
 		te := asToolError(err)
-		te.Hint = joinHints(typedPasteNote(r.batch), te.Hint, paceHint(r.batch, r.pace))
+		te.Hint = joinHints(typedPasteNote(r.batch), te.Hint)
 		return fail(te)
 	}
 
@@ -431,6 +431,10 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 		}
 		break
 	}
+	// It is this call's turn on the window, so its key_ms comes after that of the calls before.
+	s.rememberKeyMs(st, r.keyMs)
+	r.pace = s.paceOf(findWindow(before, r.window), st, nil)
+	steps = pacedBatch(r.batch, sh, r.pace)
 	r.copyBase, r.copyKnown = s.copyBaseline(sendCtx, r.window, st.StableID)
 	// Another call held the lock, and the windows that its input opened meanwhile are not new to this one.
 	if time.Since(lockStart) >= lockPoll {
@@ -892,8 +896,12 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		}
 		wait = joinHints(wait, closedHint(out.Source))
 	}
+	missed := ""
+	if !closed && out.Actions != nil {
+		missed = s.missedKeyHint(r, sent, st)
+	}
 	// A shortcut beside the user's window that changed nothing may have come too late for the shared keyboard focus.
-	out.Hint = joinHints(soleShotHint(r), heldBackHint(out.Actions, r.batch), focus, drag, wait, endPauseHint(out, r.batch), unchanged, s.missedKeyHint(r, out, st), pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
+	out.Hint = joinHints(soleShotHint(r), heldBackHint(out.Actions, r.batch), focus, drag, wait, endPauseHint(out, r.batch), unchanged, missed, pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
 		out.captureNote, frameHints(out.Shot), frameHints(sourceShot(out.Source)), newWindowsHint(out.NewWindows), lateHint(out.LateWindows), newWindowsHint(out.LateWindows))
 	if out.Actions != nil {
 		out.Hint = joinHints(out.Hint, out.Actions.composeNote, unreadPasteHint(out.Actions.UnreadPastes), copiedHint(out.Actions.Copied))

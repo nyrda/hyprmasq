@@ -196,9 +196,9 @@ func paceBudget(left time.Duration) time.Duration {
 }
 
 // typedWithin is about how many characters one call types within the deadline, with time for the round trips and a
-// short wait.
-func typedWithin(deadline time.Duration) int {
-	chars := int((inputTime(deadline) - time.Second) / ((typeHoldMs + typeGapMs) * time.Millisecond * 5 / 4))
+// short wait, at keyMs milliseconds a key.
+func typedWithin(deadline time.Duration, keyMs int) int {
+	chars := int((inputTime(deadline) - time.Second) / (time.Duration(keyMs) * time.Millisecond * 5 / 4))
 	return chars / 100 * 100
 }
 

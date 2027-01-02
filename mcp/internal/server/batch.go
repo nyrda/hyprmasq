@@ -184,31 +184,26 @@ func translateBatch(batch []action, sh *shot) []inputStep {
 }
 
 // fitsDeadline refuses a batch whose input takes longer than the deadline leaves for it, which would be cut off
-// part-way. It counts a key for every character, so hyprmasq-input checks the keys it resolves the text to again.
-func fitsDeadline(steps []inputStep, deadline time.Duration) error {
+// part-way. It counts a key for every character, so hyprmasq-input checks the keys it resolves the text to again. The
+// steps are those of the batch at the pace.
+func fitsDeadline(steps []inputStep, deadline time.Duration, batch []action, pace keyPace) error {
 	if len(steps) == 0 {
 		return nil
 	}
-	return overDeadline(minSendTime(steps), deadline, false, typesText(steps))
-}
-
-// typesText tells whether the steps type text.
-func typesText(steps []inputStep) bool {
-	for _, step := range steps {
-		if step.Argv[0] == "text" {
-			return true
-		}
-	}
-	return false
+	return overDeadline(minSendTime(steps), deadline, false, batch, pace)
 }
 
 // overDeadline refuses input that takes at least least to send at its pace, or nil when the deadline leaves enough
-// time for it. resolved tells that the least time is the sender's, which knows the keys that the keymap needs, and
-// typed that the input types text, which the hint for input that no deadline fits counts in characters.
-func overDeadline(least, deadline time.Duration, resolved, typed bool) error {
+// time for it. resolved tells that the least time is the sender's, which knows the keys that the keymap needs. The hint
+// for input that no deadline fits counts text in characters, at the pace.
+func overDeadline(least, deadline time.Duration, resolved bool, batch []action, pace keyPace) error {
 	need, left := withRoundTrips(least), inputTime(deadline)
 	if need <= left {
 		return nil
+	}
+	typed, keyMs := batchTypes(batch), typeHoldMs+typeGapMs
+	if pace.text > 0 {
+		keyMs = 2 * pace.text
 	}
 	how, perKey := "", "a character"
 	if resolved {
@@ -224,12 +219,16 @@ func overDeadline(least, deadline time.Duration, resolved, typed bool) error {
 		// it leaves the margin. Text keeps to the characters that the description names for it.
 		te.Hint = fmt.Sprintf("Give deadline_ms %d, the longest, or split the batch over several calls.", maxDeadline.Milliseconds())
 	} else if !typed {
-		te.Hint = fmt.Sprintf("Split it over several calls: one call has time for about %d ms of input. Repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms.", maxPauseMs)
+		te.Hint = fmt.Sprintf("Split it over several calls: one call has time for about %d ms of input.", maxPauseMs)
+		if pace.keys == 0 {
+			te.Hint += " Repeated plain keys have 1 ms gaps, and chords with modifiers 40 ms."
+		}
 	} else if resolved {
-		te.Hint = fmt.Sprintf("Split it over several calls: typing is planned with 15 ms %s.", perKey)
+		te.Hint = fmt.Sprintf("Split it over several calls: typing is planned with %d ms %s.", keyMs, perKey)
 	} else {
-		te.Hint = fmt.Sprintf("Split it over several calls: typing is planned with 15 ms %s, so one call types up to about %d characters.", perKey, typedWithin(maxDeadline))
+		te.Hint = fmt.Sprintf("Split it over several calls: typing is planned with %d ms %s, so one call types up to about %d characters.", keyMs, perKey, typedWithin(maxDeadline, keyMs))
 	}
+	te.Hint = joinHints(te.Hint, paceHint(batch, pace))
 	return te
 }
 

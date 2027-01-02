@@ -285,7 +285,7 @@ func (s *Server) runBatch(clientCtx, sendCtx context.Context, r *actRequest, ste
 		return out, nil
 	}
 	if err == nil && reply.Delivery == "none" && reply.Error != nil && reply.Error.Code == "too_long" {
-		return out, tooLong(reply, r.deadline, left, batchTypes(r.batch[r.from:]))
+		return out, tooLong(reply, r.deadline, left, r.batch[r.from:], r.pace)
 	}
 
 	if err != nil {
@@ -540,13 +540,13 @@ func (s *Server) pauseReason(ctx context.Context, window string) string {
 
 // tooLong maps the sender's refusal of a batch whose resolved keys take longer at their pace than its budget, left,
 // the time to the end of input when it started. A batch that the deadline cannot fit is refused as fitsDeadline does;
-// otherwise waiting for other calls took the time. typed tells that the batch types text.
-func tooLong(reply senderReply, deadline, left time.Duration, typed bool) error {
+// otherwise waiting for other calls took the time.
+func tooLong(reply senderReply, deadline, left time.Duration, batch []action, pace keyPace) error {
 	if reply.PaceMs == nil {
 		return &toolError{Code: "deadline", Message: reply.Error.Message, Hint: "Retry, or give a larger deadline_ms (at most 30000)."}
 	}
 	least := time.Duration(*reply.PaceMs) * time.Millisecond
-	if err := overDeadline(least, deadline, true, typed); err != nil {
+	if err := overDeadline(least, deadline, true, batch, pace); err != nil {
 		return err
 	}
 	return &toolError{Code: "deadline",

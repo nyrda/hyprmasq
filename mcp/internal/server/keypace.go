@@ -15,7 +15,7 @@ import (
 const gameKeyMs = 50
 
 // maxKeyMs is the largest key_ms, MAX_KEY_MS in tools/hyprmasq-input.c. An action that holds a key for longer is hold.
-const maxKeyMs = 100
+const maxKeyMs = 80
 
 // keyPace is how long each press of the key actions and of text holds its key, and how long it waits before the next, in
 // milliseconds. 0 leaves the sender's usual pace.
@@ -42,20 +42,18 @@ func (s *Server) isGame(w *hypr.Window) bool {
 	return err == nil && environValue(environ, "SteamAppId") != ""
 }
 
-// paceOf is the pace of the keys that the call sends to its window: the one that key_ms last set there in this session, or
+// paceOf is the pace of the keys that the call sends to its window: the one that key_ms sets there, or
 // that of a game for the window of one, and for one whose app has had a pointer lock in this session, as a game has to
 // turn its view, also while it shows a menu without one. Text keeps its usual pace in a game: it goes into a
-// field, which takes every key as it comes. given is the call's own key_ms, which it remembers, or nil.
+// field, which takes every key as it comes. given is the call's own key_ms, or nil for the one that
+// rememberKeyMs kept.
 func (s *Server) paceOf(w *hypr.Window, st hypr.State, given *int) keyPace {
 	key := st.Address + "/" + st.StableID
 	s.mu.Lock()
-	if given != nil {
-		if s.keyMs == nil {
-			s.keyMs = map[string]int{}
-		}
-		s.keyMs[key] = *given
-	}
 	ms := s.keyMs[key]
+	if given != nil {
+		ms = *given
+	}
 	// The plugin counts a lock only once it has had pointer input or a lease to grant it for, so it misses one that the
 	// first key ends.
 	if st.PointerLocked() {
@@ -73,6 +71,19 @@ func (s *Server) paceOf(w *hypr.Window, st hypr.State, given *int) keyPace {
 		return keyPace{keys: gameKeyMs}
 	}
 	return keyPace{}
+}
+
+// rememberKeyMs keeps the call's key_ms, unless it is nil, for the calls after it on the window in this session.
+func (s *Server) rememberKeyMs(st hypr.State, given *int) {
+	if given == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.keyMs == nil {
+		s.keyMs = map[string]int{}
+	}
+	s.keyMs[st.Address+"/"+st.StableID] = *given
 }
 
 // pacedBatch is the sender's steps of the batch at the pace of the call's keys. The keys of a paste keep theirs.
@@ -93,23 +104,23 @@ func pacedBatch(batch []action, sh *shot, pace keyPace) []inputStep {
 	return steps
 }
 
-// paceHint follows the hint of a batch that the deadline does not fit, which counts the usual pace, when its keys go at
-// another one, or "".
+// paceHint follows the hint of a batch that the deadline does not fit when its keys go at another pace than the usual one,
+// or "".
 func paceHint(batch []action, pace keyPace) string {
 	slow := slices.ContainsFunc(batch, func(a action) bool { return a.Kind == "key" && pace.keys > 0 || a.Kind == "type" && pace.text > 0 })
 	switch {
 	case !slow:
 		return ""
 	case pace.given:
-		return fmt.Sprintf("Here each key takes %d ms instead, since key_ms is %d.", 2*pace.keys, pace.keys)
+		return fmt.Sprintf("Each key takes %d ms here, since key_ms is %d.", 2*pace.keys, pace.keys)
 	}
-	return fmt.Sprintf("Here each press of key takes %d ms instead, as games need it. A smaller key_ms makes them faster.", 2*pace.keys)
+	return fmt.Sprintf("Each press of key takes %d ms here, as games need it. A smaller key_ms makes them faster.", 2*pace.keys)
 }
 
 // missedKeyHint tells an agent once for a window that redraws all the time, as a game does that isGame did not tell, why a
-// key may have done nothing there, or "".
-func (s *Server) missedKeyHint(r *actRequest, out *actOut, st hypr.State) string {
-	if r.pace.keys > 0 || out.Actions == nil || out.Actions.Delivery == "none" || !slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "key" }) {
+// key may have done nothing there, or "". sent is the actions that were delivered.
+func (s *Server) missedKeyHint(r *actRequest, sent []action, st hypr.State) string {
+	if r.pace.keys > 0 || !slices.ContainsFunc(sent, func(a action) bool { return a.Kind == "key" }) {
 		return ""
 	}
 	s.drawingMu.Lock()

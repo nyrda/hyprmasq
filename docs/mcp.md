@@ -344,7 +344,7 @@ page.
 | `wait` | | `expect_ms` (1000, at most `deadline_ms` − 1000). It also takes `expect_change` (true) and `quiet_ms` (200, 1 to 10000), which the schema does not name, see [Expected outcomes](#expected-outcomes) and [Waiting longer](#waiting-longer). |
 | `capture` | `"changes"` | `"changes"`, `"window"` for a full shot, `"none"`, or a region `{shot, x, y, width, height}`. |
 | `deadline_ms` | 15000 | 1000 to 30000. Covers waiting, input and capture, with the last second reserved for capture. Finishing a [recording](#recording-a-demo) can take extra time. |
-| `key_ms` | | 0 to 100. How long `key` and `type` hold each key, and wait before the next, in this window from now on. See [How long keys are held](#how-long-keys-are-held). |
+| `key_ms` | | 0 to 80. How long `key` and `type` hold each key, and wait before the next, in this window from now on. See [How long keys are held](#how-long-keys-are-held). |
 | `record` | absent | `"video"` records motion during each `act`, `"slides"` shows stills, and `"stop"` saves the MP4 and returns its path. See [Recording a demo](#recording-a-demo). |
 | `caption` | unchanged | Up to 120 characters to show from this step on. An empty string clears the caption. |
 
@@ -417,9 +417,10 @@ Everything else keeps to 15 ms a key:
   process outside a browser's sandbox whose files in `/proc` cannot be read.
 - Every call that a recording shows, and every call beside a macro.
 
-With [`key_ms`](#how-long-keys-are-held), text goes at the pace that it gives, in every app.
-
 The deadline of a call is planned with 15 ms a key for all of them, since an app can fall behind at any time.
+
+With [`key_ms`](#how-long-keys-are-held), text goes at the pace that it gives in every app, and the deadline is planned
+with that.
 
 ### Expected outcomes
 
@@ -656,7 +657,7 @@ field. `act` takes a window for a game's when one of these holds:
 - Its process has `SteamAppId` in its environment, as those that Steam, Proton and umu start.
 - Its toplevel has the tag `proton-game`, as Proton gives it on Wayland.
 - Its content type is `game`. Few apps set it, but a window rule of yours can: `content = "game"`.
-- Its app has the pointer locked, or had it locked earlier in the session. A browser counts too, once a page has.
+- Its app has the pointer locked, or had it locked earlier while `hyprmasq-mcp` drove the window, also in another session. A browser counts too, once a page has.
 
 Where this is wrong, or not the best for the work, the agent sets `key_ms`, which
 stays with the window for the session:

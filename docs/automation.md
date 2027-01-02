@@ -386,7 +386,7 @@ Options come before the first action.
 | `scroll DX DY` | Smooth scroll by DX and DY, as a touchpad does. Apps scale it as they like, and some X11 apps ignore it, so prefer `wheel`. Positive DY scrolls down. |
 | `wheel DX DY` | Scroll whole wheel notches, -100 to 100 per axis. |
 | `key CODE` | Press and release a Linux evdev key code, such as `28` for Enter. |
-| `keys CHORD [REPEAT [MS]]` | Press the keys of CHORD together, such as `ctrl+shift+t` or `enter`, 1 to 500 times. With MS, 1 to 100, hold each press for that many milliseconds and leave as long between them, see [Games](#keys-in-games). |
+| `keys CHORD [REPEAT [MS]]` | Press the keys of CHORD together, such as `ctrl+shift+t` or `enter`, 1 to 500 times. With MS, 1 to 80, hold each press for that many milliseconds and leave as long between them, see [Games](#keys-in-games). |
 | `hold CHORD MS` | Press the keys of CHORD, keep them pressed for 0 to 3600000 ms, counted from the press of the last key, and release them. An app repeats a held key by itself, at the rate of your keyboard settings. |
 | `keydown CHORD`, `keyup CHORD` | Press the keys of CHORD in order, or release them in reverse. They stay down across the actions between, as Space does around a drag that pans. |
 | `type TEXT [MS]` | Type text, with [key tags](#key-tags) for keys and waits. MS is that of `keys`. |

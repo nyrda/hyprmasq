@@ -72,9 +72,9 @@
 #define LOOK_STEP_PX    10
 // 20 intervals of DRAG_STEP_MS spread a path over at least 200 ms.
 #define DRAG_MIN_STEPS 21
-// The longest that keys, type and text hold a key for. The plugin takes one that is down for up to 100 ms for a press and
-// not for a hold, see CLICK_HOLD in src/Session.cpp.
-#define MAX_KEY_MS 100
+// The longest that keys, type and text hold a key for. The plugin takes a key that is down for up to 100 ms for a press and
+// not for a hold, with the CHORD_MOD_MS that modifiers go before it, see CLICK_HOLD in src/Session.cpp.
+#define MAX_KEY_MS 80
 
 // Long text with --fast-text, see typeFast: the shortest run of characters that it is for, the keys at the usual pace
 // before the first block, after the last one and after one that the app was behind with, the keys of the first block and
@@ -299,10 +299,10 @@ static const struct {
     [ACTION_SCROLL]  = {"scroll", "scroll DX DY"},
     [ACTION_WHEEL]   = {"wheel", "wheel DX DY, whole notches up to 100"},
     [ACTION_KEY]     = {"key", "key CODE"},
-    [ACTION_KEYS]    = {"keys", "keys CHORD [REPEAT [MS]], REPEAT 1 to 500, MS 1 to 100"},
+    [ACTION_KEYS]    = {"keys", "keys CHORD [REPEAT [MS]], REPEAT 1 to 500, MS 1 to 80"},
     [ACTION_HOLD]    = {"hold", "hold CHORD MS, up to 3600000"},
-    [ACTION_TYPE]    = {"type", "type TEXT [MS], MS 1 to 100"},
-    [ACTION_TEXT]    = {"text", "text TEXT [MS], MS 1 to 100"},
+    [ACTION_TYPE]    = {"type", "type TEXT [MS], MS 1 to 80"},
+    [ACTION_TEXT]    = {"text", "text TEXT [MS], MS 1 to 80"},
     [ACTION_SLEEP]   = {"sleep", "sleep MS, up to 3600000"},
     [ACTION_SYNC]    = {"sync", "sync MIN MAX, MIN up to MAX up to 3600000"},
     [ACTION_KEYDOWN] = {"keydown", "keydown CHORD"},
@@ -398,7 +398,7 @@ static void help(void) {
           "  key CODE                          Press and release an evdev key code.\n"
           "  keys CHORD [REPEAT [MS]]          Press a chord 1 to 500 times. Default: 1.\n"
           "                                    Hold each press for MS milliseconds, 1 to\n"
-          "                                    100, and leave as long between them.\n"
+          "                                    80, and leave as long between them.\n"
           "  hold CHORD MS                     Keep a chord pressed for 0 to 3600000\n"
           "                                    milliseconds, also with --no-pace.\n"
           "  type TEXT [MS]                    Type text with key tags and escapes, with\n"
