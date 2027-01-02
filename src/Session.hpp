@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -85,6 +86,7 @@ namespace hyprmasq::input {
         // How long after the sender's time of a frame it went out, once the first one waited for Wine, see awaitsWine, and
         // the sender's time of the last frame, in microseconds.
         uint64_t                       late = 0, lastSent = 0;
+        std::map<uint32_t, uint64_t>   lateBy;                 // by key and button that is down, how late its press went out
         std::optional<Time::steady_tp> wineSince;              // since when a frame waits for Wine
         std::optional<bool>            wine;                   // see inWine, looked up once
         bool                           foregroundLost = false; // another window of the Wine prefix took it since the keyboard's enter
@@ -335,6 +337,8 @@ namespace hyprmasq::input {
         // Whether a frame has to wait so that it keeps its distance to those before it, which waited for Wine. A tap would
         // otherwise end the moment it began.
         bool keepsPace(eis_event* e);
+        // Visits the presses and releases of the device's open frame, with their key or button.
+        void forPresses(eis_device* device, const std::function<void(uint32_t, bool)>& visit);
         // Another socket may address a second window on this same Wayland client. The client's keyboard and
         // pointer are on one surface at a time, so that window loses its emulated focus and its lease.
         void takeConnection(const SP<CWLSeatResource>& s);

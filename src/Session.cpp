@@ -835,6 +835,10 @@ namespace hyprmasq::input {
     void SSession::maybeResume() {
         if (!paused || blocked())
             return;
+        if (deferred || stashed) {
+            wake(1); // tick() drops them first
+            return;
+        }
         const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(Time::steadyNow() - pausedAt).count();
         if (waited >= PAUSE_GRACE_MS)
             setPaused(false);
@@ -1085,6 +1089,7 @@ namespace hyprmasq::input {
         const bool turns   = !isKeyboard && has([](eis_event* e) { return eis_event_get_type(e) == EIS_EVENT_POINTER_MOTION; });
         // Wine has one foreground window, so input waits behind another socket's that waits for it.
         if (behindWineWait(s, isKeyboard || presses || turns)) {
+            wineSince.reset(); // or two that wait already would wait for each other
             awaitLater(device, Time::steadyNow() + std::chrono::milliseconds(TICK_MS));
             return;
         }
@@ -1124,11 +1129,18 @@ namespace hyprmasq::input {
             return;
         }
         // A click or look beside the user's window of the same process needs no wait: Windows gives raw input to the process.
-        if ((isKeyboard ? real != w->resource() : (presses || turns) && !sharesKeyboardFocus()) &&
+        if ((isKeyboard ? real != w->resource() || foregroundLost : (presses || turns) && !sharesKeyboardFocus()) &&
             awaitsWine(device, s, isKeyboard && restore,
                        !isKeyboard || has([](eis_event* e) { return eis_event_get_type(e) == EIS_EVENT_KEYBOARD_KEY && eis_event_keyboard_get_key_is_press(e); })))
             return;
         wineSince.reset();
+        if (late || !lateBy.empty())
+            forPresses(device, [this](uint32_t code, bool down) {
+                if (down && late)
+                    lateBy[code] = late;
+                else
+                    lateBy.erase(code);
+            });
         // Pointer input beside the user's window comes with the sender's modifiers, see lendModifiers. The user's come
         // back after the frame, and after the releases that the pointer's return to the user's window sends.
         const bool lent = !isKeyboard && lendModifiers(s);
@@ -1221,6 +1233,7 @@ namespace hyprmasq::input {
             if (!deferredSince)
                 deferredSince = now;
             if (now - *deferredSince < USER_HOLD_WAIT) {
+                wineSince.reset();
                 deferred = device;
                 wake(TICK_MS);
                 return true;
@@ -1253,7 +1266,8 @@ namespace hyprmasq::input {
         pid_t mine = 0, theirs = 0;
         wl_client_get_credentials(s->client(), &mine, nullptr, nullptr);
         wl_client_get_credentials(other, &theirs, nullptr, nullptr);
-        return wine::together(mine, theirs);
+        // A process that started since the last socket opened may be of any prefix.
+        return wine::together(mine, theirs) || (!wine::known(theirs) && wine::process(theirs));
     }
 
     void SSession::awaitLater(eis_device* device, Time::steady_tp until) {
@@ -1264,6 +1278,7 @@ namespace hyprmasq::input {
 
     void SSession::endWineWait() {
         late = 0;
+        lateBy.clear();
         wineSince.reset();
     }
 
@@ -1289,15 +1304,15 @@ namespace hyprmasq::input {
         // The user's typing in another window of the process takes the keyboard back each time.
         if (now - *wineSince > USER_HOLD_WAIT) {
             drop(device);
-            if (restore)
-                selection::restore(s->client());
+            selection::restore(s->client());
             pause("user_input");
             return true;
         }
         // Wine's Wayland thread gives its server each key at once, but only posts the window a message to take the foreground.
         // Until the window's thread has handled it, the server drops keys and raw input or gives them to the window that had
         // it before. Proton 11 gives up the foreground on every leave. Nothing tells when the window has it.
-        enterKeyboard(s, w->resource(), restore);
+        // The keyboard may be on the window already, also as the user's own, and only an enter brings the foreground back.
+        enterKeyboard(s, w->resource(), restore && !foregroundLost);
         foregroundLost = false;
         for (auto& [_, other] : sessions)
             if (other.get() != this && other->sharesPrefix(s->client()))
@@ -1309,24 +1324,30 @@ namespace hyprmasq::input {
         return true;
     }
 
-    bool SSession::keepsPace(eis_event* e) {
-        if (!late)
-            return false;
-        const auto sent = eis_event_get_time(e), now = eis_now(context);
-        // The sender paused or waited for the frames before this one to go out, which took the delay back. Only the release
-        // of what it holds still has to keep its distance to the press.
-        const bool releases = std::ranges::any_of(pending, [e](eis_event* p) {
-            if (eis_event_get_device(p) != eis_event_get_device(e))
-                return false;
-            const auto type = eis_event_get_type(p);
-            return (type == EIS_EVENT_KEYBOARD_KEY && !eis_event_keyboard_get_key_is_press(p)) || (type == EIS_EVENT_BUTTON_BUTTON && !eis_event_button_get_is_press(p));
-        });
-        if (!releases && sent > lastSent + late) {
-            late = 0;
-            return false;
+    void SSession::forPresses(eis_device* device, const std::function<void(uint32_t, bool)>& visit) {
+        for (auto* e : pending) {
+            if (eis_event_get_device(e) != device)
+                continue;
+            if (eis_event_get_type(e) == EIS_EVENT_KEYBOARD_KEY)
+                visit(eis_event_keyboard_get_key(e), eis_event_keyboard_get_key_is_press(e));
+            else if (eis_event_get_type(e) == EIS_EVENT_BUTTON_BUTTON)
+                visit(eis_event_button_get_button(e), eis_event_button_get_is_press(e));
         }
+    }
+
+    bool SSession::keepsPace(eis_event* e) {
+        const auto sent = eis_event_get_time(e), now = eis_now(context);
+        // The sender paused or waited for the frames before this one to go out, which took the delay back.
+        if (sent > lastSent + late)
+            late = 0;
+        // What is held still came down as much later, and comes up as much later.
+        if (!lateBy.empty())
+            forPresses(eis_event_get_device(e), [this](uint32_t code, bool down) {
+                if (const auto it = lateBy.find(code); !down && it != lateBy.end())
+                    late = std::max(late, it->second);
+            });
         // Times of a sender's own making wait no longer than the first frame did.
-        if (const auto due = sent + late; now < due && due - now <= late) {
+        if (const auto due = sent + late; late && now < due && due - now <= late) {
             hold(Time::steadyNow() + std::chrono::microseconds(due - now));
             return true;
         }
@@ -1580,8 +1601,9 @@ namespace hyprmasq::input {
         auto w = window.lock();
         if (!w)
             return 0;
-        maybeResume();
+        // First, so that a pause drops what the sender sent before it.
         resumeHeld();
+        maybeResume();
         syncLock();
         checkHolds(w);
         const auto now = Time::steadyNow();

@@ -138,6 +138,8 @@ with subtest("the first key, click or look after a break reaches its Wine window
     for actions, first, last in (
         (["hold", "esc", "60"], "raw-down 1b", "raw-up 1b"),
         (["at", "0", "keydown", "esc", "at", "60", "keyup", "esc"], "raw-down 1b", "raw-up 1b"),
+        # The pointer moves once the keys before it have gone out, which ends the delay of the wait, but not that of Esc.
+        (["at", "0", "keydown", "esc", "at", "150", "move", "100", "100", "at", "160", "keyup", "esc"], "raw-down 1b", "raw-up 1b"),
         (["move", "100", "100", "click"], "raw-button 1", "raw-button 2"),
         (["look", "9", "0"], "raw-motion", "raw-motion"),
     ):
@@ -151,7 +153,7 @@ with subtest("the first key, click or look after a break reaches its Wine window
             assert any(e.startswith(first) for _, e in got), (actions, got)
             times = {e: at for at, e in got}
             if first == "raw-down 1b":
-                assert {"down 1b", "up 1b"} <= times.keys() and times[last] - times[first] >= 45, (actions, got)
+                assert {"down 1b", "up 1b"} <= times.keys() and times[last] - times[first] >= (100 if "160" in actions else 45), (actions, got)
             elif first == "raw-button 1":
                 assert {"button", "button-up"} <= times.keys(), (actions, got)
             # A pointer that only moves over a window gives it no focus, so the move before the click is no part of this.
@@ -169,6 +171,20 @@ with subtest("the first key, click or look after a break reaches its Wine window
         assert not any(e.endswith("down 1b") for _, e in probe_events(other, starts[other])), (title, probe_events(other, starts[other]))
     for address in wine_games.values():
         lease(address, "release", "hm-wine")
+    # The user's own window gets the foreground back for the agent's key, after the agent was in the other one.
+    focus_workspace(98)
+    dispatch(f'hl.dsp.focus({{ window = "address:{wine_games["hm-wine-one"]}" }})')
+    wait_for("the user in the first window", lambda: snapshot() == (98, wine_games["hm-wine-one"]))
+    send(wine_paths["hm-wine-two"], "hold", "esc", "60")
+    time.sleep(1)
+    starts = {t: len(probe_events(t)) for t in wine_games}
+    send(wine_paths["hm-wine-one"], "hold", "esc", "60")
+    time.sleep(1)
+    got = [e for _, e in probe_events("hm-wine-one", starts["hm-wine-one"])]
+    assert {"raw-down 1b", "down 1b", "up 1b"} <= set(got), got
+    focus_workspace(4)
+    dispatch(f'hl.dsp.focus({{ window = "address:{visible}" }})')
+    wait_for("user's terminal focused", lambda: snapshot() == (4, visible))
     assert snapshot() == (4, visible)
 
 with subtest("text for a Wine window arrives whole beside the user's window of the same process"):
