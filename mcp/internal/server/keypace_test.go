@@ -69,6 +69,23 @@ func TestKeysInAGameThatLetThePointerGo(t *testing.T) {
 	}
 }
 
+// A call that waits for another one's turn goes by what the window is then, as when that one made the app lock the pointer.
+func TestKeyPaceOfTheWindowRightBeforeTheInput(t *testing.T) {
+	e := newTestEnv(t)
+	e.window("0xa1", "1a", 320, 200, func(w *fakeWindow) { w.Socket = true })
+	states := 0
+	e.fake.with(func() {
+		e.fake.onState = func(w *fakeWindow) {
+			if states++; states > 1 {
+				w.PointerLock = "locked"
+			}
+		}
+	})
+	if res := e.act(`{"window":"0xa1","actions":[["key","w"]]}`); res.IsError || sentKeys(t, e) != "keys w 1 50" {
+		t.Errorf("sent %q: %s", sentKeys(t, e), text(res))
+	}
+}
+
 // key_ms stays with its window until the agent changes it, in a game too, and 0 ends it.
 func TestKeyMsStaysWithTheWindow(t *testing.T) {
 	e := newTestEnv(t)
@@ -137,11 +154,17 @@ func TestResolvedKeysAtTheKeyPace(t *testing.T) {
 	if hint, _ := get(t, res, "hint").(string); !strings.Contains(hint, "planned with 100 ms a key") || !strings.Contains(hint, "since key_ms is 50") {
 		t.Errorf("hint %q", hint)
 	}
+	// Nothing was sent, so the next call goes at the usual pace.
+	t.Setenv("FAKE_INPUT_MODE", "ok")
+	if res := e.act(`{"window":"0xa1","actions":[["type","hi"]]}`); res.IsError || sentKeys(t, e) != "text hi" {
+		t.Errorf("sent %q: %s", sentKeys(t, e), text(res))
+	}
 }
 
 // Shift+Insert keeps the time that its modifier needs, whatever key_ms says.
 func TestKeyMsLeavesPastesAlone(t *testing.T) {
-	steps := pacedBatch([]action{{Kind: "paste", Text: "x"}}, nil, keyPace{keys: 1, text: 1, given: true})
+	batch := []action{{Kind: "paste", Text: "x"}}
+	steps := pacedSteps(translateBatch(batch, nil), batch, keyPace{keys: 1, text: 1, given: true})
 	if at := slices.IndexFunc(steps, func(s inputStep) bool { return s.Argv[0] == "keys" }); at < 0 || len(steps[at].Argv) != 3 {
 		t.Errorf("steps %v", steps)
 	}
@@ -155,12 +178,12 @@ func TestDeadlineCountsTheKeyPace(t *testing.T) {
 		game       bool
 		want       []string // parts of the refusal, or none for a batch that is sent
 	}{
-		{"200 repeats in a game", `"actions":[["key","w",200]]`, true, []string{"at least 19950 ms to send", "Each press of key takes 100 ms here", "smaller key_ms"}},
+		{"200 repeats in a game", `"actions":[["key","w",200]]`, true, []string{"at least 19950 ms to send", "Each press of key takes at least 100 ms here", "smaller key_ms"}},
 		{"200 repeats in a game at 10 ms", `"actions":[["key","w",200]],"key_ms":10`, true, nil},
 		{"200 repeats in another app", `"actions":[["key","w",200]]`, false, nil},
 		{"2000 characters", `"actions":[["type","` + long + `"]]`, false, []string{"at least 29990 ms to send"}},
 		{"2000 characters at 1 ms", `"actions":[["type","` + long + `"]],"key_ms":1`, false, nil},
-		{"200 characters at 50 ms", `"actions":[["type","` + long[:200] + `"]],"key_ms":50`, false, []string{"at least 19950 ms to send", "Each key takes 100 ms here, since key_ms is 50"}},
+		{"200 characters at 50 ms", `"actions":[["type","` + long[:200] + `"]],"key_ms":50`, false, []string{"at least 19950 ms to send", "Each key takes at least 100 ms here, since key_ms is 50"}},
 		{"2000 characters at 50 ms", `"actions":[["type","` + long + `"]],"key_ms":50`, false, []string{"planned with 100 ms a character, so one call types up to about 200 characters"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

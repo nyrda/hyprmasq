@@ -61,6 +61,9 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	if err != nil {
 		return out, cur, err
 	}
+	// A call before this one may have set another pace, or made the app lock the pointer.
+	r.pace = s.paceOf(r, cur)
+	steps = pacedSteps(steps, r.batch, r.pace)
 	inputBy, _ := sendCtx.Deadline()
 	// A locked pointer has no position, so a click presses where it is locked, whatever the window shows at its point.
 	for round := 0; sh != nil && !cur.PointerLocked(); round++ {
@@ -106,7 +109,9 @@ func (s *Server) send(clientCtx, sendCtx context.Context, r *actRequest, steps [
 	// From here on, a window that maps or a target that closes can be the input's doing.
 	s.startOutcome(r)
 	out, err = s.runBatch(clientCtx, sendCtx, r, steps, sh, cur, locale)
-	if out.Delivery == "none" && cur.Capabilities.Lease {
+	if out.Delivery != "none" {
+		s.rememberKeyMs(r, cur)
+	} else if cur.Capabilities.Lease {
 		s.restoreLease(clientCtx, r.window, before, read)
 	}
 	return out, cur, err

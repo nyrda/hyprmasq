@@ -45,14 +45,13 @@ func (s *Server) isGame(w *hypr.Window) bool {
 // paceOf is the pace of the keys that the call sends to its window: the one that key_ms sets there, or
 // that of a game for the window of one, and for one whose app has had a pointer lock in this session, as a game has to
 // turn its view, also while it shows a menu without one. Text keeps its usual pace in a game: it goes into a
-// field, which takes every key as it comes. given is the call's own key_ms, or nil for the one that
-// rememberKeyMs kept.
-func (s *Server) paceOf(w *hypr.Window, st hypr.State, given *int) keyPace {
+// field, which takes every key as it comes. Without a key_ms of its own, the call gets the one that rememberKeyMs kept.
+func (s *Server) paceOf(r *actRequest, st hypr.State) keyPace {
 	key := st.Address + "/" + st.StableID
 	s.mu.Lock()
 	ms := s.keyMs[key]
-	if given != nil {
-		ms = *given
+	if r.keyMs != nil {
+		ms = *r.keyMs
 	}
 	// The plugin counts a lock only once it has had pointer input or a lease to grant it for, so it misses one that the
 	// first key ends.
@@ -67,15 +66,16 @@ func (s *Server) paceOf(w *hypr.Window, st hypr.State, given *int) keyPace {
 	switch {
 	case ms > 0:
 		return keyPace{keys: ms, text: ms, given: true}
-	case locked || s.isGame(w):
+	case locked || r.game:
 		return keyPace{keys: gameKeyMs}
 	}
 	return keyPace{}
 }
 
-// rememberKeyMs keeps the call's key_ms, unless it is nil, for the calls after it on the window in this session.
-func (s *Server) rememberKeyMs(st hypr.State, given *int) {
-	if given == nil {
+// rememberKeyMs keeps the call's key_ms, unless it is nil, for the calls after it on the window in this session. A call whose
+// input was refused leaves the one before.
+func (s *Server) rememberKeyMs(r *actRequest, st hypr.State) {
+	if r.keyMs == nil {
 		return
 	}
 	s.mu.Lock()
@@ -83,12 +83,12 @@ func (s *Server) rememberKeyMs(st hypr.State, given *int) {
 	if s.keyMs == nil {
 		s.keyMs = map[string]int{}
 	}
-	s.keyMs[st.Address+"/"+st.StableID] = *given
+	s.keyMs[st.Address+"/"+st.StableID] = *r.keyMs
 }
 
-// pacedBatch is the sender's steps of the batch at the pace of the call's keys. The keys of a paste keep theirs.
-func pacedBatch(batch []action, sh *shot, pace keyPace) []inputStep {
-	steps := translateBatch(batch, sh)
+// pacedSteps is the steps of the batch with the pace of the call's keys. The keys of a paste keep theirs.
+func pacedSteps(steps []inputStep, batch []action, pace keyPace) []inputStep {
+	steps = slices.Clone(steps)
 	for i, step := range steps {
 		ms := 0
 		switch {
@@ -112,9 +112,9 @@ func paceHint(batch []action, pace keyPace) string {
 	case !slow:
 		return ""
 	case pace.given:
-		return fmt.Sprintf("Each key takes %d ms here, since key_ms is %d.", 2*pace.keys, pace.keys)
+		return fmt.Sprintf("Each key takes at least %d ms here, since key_ms is %d.", 2*pace.keys, pace.keys)
 	}
-	return fmt.Sprintf("Each press of key takes %d ms here, as games need it. A smaller key_ms makes them faster.", 2*pace.keys)
+	return fmt.Sprintf("Each press of key takes at least %d ms here, as games need it. A smaller key_ms makes them faster.", 2*pace.keys)
 }
 
 // missedKeyHint tells an agent once for a window that redraws all the time, as a game does that isGame did not tell, why a

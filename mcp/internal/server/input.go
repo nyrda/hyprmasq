@@ -141,7 +141,7 @@ func minSendTime(steps []inputStep) time.Duration {
 			// typing pace, and a chord goes down after its modifiers.
 			repeat := int(value(argv[2]))
 			if len(argv) > 3 {
-				// key_ms, or the pace of a game: see pacedBatch.
+				// key_ms, or the pace of a game: see pacedSteps.
 				ms += (2*repeat - 1) * int(value(argv[3]))
 				if strings.Contains(argv[1], "+") {
 					ms += repeat * chordModMs
