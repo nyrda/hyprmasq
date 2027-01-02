@@ -104,6 +104,12 @@ type Server struct {
 	leased map[string]bool
 	// The windows, by address and stable_id, whose pointer lock a result of this session has explained, see tellsLock.
 	lockTold map[string]bool
+	// The windows whose agent has been told that an app can miss short presses, see missedKeyHint, and the key_ms that act
+	// last got for a window in this session, and the windows that act found with a pointer lock, see paceOf, by the address
+	// and the stable id.
+	keysTold map[string]bool
+	keyMs    map[string]int
+	lockSeen map[string]bool
 	// The tokens of this server's launches, by which the plugin names their windows, with the pid of the launched
 	// process, or 0 while the plugin has not named it. See launchedWindows.
 	tokens map[string]int
@@ -421,6 +427,7 @@ func actSchema(grace time.Duration) json.RawMessage {
 		"expect_ms":{"type":"integer","minimum":1,"maximum":29000,"default":1000,"description":"How long to wait for the first redraw, at most deadline_ms minus 1000."}},"additionalProperties":false}`),
 		"capture":     json.RawMessage(captureSchema),
 		"deadline_ms": deadlineSchema,
+		"key_ms":      keyMsSchema,
 		"record":      recordSchema,
 		"caption":     captionSchema,
 	})
@@ -442,6 +449,9 @@ var expectSchema = json.RawMessage(`{"type":"array","items":{"type":"string","en
 // captureSchema names the limits of capture "changes", so that an agent knows when a full shot comes.
 var captureSchema = fmt.Sprintf(`{"description":"\"changes\": what changed since the shot, or your last shot, as a zoom shot into each changed region with a margin of %d px, nearby regions joined into at most %d; a full shot instead without an earlier shot, after a resize, for changes over %d%% of the window or too scattered to join, or after %d changes shots in a row, each compared with the one before. Tiny changes, such as a blinking caret, are left out and counted. \"window\" for a full overview shot, such as when you no longer have the earlier one, \"none\", or a region {shot,x,y,width,height} in pixels of an earlier shot.","anyOf":[{"type":"string","enum":["changes","window","none"]},%s],"default":"changes"}`,
 	regionMargin, maxRegions, int(maxChangedArea*100), maxDeltas, regionSchema)
+
+// keyMsSchema is the pace that the agent can set where the default is too fast for the app or slower than it has to be.
+var keyMsSchema = json.RawMessage(fmt.Sprintf(`{"type":"integer","minimum":0,"maximum":%d,"description":"Milliseconds that key and type hold each key and leave between keys, in this window from now on. Raise it, such as to %d, if the app misses keys; lower it, down to 1, to type or repeat faster where the app keeps up. 0 returns to the default, which suits most apps and games."}`, maxKeyMs, gameKeyMs))
 
 var deadlineSchema = json.RawMessage(fmt.Sprintf(`{"type":"integer","minimum":1000,"maximum":30000,"default":15000,"description":"Covers waiting for other calls on the window, input, redraw and capture. The last 1000 ms are reserved for capture, and input has to end %d ms before the deadline. Finishing a recording can take extra time."}`,
 	(captureReserve + senderStop).Milliseconds()))

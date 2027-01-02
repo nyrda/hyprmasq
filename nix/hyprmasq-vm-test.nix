@@ -63,6 +63,7 @@ let
   clickProbe = pkgs.callPackage ./click-probe.nix { };
   suspendProbe = pkgs.callPackage ./suspend-probe.nix { };
   lookProbe = pkgs.callPackage ./look-probe.nix { };
+  gameProbe = pkgs.callPackage ./game-probe.nix { mingw = goPkgs.pkgsCross.mingwW64.stdenv.cc; };
   # hyprland-dialog, without which Hyprland does not watch for apps that stop answering its pings. This one logs each
   # dialog that it opens, with its arguments on one line, also one that closes again within milliseconds. It comes from
   # hyprland-qtutils of the flake's own nixpkgs: Hyprland's nixpkgs no longer has it, and the hyprland-dialog of its
@@ -236,6 +237,7 @@ let
         clickProbe
         suspendProbe
         lookProbe
+        gameProbe
         dialog
         # The user's own clipboard: wl-copy and wl-paste use data-control, as clipboard managers do.
         pkgs.wl-clipboard
@@ -264,6 +266,7 @@ let
       # Scripts that the test runs in the VM.
       environment.etc."hyprmasq-test".source = ./vm-test/guest;
       environment.etc."hyprmasq-libreoffice.xcu".source = ../bench/tasks/calc/registrymodifications.xcu;
+      environment.etc."hyprmasq-game-probe.exe".source = "${gameProbe}/share/hyprmasq-game-probe.exe";
       environment.etc."hyprmasq-plugin".text = "${plugin}/lib/hyprmasq.so";
       environment.etc."hyprmasq-hyprctl-caller".text = "${hyprctlCaller}/lib/hyprmasq-hyprctl-caller.so";
       environment.etc."hyprmasq-hook-taker".text = "${hookTaker}/lib";

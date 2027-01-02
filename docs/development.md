@@ -123,6 +123,7 @@ video. `internal/server` has the tools, a file per area:
 | `actions.go`, `batch.go` | Parsing actions, and checking a batch and turning it into `hyprmasq-input` steps. |
 | `path.go` | The steps of a `path`, and the sampling of its spline. |
 | `look.go` | The button of a `look`, and what its result says of the pointer and of a pointer lock. |
+| `keypace.go` | How long keys are held: in games, which read their keys once a frame, and by `key_ms`. |
 | `paste.go` | The `paste` action: its text on the agent clipboard, and the key that pastes it. |
 | `split.go` | A batch that ends with scrolling, run in two parts, so that the agent sees what its input did before the page moves. |
 | `page.go`, `scrollalign.go` | A page scroll, which measures how far the window scrolled by aligning its views before and after. |

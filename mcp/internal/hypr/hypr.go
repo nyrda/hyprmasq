@@ -844,6 +844,10 @@ type Window struct {
 	PID       int       `json:"pid"`
 	XWayland  bool      `json:"xwayland"`
 	StableID  string    `json:"stableId"`
+	// "game" for a surface that its app, or a window rule of the user's, calls one, or "none" and others.
+	ContentType string `json:"contentType"`
+	// The name that the app gave its toplevel for window rules, or "".
+	XDGTag string `json:"xdgTag"`
 }
 
 func (c *Client) Clients(ctx context.Context) ([]Window, error) {

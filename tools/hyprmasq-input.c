@@ -72,6 +72,9 @@
 #define LOOK_STEP_PX    10
 // 20 intervals of DRAG_STEP_MS spread a path over at least 200 ms.
 #define DRAG_MIN_STEPS 21
+// The longest that keys, type and text hold a key for. The plugin takes one that is down for up to 100 ms for a press and
+// not for a hold, see CLICK_HOLD in src/Session.cpp.
+#define MAX_KEY_MS 100
 
 // Long text with --fast-text, see typeFast: the shortest run of characters that it is for, the keys at the usual pace
 // before the first block, after the last one and after one that the app was behind with, the keys of the first block and
@@ -296,10 +299,10 @@ static const struct {
     [ACTION_SCROLL]  = {"scroll", "scroll DX DY"},
     [ACTION_WHEEL]   = {"wheel", "wheel DX DY, whole notches up to 100"},
     [ACTION_KEY]     = {"key", "key CODE"},
-    [ACTION_KEYS]    = {"keys", "keys CHORD [REPEAT], REPEAT 1 to 500"},
+    [ACTION_KEYS]    = {"keys", "keys CHORD [REPEAT [MS]], REPEAT 1 to 500, MS 1 to 100"},
     [ACTION_HOLD]    = {"hold", "hold CHORD MS, up to 3600000"},
-    [ACTION_TYPE]    = {"type", "type TEXT"},
-    [ACTION_TEXT]    = {"text", "text TEXT"},
+    [ACTION_TYPE]    = {"type", "type TEXT [MS], MS 1 to 100"},
+    [ACTION_TEXT]    = {"text", "text TEXT [MS], MS 1 to 100"},
     [ACTION_SLEEP]   = {"sleep", "sleep MS, up to 3600000"},
     [ACTION_SYNC]    = {"sync", "sync MIN MAX, MIN up to MAX up to 3600000"},
     [ACTION_KEYDOWN] = {"keydown", "keydown CHORD"},
@@ -329,6 +332,7 @@ struct action {
     const char*     mods;          // the modifiers of click and path
     struct chord    chord;         // the chord of keys, hold, keydown and keyup, the modifiers of click and path
     struct steps    steps;         // the keys of type and text
+    long            keyMs;         // how long keys, type and text hold a key, and leave between two, or 0 for the usual pace
     long            keysAt;        // the keys sent before the action started, or -1
     long            at;            // the milliseconds of the `at` that schedules it, or -1 for an action that runs in order
     long            duration;      // the milliseconds that a scheduled move or look takes, or -1
@@ -392,11 +396,14 @@ static void help(void) {
           "  scroll DX DY                      Smooth scroll in logical pixels.\n"
           "  wheel DX DY                       Scroll whole notches, -100 to 100.\n"
           "  key CODE                          Press and release an evdev key code.\n"
-          "  keys CHORD [REPEAT]               Press a chord 1 to 500 times. Default: 1.\n"
+          "  keys CHORD [REPEAT [MS]]          Press a chord 1 to 500 times. Default: 1.\n"
+          "                                    Hold each press for MS milliseconds, 1 to\n"
+          "                                    100, and leave as long between them.\n"
           "  hold CHORD MS                     Keep a chord pressed for 0 to 3600000\n"
           "                                    milliseconds, also with --no-pace.\n"
-          "  type TEXT                         Type text with key tags and escapes.\n"
-          "  text TEXT                         Type literal text without tags or escapes.\n"
+          "  type TEXT [MS]                    Type text with key tags and escapes, with\n"
+          "                                    MS as for keys.\n"
+          "  text TEXT [MS]                    Type literal text without tags or escapes.\n"
           "  sleep MS                          Wait 0 to 3600000 milliseconds.\n"
           "  keydown CHORD / keyup CHORD       Press / release the keys of a chord.\n"
           "  at MS EVENT                       Schedule an event MS milliseconds after the\n"
@@ -1839,6 +1846,11 @@ static bool schedulable(int type) {
         type == ACTION_SCROLL;
 }
 
+// Parses the optional MS of keys, type and text at argv[*i].
+static bool parseKeyMs(int argc, char** argv, int* i, struct action* a) {
+    return !hasOptional(argc, argv, *i) || parseCount(argv[(*i)++], 1, MAX_KEY_MS, &a->keyMs);
+}
+
 // Parses the action at argv[0]; returns the number of arguments it takes, or 0 for an invalid action, which it reports.
 // scheduled: it follows an `at`, so a move and a look take the milliseconds they last where a look takes its button.
 static int parseActionAs(int argc, char** argv, struct action* a, bool scheduled) {
@@ -1923,15 +1935,19 @@ static int parseActionAs(int argc, char** argv, struct action* a, bool scheduled
         case ACTION_KEYS:
             ok = checkChord(a->text = argv[1], false);
             if (ok && hasOptional(argc, argv, i))
-                ok = parseCount(argv[i++], 1, MAX_REPEAT, &a->count);
+                ok = parseCount(argv[i++], 1, MAX_REPEAT, &a->count) && parseKeyMs(argc, argv, &i, a);
             break;
         case ACTION_HOLD: ok = checkChord(a->text = argv[1], false) && parseCount(argv[2], 0, MAX_SLEEP_MS, &a->count); break;
         case ACTION_KEYDOWN:
         case ACTION_KEYUP: ok = checkChord(a->text = argv[1], false); break;
-        case ACTION_TYPE: a->text = argv[1]; break;
+        case ACTION_TYPE:
+            a->text = argv[1];
+            ok      = parseKeyMs(argc, argv, &i, a);
+            break;
         case ACTION_TEXT:
             if (!(ok = validUtf8(a->text = argv[1])))
                 fail("invalid_arguments", "the text is not valid UTF-8");
+            ok = ok && parseKeyMs(argc, argv, &i, a);
             break;
         case ACTION_SLEEP: ok = parseCount(argv[1], 0, MAX_SLEEP_MS, &a->count); break;
         case ACTION_SYNC: ok = parseCount(argv[1], 0, MAX_SLEEP_MS, &a->count) && parseCount(argv[2], a->count, MAX_SLEEP_MS, &a->limit); break;
@@ -2520,13 +2536,14 @@ static bool awaitAnswer(struct state* s, const struct action* a) {
     return true;
 }
 
-// Types a step of text, a wait or a key at the usual pace. typed tells that a key came before it.
-static bool typeStep(struct state* s, const struct step* step, bool typed, bool last) {
+// Types a step of text, a wait or a key at the usual pace, or with keyMs at that of the action. typed tells that a key came
+// before it.
+static bool typeStep(struct state* s, const struct step* step, long keyMs, bool typed, bool last) {
     if (!step->chord.code) {
         s->releasing = false;
         return waitUntil(s, nowNs() + MS(step->waitMs));
     }
-    return (!typed || paceWait(s, TYPE_GAP_MS)) && pressChord(s, &step->chord, 0, TYPE_HOLD_MS, last);
+    return (!typed || paceWait(s, keyMs ? keyMs : TYPE_GAP_MS)) && pressChord(s, &step->chord, 0, keyMs ? keyMs : TYPE_HOLD_MS, last);
 }
 
 // Asks the caller whether the app has handled the last events that were sent, which are key events, and with start also
@@ -2588,7 +2605,7 @@ static bool typeFast(struct state* s, const struct step* steps, size_t count, bo
         if (usual || sent >= fastEnd || (!started && fastEnd - sent < FAST_FIRST)) {
             usual -= usual > 0;
             started = false;
-            if (!typeStep(s, &steps[sent], typed, last && sent + 1 == count))
+            if (!typeStep(s, &steps[sent], 0, typed, last && sent + 1 == count))
                 return false;
             typed = true;
             ++sent;
@@ -2639,7 +2656,7 @@ static bool typeFast(struct state* s, const struct step* steps, size_t count, bo
     return true;
 }
 
-static bool typeSteps(struct state* s, const struct steps* steps) {
+static bool typeSteps(struct state* s, const struct steps* steps, long keyMs) {
     // After the press of the last key, only its releases are left, until a wait after it.
     size_t lastKey = 0;
     for (size_t i = 0; i < steps->count; ++i)
@@ -2650,7 +2667,7 @@ static bool typeSteps(struct state* s, const struct steps* steps) {
     size_t shortEnd = 0;
     for (size_t i = 0; i < steps->count;) {
         const struct step* step = &steps->items[i];
-        if (s->fastText && s->pace && i >= shortEnd) {
+        if (s->fastText && s->pace && !keyMs && i >= shortEnd) {
             size_t run = 0;
             while (i + run < steps->count && step[run].character)
                 ++run;
@@ -2663,7 +2680,7 @@ static bool typeSteps(struct state* s, const struct steps* steps) {
             }
             shortEnd = i + run;
         }
-        if (!typeStep(s, step, typed, i == lastKey))
+        if (!typeStep(s, step, keyMs, typed, i == lastKey))
             return false;
         typed = typed || step->chord.code;
         ++i;
@@ -2716,7 +2733,9 @@ static long pacedTime(const struct state* s, const struct action* actions, int t
             case ACTION_SCROLL: ms += pace * WHEEL_GAP_MS; break;
             case ACTION_KEY: ms += pace * CHORD_HOLD_MS; break;
             case ACTION_KEYS:
-                if (typedKeys(a))
+                if (a->keyMs)
+                    ms += pace * (a->count * ((typedKeys(a) ? 0 : mods) + a->keyMs) + (a->count - 1) * a->keyMs);
+                else if (typedKeys(a))
                     ms += pace * (a->count * (a->count > 1 ? REPEAT_HOLD_MS : TYPE_HOLD_MS) + (a->count - 1) * REPEAT_GAP_MS);
                 else
                     ms += pace * (a->count * (mods + CHORD_HOLD_MS) + (a->count - 1) * CHORD_GAP_MS);
@@ -2731,7 +2750,7 @@ static long pacedTime(const struct state* s, const struct action* actions, int t
                     else
                         ms += a->steps.items[j].waitMs;
                 }
-                ms += keys ? pace * (keys * TYPE_HOLD_MS + (keys - 1) * TYPE_GAP_MS) : 0;
+                ms += keys ? pace * (keys * (a->keyMs ? a->keyMs : TYPE_HOLD_MS) + (keys - 1) * (a->keyMs ? a->keyMs : TYPE_GAP_MS)) : 0;
                 break;
             case ACTION_SLEEP: ms += a->count; break;
             default: break;
@@ -2755,14 +2774,15 @@ static bool runAction(struct state* s, const struct action* a) {
         case ACTION_KEYS:
             for (long i = 0; i < a->count; ++i) {
                 const bool typed = typedKeys(a);
-                if ((i && !paceWait(s, typed ? REPEAT_GAP_MS : CHORD_GAP_MS)) ||
-                    !pressChord(s, &a->chord, typed ? 0 : CHORD_MOD_MS, typed ? (a->count > 1 ? REPEAT_HOLD_MS : TYPE_HOLD_MS) : CHORD_HOLD_MS, i + 1 == a->count))
+                const long hold  = a->keyMs ? a->keyMs : !typed ? CHORD_HOLD_MS : a->count > 1 ? REPEAT_HOLD_MS : TYPE_HOLD_MS;
+                const long gap   = a->keyMs ? a->keyMs : typed ? REPEAT_GAP_MS : CHORD_GAP_MS;
+                if ((i && !paceWait(s, gap)) || !pressChord(s, &a->chord, typed ? 0 : CHORD_MOD_MS, hold, i + 1 == a->count))
                     return false;
             }
             return true;
         case ACTION_HOLD: return holdChord(s, &a->chord, a->count);
         case ACTION_TYPE:
-        case ACTION_TEXT: return typeSteps(s, &a->steps);
+        case ACTION_TEXT: return typeSteps(s, &a->steps, a->keyMs);
         case ACTION_SLEEP: return waitUntil(s, nowNs() + MS(a->count));
         case ACTION_SYNC: return awaitAnswer(s, a);
         // The keys of the chord go down in order and stay down, and come up in reverse.

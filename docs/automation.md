@@ -386,11 +386,11 @@ Options come before the first action.
 | `scroll DX DY` | Smooth scroll by DX and DY, as a touchpad does. Apps scale it as they like, and some X11 apps ignore it, so prefer `wheel`. Positive DY scrolls down. |
 | `wheel DX DY` | Scroll whole wheel notches, -100 to 100 per axis. |
 | `key CODE` | Press and release a Linux evdev key code, such as `28` for Enter. |
-| `keys CHORD [REPEAT]` | Press the keys of CHORD together, such as `ctrl+shift+t` or `enter`, 1 to 500 times. |
+| `keys CHORD [REPEAT [MS]]` | Press the keys of CHORD together, such as `ctrl+shift+t` or `enter`, 1 to 500 times. With MS, 1 to 100, hold each press for that many milliseconds and leave as long between them, see [Games](#keys-in-games). |
 | `hold CHORD MS` | Press the keys of CHORD, keep them pressed for 0 to 3600000 ms, counted from the press of the last key, and release them. An app repeats a held key by itself, at the rate of your keyboard settings. |
 | `keydown CHORD`, `keyup CHORD` | Press the keys of CHORD in order, or release them in reverse. They stay down across the actions between, as Space does around a drag that pans. |
-| `type TEXT` | Type text, with [key tags](#key-tags) for keys and waits. |
-| `text TEXT` | Type TEXT literally, without tags or escapes. |
+| `type TEXT [MS]` | Type text, with [key tags](#key-tags) for keys and waits. MS is that of `keys`. |
+| `text TEXT [MS]` | Type TEXT literally, without tags or escapes. MS is that of `keys`. |
 | `sleep MS` | Wait 0 to 3600000 ms. |
 | `at MS EVENT` | Schedule EVENT for MS ms after the start, 0 to 3600000, beside the actions that run in order. See [Scheduled events](#scheduled-events). |
 | `sync MIN MAX` | Once the plugin has processed the N actions before it, print `{"sync":N}` and wait for a line with N on stdin, at least MIN and at most MAX ms (0 ≤ MIN ≤ MAX ≤ 3600000). Lets the caller wait for the window between two actions without ending the run. The line can say `N locked`, which tells a `look` with the button `auto` that the window's app has the pointer locked. |
@@ -438,11 +438,21 @@ send it, so `hyprmasq-input` paces its input unless `--no-pace` is given:
 | Chords with modifiers | the key 10 ms after its modifiers, held 15 ms, 15 ms apart |
 | Typed keys, and a single press with `keys` | held 5 ms, 10 ms apart, 15 ms a key. With `--fast-text`, most keys of long text have 1 ms gaps, see [Long text](#long-text). |
 | Repeated plain keys | distinct press/release frames with 1 ms gaps |
+| `keys`, `type` and `text` with MS | held MS, MS apart, without `--fast-text`'s blocks |
 | Held chords | the last key 10 ms after the keys before it, held for the time given |
 | Wheel notches | 20 ms apart, then 20 ms after the last notch |
 | Smooth scrolls | 20 ms after each |
 | Paths | steps of at most 20 logical pixels, 10 ms apart. A path takes 21 to 2000 steps by its length, so they are shorter under 420 pixels and longer over 40000, and at least one per segment. |
 | Looks | steps of at most 10 units, 21 to 2000 by how far the look turns, 10 ms apart, the first at once. A button is held from 50 ms before the first step until 50 ms after the last. |
+
+<a id="keys-in-games"></a>
+**Games.** Many games read which keys are down once a frame, so they miss a press
+and a release that both come between two frames. In a program that does so, 5
+ms were seen in 42 to 67% of the presses at 120 frames a second and in 9 to 20%
+at 30, and repeats without MS in hardly any. With 50 ms, at least 197 of 200
+were seen down to 30 frames a second, as in `keys esc 1 50`. `hyprmasq-input` does not
+know the window, so name the time yourself. `hyprmasq-mcp` does so
+[by itself](mcp.md#how-long-keys-are-held).
 
 **Releases.** `hyprmasq-input` leaves nothing pressed. What `down` or
 `keydown` pressed and no `up` or `keyup` released comes up after the last

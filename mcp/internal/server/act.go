@@ -30,6 +30,7 @@ type actArgs struct {
 	Wait       json.RawMessage   `json:"wait"`
 	Capture    json.RawMessage   `json:"capture"`
 	DeadlineMs *int              `json:"deadline_ms"`
+	KeyMs      *int              `json:"key_ms"`
 	Record     string            `json:"record"`
 	Caption    *string           `json:"caption"`
 }
@@ -71,6 +72,9 @@ type actRequest struct {
 	launch string
 	// The pid of the window's process, read before the input, which decides the send lock it shares, or 0.
 	pid int
+	// key_ms as given, or nil, and the pace of the call's keys, see paceOf.
+	keyMs *int
+	pace  keyPace
 	// The first action of the part of the batch that a send sends and checks: act sends a batch that ends with
 	// scrolling in two parts, see split.go.
 	from        int
@@ -215,6 +219,10 @@ func parseActArgs(c *call) (*actRequest, int, error) {
 		return nil, total, err
 	}
 	r.deadline = time.Duration(deadlineMs) * time.Millisecond
+	if _, err := intArg(args.KeyMs, 0, 0, maxKeyMs, "key_ms"); err != nil {
+		return nil, total, err
+	}
+	r.keyMs = args.KeyMs
 	// The wait ends where the capture's reserve starts, also in its change phase.
 	if limit := r.deadline - captureReserve; r.expectChange && w.ExpectMs != nil && time.Duration(r.expectMs)*time.Millisecond > limit {
 		return nil, total, invalidf("wait.expect_ms %d does not fit in deadline_ms %d, whose last 1000 ms are kept for the capture; give a deadline_ms of at least %d",
@@ -363,10 +371,11 @@ func (s *Server) act(ctx context.Context, r *actRequest, start time.Time, p *pro
 			return failShot(err)
 		}
 	}
-	steps := translateBatch(r.batch, sh)
+	r.pace = s.paceOf(findWindow(before, r.window), st, r.keyMs)
+	steps := pacedBatch(r.batch, sh, r.pace)
 	if err := fitsDeadline(steps, r.deadline); err != nil {
 		te := asToolError(err)
-		te.Hint = joinHints(typedPasteNote(r.batch), te.Hint)
+		te.Hint = joinHints(typedPasteNote(r.batch), te.Hint, paceHint(r.batch, r.pace))
 		return fail(te)
 	}
 
@@ -884,7 +893,7 @@ func (s *Server) finish(ctx context.Context, r *actRequest, out *actOut, st hypr
 		wait = joinHints(wait, closedHint(out.Source))
 	}
 	// A shortcut beside the user's window that changed nothing may have come too late for the shared keyboard focus.
-	out.Hint = joinHints(soleShotHint(r), heldBackHint(out.Actions, r.batch), focus, drag, wait, endPauseHint(out, r.batch), unchanged, pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
+	out.Hint = joinHints(soleShotHint(r), heldBackHint(out.Actions, r.batch), focus, drag, wait, endPauseHint(out, r.batch), unchanged, s.missedKeyHint(r, out, st), pointer, partScrolledHint(out, sent), splitHint(out), lateShortcutHint(out, sent, st),
 		out.captureNote, frameHints(out.Shot), frameHints(sourceShot(out.Source)), newWindowsHint(out.NewWindows), lateHint(out.LateWindows), newWindowsHint(out.LateWindows))
 	if out.Actions != nil {
 		out.Hint = joinHints(out.Hint, out.Actions.composeNote, unreadPasteHint(out.Actions.UnreadPastes), copiedHint(out.Actions.Copied))

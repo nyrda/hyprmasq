@@ -48,7 +48,7 @@ func scrollSplitAt(r *actRequest, sh *shot, until time.Time) int {
 	if endsWithPage(r) {
 		return k
 	}
-	need := sendTime(translateBatch(r.batch[:k], sh)) + time.Duration(r.quietMs)*time.Millisecond + splitWaitMin + splitCaptureBudget +
+	need := sendTime(pacedBatch(r.batch[:k], sh, r.pace)) + time.Duration(r.quietMs)*time.Millisecond + splitWaitMin + splitCaptureBudget +
 		sendTime(translateBatch(r.batch[k:], sh))
 	if time.Until(until) < need {
 		return -1
@@ -100,7 +100,7 @@ func (s *Server) actSplit(ctx, sendCtx context.Context, c splitCall) *mcp.CallTo
 	r, out, k := c.r, c.out, c.at
 	head := *r
 	head.batch = r.batch[:k]
-	actions, cur, err := s.send(ctx, sendCtx, &head, translateBatch(head.batch, c.sh), c.sh, c.st, c.start, c.p, c.locale)
+	actions, cur, err := s.send(ctx, sendCtx, &head, pacedBatch(head.batch, c.sh, r.pace), c.sh, c.st, c.start, c.p, c.locale)
 	// The presses that a macro swallowed are the call's, whichever part sent them.
 	r.swallowed = head.swallowed
 	actions.Total = len(r.batch)

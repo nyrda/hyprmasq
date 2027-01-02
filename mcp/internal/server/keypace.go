@@ -1,0 +1,134 @@
+package server
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/nyrda/hyprmasq/mcp/internal/hypr"
+)
+
+// gameKeyMs is how long a key that act presses stays down in a game, and how long it stays up before its next press. Many
+// games read which keys are down once a frame, so a press and its release that both come between two frames do nothing
+// there, and the 5 ms that other apps get are less than a frame. 50 ms are longer than one at more than 20 frames a
+// second, and as long as a click holds its button.
+const gameKeyMs = 50
+
+// maxKeyMs is the largest key_ms, MAX_KEY_MS in tools/hyprmasq-input.c. An action that holds a key for longer is hold.
+const maxKeyMs = 100
+
+// keyPace is how long each press of the key actions and of text holds its key, and how long it waits before the next, in
+// milliseconds. 0 leaves the sender's usual pace.
+type keyPace struct {
+	keys, text int
+	// The agent set it with key_ms.
+	given bool
+}
+
+// isGame tells whether the window is one of a game. Steam names the game to every program it starts for it, and umu,
+// with which other launchers start Proton, does so too. Proton's windows on Wayland have a tag of their own, and Hyprland
+// has the content type from the app or from a rule of the user's.
+func (s *Server) isGame(w *hypr.Window) bool {
+	if w == nil {
+		return false
+	}
+	if w.ContentType == "game" || w.XDGTag == "proton-game" {
+		return true
+	}
+	if w.PID <= 0 {
+		return false
+	}
+	environ, err := s.cfg.Environ(w.PID)
+	return err == nil && environValue(environ, "SteamAppId") != ""
+}
+
+// paceOf is the pace of the keys that the call sends to its window: the one that key_ms last set there in this session, or
+// that of a game for the window of one, and for one whose app has had a pointer lock in this session, as a game has to
+// turn its view, also while it shows a menu without one. Text keeps its usual pace in a game: it goes into a
+// field, which takes every key as it comes. given is the call's own key_ms, which it remembers, or nil.
+func (s *Server) paceOf(w *hypr.Window, st hypr.State, given *int) keyPace {
+	key := st.Address + "/" + st.StableID
+	s.mu.Lock()
+	if given != nil {
+		if s.keyMs == nil {
+			s.keyMs = map[string]int{}
+		}
+		s.keyMs[key] = *given
+	}
+	ms := s.keyMs[key]
+	// The plugin counts a lock only once it has had pointer input or a lease to grant it for, so it misses one that the
+	// first key ends.
+	if st.PointerLocked() {
+		if s.lockSeen == nil {
+			s.lockSeen = map[string]bool{}
+		}
+		s.lockSeen[key] = true
+	}
+	locked := s.lockSeen[key] || st.PointerLocks() > 0
+	s.mu.Unlock()
+	switch {
+	case ms > 0:
+		return keyPace{keys: ms, text: ms, given: true}
+	case locked || s.isGame(w):
+		return keyPace{keys: gameKeyMs}
+	}
+	return keyPace{}
+}
+
+// pacedBatch is the sender's steps of the batch at the pace of the call's keys. The keys of a paste keep theirs.
+func pacedBatch(batch []action, sh *shot, pace keyPace) []inputStep {
+	steps := translateBatch(batch, sh)
+	for i, step := range steps {
+		ms := 0
+		switch {
+		case step.Argv[0] == "keys" && batch[step.Batch].Kind == "key":
+			ms = pace.keys
+		case step.Argv[0] == "text":
+			ms = pace.text
+		}
+		if ms > 0 {
+			steps[i].Argv = append(slices.Clone(step.Argv), strconv.Itoa(ms))
+		}
+	}
+	return steps
+}
+
+// paceHint follows the hint of a batch that the deadline does not fit, which counts the usual pace, when its keys go at
+// another one, or "".
+func paceHint(batch []action, pace keyPace) string {
+	slow := slices.ContainsFunc(batch, func(a action) bool { return a.Kind == "key" && pace.keys > 0 || a.Kind == "type" && pace.text > 0 })
+	switch {
+	case !slow:
+		return ""
+	case pace.given:
+		return fmt.Sprintf("Here each key takes %d ms instead, since key_ms is %d.", 2*pace.keys, pace.keys)
+	}
+	return fmt.Sprintf("Here each press of key takes %d ms instead, as games need it. A smaller key_ms makes them faster.", 2*pace.keys)
+}
+
+// missedKeyHint tells an agent once for a window that redraws all the time, as a game does that isGame did not tell, why a
+// key may have done nothing there, or "".
+func (s *Server) missedKeyHint(r *actRequest, out *actOut, st hypr.State) string {
+	if r.pace.keys > 0 || out.Actions == nil || out.Actions.Delivery == "none" || !slices.ContainsFunc(r.batch, func(a action) bool { return a.Kind == "key" }) {
+		return ""
+	}
+	s.drawingMu.Lock()
+	known, drawing := s.drawing[r.window]
+	s.drawingMu.Unlock()
+	if !drawing || known.stableID != st.StableID {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := r.window + "/" + st.StableID
+	if s.keysTold[key] {
+		return ""
+	}
+	if s.keysTold == nil {
+		s.keysTold = map[string]bool{}
+	}
+	s.keysTold[key] = true
+	return hintMissedKey
+}
+
+const hintMissedKey = "The window redraws all the time, as a game does. If a key did nothing, the app may read its keys once a frame and miss a short press: key_ms 50 holds each long enough."

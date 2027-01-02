@@ -140,7 +140,13 @@ func minSendTime(steps []inputStep) time.Duration {
 			// Plain repeats use distinct press/release pairs; a single key keeps
 			// typing pace, and a chord goes down after its modifiers.
 			repeat := int(value(argv[2]))
-			if strings.Contains(argv[1], "+") {
+			if len(argv) > 3 {
+				// key_ms, or the pace of a game: see pacedBatch.
+				ms += (2*repeat - 1) * int(value(argv[3]))
+				if strings.Contains(argv[1], "+") {
+					ms += repeat * chordModMs
+				}
+			} else if strings.Contains(argv[1], "+") {
 				ms += repeat*(chordModMs+chordHoldMs) + (repeat-1)*chordGapMs
 			} else {
 				if repeat > 1 {
@@ -158,7 +164,11 @@ func minSendTime(steps []inputStep) time.Duration {
 		case "text":
 			// Every character is at least one key press, and a CR LF is one Enter.
 			if keys := utf8.RuneCountInString(argv[1]) - strings.Count(argv[1], "\r\n"); keys > 0 {
-				ms += keys*typeHoldMs + (keys-1)*typeGapMs
+				if len(argv) > 2 {
+					ms += (2*keys - 1) * int(value(argv[2]))
+				} else {
+					ms += keys*typeHoldMs + (keys-1)*typeGapMs
+				}
 			}
 		case "sleep":
 			ms += int(value(argv[1]))
